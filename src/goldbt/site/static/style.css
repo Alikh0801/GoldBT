@@ -191,6 +191,30 @@ button { font: inherit; color: inherit; }
 .runbar__row { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
 .runbar__note { font-size: 0.8125rem; color: var(--pewter); }
 
+/* ---------- mənim əməliyyatım ---------- */
+.mytrade { display: grid; gap: var(--s-3); margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
+.mytrade__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 2.1rem; }
+.mytrade__title { font: 600 1.125rem/1.2 var(--serif); }
+.mytrade__head .runbar__ghost { padding: 0.35rem 0.75rem; font-size: 0.875rem; }
+.mytrade__fields { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-4); max-width: 40rem; }
+.mytrade__fields label { display: grid; gap: 0.3rem; flex: 1 1 8rem; font-size: 0.8125rem; color: var(--pewter); }
+.mytrade__out { display: grid; gap: var(--s-3); font-size: 0.9375rem; }
+.mytrade__error { color: var(--sell); }
+.mytrade__nums { display: grid; grid-template-columns: repeat(5, auto); justify-content: start; align-items: end; gap: var(--s-3) var(--s-5); }
+.mytrade__nums dt { color: var(--pewter); font-size: 0.75rem; }
+.mytrade__nums dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.mytrade__nums small { font-weight: 500; opacity: 0.85; }
+.mytrade__ratio dd { color: var(--gold); font: 650 1.375rem/1.1 var(--serif); }
+.mytrade__note { font-size: 0.8125rem; color: var(--pewter); }
+.mtbar { max-width: 34rem; }
+.mtbar__track { position: relative; height: 6px; margin: 0.5rem 0 0.45rem; border-radius: 3px; background: var(--ledger-2); }
+.mtbar__loss, .mtbar__gain { position: absolute; top: 0; bottom: 0; }
+.mtbar__loss { left: 0; background: rgba(217, 89, 107, 0.6); border-radius: 3px 0 0 3px; }
+.mtbar__gain { right: 0; background: rgba(77, 184, 154, 0.6); border-radius: 0 3px 3px 0; }
+.mtbar__entry { position: absolute; top: -4px; width: 2px; height: 14px; margin-left: -1px; background: var(--parchment); }
+.mtbar__now { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--vault); }
+.mtbar__labels { display: flex; justify-content: space-between; gap: var(--s-3); color: var(--pewter); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+
 .tftable-wrap { overflow-x: auto; }
 .tftable { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .tftable th { text-align: left; font-weight: 500; color: var(--pewter); font-size: 0.8125rem; padding: 0 var(--s-2) var(--s-2); border-bottom: 1px solid var(--rule); }
@@ -284,17 +308,13 @@ button { font: inherit; color: inherit; }
 .howto summary:hover { color: #F0CC74; }
 .howto ol { list-style: decimal; padding-left: 1.4rem; margin-top: var(--s-3); display: grid; gap: 0.45rem; font-size: 0.9375rem; }
 .howto li::marker { color: var(--gold); font-weight: 600; }
-.riskcalc { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3) var(--s-5); margin-bottom: var(--s-5); padding: var(--s-4) var(--s-5); background: var(--ledger); border-radius: 4px; }
-.riskcalc[hidden] { display: none; }
-.riskcalc__title { flex-basis: 100%; font: 600 1.125rem/1.2 var(--serif); }
-.riskcalc label { display: grid; gap: 0.3rem; font-size: 0.8125rem; color: var(--pewter); }
-.riskcalc input, .runbar__code input {
-  width: 10rem; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 3px;
+.mytrade input, .runbar__code input {
+  width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 3px;
   background: var(--vault); color: var(--parchment); font: 600 1rem/1.3 var(--sans); font-variant-numeric: tabular-nums;
 }
-.riskcalc input:hover, .runbar__code input:hover { border-color: var(--pewter); }
-.riskcalc input:focus-visible, .runbar__code input:focus-visible { border-color: var(--gold); outline-offset: 0; }
-.riskcalc__note { flex-basis: 100%; font-size: 0.8125rem; color: var(--pewter); }
+.runbar__code input { width: 10rem; }
+.mytrade input:hover, .runbar__code input:hover { border-color: var(--pewter); }
+.mytrade input:focus-visible, .runbar__code input:focus-visible { border-color: var(--gold); outline-offset: 0; }
 .idea__help { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); display: grid; gap: var(--s-4); }
 .idea__help:empty { display: none; }
 .idea__entry { font-size: 0.9375rem; padding-left: var(--s-3); border-left: 3px solid var(--rule); }
@@ -305,17 +325,12 @@ button { font: inherit; color: inherit; }
 .idea__entry.is-warn strong { color: var(--gold); }
 .idea__entry.is-bad { border-left-color: var(--sell); }
 .idea__entry.is-bad strong { color: var(--sell); }
-.idea__grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-5); }
 .help__title { color: var(--pewter); font-size: 0.8125rem; margin-bottom: var(--s-2); }
 .checklist li { display: grid; grid-template-columns: 1.1rem 1fr; gap: 0.4rem; font-size: 0.9375rem; margin-bottom: 0.3rem; }
 .checklist .mark { font-weight: 700; text-align: center; }
 .mark.is-ok { color: var(--buy); }
 .mark.is-no { color: var(--sell); }
 .mark.is-na { color: var(--pewter); }
-.calc__lot { font: 650 1.75rem/1.1 var(--serif); color: var(--gold); }
-.calc__nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-3); }
-.calc__nums dt { color: var(--pewter); font-size: 0.75rem; }
-.calc__nums dd { font-weight: 600; }
 .idea__keep { color: var(--pewter); font-size: 0.8125rem; }
 
 /* ---------- pivots ---------- */
@@ -352,7 +367,6 @@ button { font: inherit; color: inherit; }
   .macro { grid-template-columns: 1fr; gap: var(--s-5); }
   .idea { grid-template-columns: 1fr; }
   .idea__nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .idea__grid { grid-template-columns: 1fr; gap: var(--s-4); }
 }
 @media (max-width: 560px) {
   .wrap { width: calc(100% - 1.5rem); }
@@ -366,9 +380,7 @@ button { font: inherit; color: inherit; }
   .top__row { flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-block: var(--s-2); }
   .status { text-align: left; }
   .idea__nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .riskcalc { padding: var(--s-4); }
-  .riskcalc label { flex: 1 1 8.5rem; }
-  .riskcalc input { width: 100%; }
+  .mytrade__nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .runbar__btn { flex: 1 1 100%; }
   .runbar__row .runbar__btn, .runbar__row .runbar__ghost { flex: 1 1 auto; }
   .runbar__code input { flex: 1 1 100%; width: 100%; }

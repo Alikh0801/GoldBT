@@ -63,7 +63,7 @@
           <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
           <div class="chart" id="tv" hidden></div>
           <ul class="legend" id="chart-legend"></ul>
-          <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri və ideyaların SL/TP xətləri "Botun qrafiki" görünüşündədir.</p>
+          <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri, ideyaların SL/TP xətləri və sizin əməliyyatınızın xətləri "Botun qrafiki" görünüşündədir.</p>
           <div class="runbar">
             <button type="button" class="runbar__btn" id="run-btn">Yeni analiz et</button>
             <p class="runbar__text" id="run-text" role="status" aria-live="polite"></p>
@@ -78,6 +78,19 @@
               <p class="runbar__note">Kod GitHub-da ANALYZE_CODE kimi yazdığınız koddur. Bu brauzer onu yadda saxlayacaq, növbəti dəfə soruşulmayacaq.</p>
             </form>
           </div>
+          <form class="mytrade" id="mytrade" novalidate>
+            <div class="mytrade__head">
+              <h3 class="mytrade__title">Mənim əməliyyatım</h3>
+              <button type="button" class="runbar__ghost" id="mt-clear" hidden>Təmizlə</button>
+            </div>
+            <div class="mytrade__fields">
+              <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
+              <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3702.50"></label>
+              <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3665.00"></label>
+            </div>
+            <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
+            <p class="mytrade__note">İstiqamət SL-dən bilinir: SL girişdən aşağıdadırsa alış, yuxarıdadırsa satış. Rəqəmlər yalnız bu brauzerdə saxlanır, heç yerə göndərilmir.</p>
+          </form>
         </div>
         <div class="tftable-wrap">
           <table class="tftable" id="tf-table">
@@ -100,19 +113,11 @@
           <li>Əməliyyatı nə qədər saxlayacağınıza görə üslubu seçin: bir neçə saat üçün Scalping və ya Intraday, bir neçə gün üçün Swing, həftələr üçün Mövqe. Öz üslubunuzda ideya yoxdursa, əməliyyat da yoxdur.</li>
           <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya bir az sonra analizi yeniləyin.</li>
           <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
-          <li>Aşağıda balansınızı və risk faizini yazın, kart lotu hesablayacaq. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
-          <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi.</li>
+          <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
+          <li>Açdığınız əməliyyatın giriş, SL və TP-sini qrafikin altındakı "Mənim əməliyyatım" formuna yazın. Kart hər yeni analizlə dəyişir, sizin səviyyələriniz isə qrafikdə qalır və zərər/mənfəət nisbəti hesablanır.</li>
           <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
-          <li>Kart hər yeni analizlə dəyişir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın; "İdeyaların nəticəsi" bölməsi ideyanın ilk səviyyələrini izləyir.</li>
         </ol>
       </details>
-      <form class="riskcalc" id="riskcalc" hidden>
-        <p class="riskcalc__title">Lot hesabı</p>
-        <label>Balans, $<input type="number" id="rc-balance" inputmode="decimal" min="0" step="any" placeholder="məs. 5000"></label>
-        <label>Bir əməliyyatda risk, %<input type="number" id="rc-pct" inputmode="decimal" min="0.1" max="10" step="0.1"></label>
-        <label>1 lot, unsiya<input type="number" id="rc-oz" inputmode="decimal" min="1" step="any"></label>
-        <p class="riskcalc__note">Rəqəmlər yalnız bu brauzerdə saxlanır, heç yerə göndərilmir. 1 lotun neçə unsiya olduğunu brokerinizdə yoxlayın, çox vaxt 100-dür.</p>
-      </form>
       <div class="ideas" id="ideas"></div>
     </section>
 

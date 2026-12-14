@@ -30,6 +30,8 @@ def test_build_site_writes_valid_json(tmp_path):
         assert (site / name).exists(), name
     html = (site / "index.html").read_text(encoding="utf-8")
     assert 'id="run-btn"' in html and 'id="run-code"' in html  # qrafikin altındakı analiz düyməsi
+    assert 'id="mytrade"' in html and 'id="mt-entry"' in html and 'id="mt-sl"' in html and 'id="mt-tp"' in html
+    assert 'id="riskcalc"' not in html  # lot hesabı silinib
     data = json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
