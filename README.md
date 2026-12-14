@@ -55,7 +55,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
 - Qrafik iki görünüşdədir:
-  - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri və sizin əməliyyatınızın xətləri. Qiymət **dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
+  - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri və sizin əməliyyatınızın xətləri. Qiymət **2 dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
 - **Mənim əməliyyatım:** Qrafik bölməsində, qrafikin altında brokerdə açdığınız əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız. Xətlər qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır. İzləyici son analizin əməliyyatın planını pozub-pozmadığını göstərir.
@@ -69,7 +69,7 @@ Vaxtlar brauzerin yerli saatı ilə göstərilir.
 
 ### Əməliyyat açarkən
 
-Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə dəqiqədə bir canlı yenilənən köməkçi göstərir:
+Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə 2 dəqiqədə bir canlı yenilənən köməkçi göstərir:
 
 - **Giriş vəziyyəti:** qiymət giriş zonasındadır; zonadan ideya istiqamətində uzaqlaşıb (indi girsəniz risk/mənfəət nə olur və zonaya hansı limit order qoymaq olar); stopa tərəf çıxıb; və ya stop/TP1 artıq keçilib, yəni ideya köhnəlib.
 - **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
@@ -77,7 +77,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 - Giriş, Stop Loss və Take Profit yazılır. İstiqamət SL-dən bilinir: SL girişdən aşağıdadırsa alış, yuxarıdadırsa satış. TP səhv tərəfdədirsə, forma bunu deyir.
 - Üç xətt ("Girişim", "Mənim SL", "Mənim TP") botun qrafikində bütün taymfreymlərdə görünür. Qrafikin miqyası xətlər ekrana sığacaq qədər genişlənir.
-- Hesablanır: mümkün zərər və mənfəət (1 unsiya üçün, $), **zərər/mənfəət nisbəti** (məs. 1 : 2.33), hazırkı nəticə ($ və R ilə) və stopa/TP-yə qalan məsafə. Hazırkı nəticə canlı qiymətlə dəqiqədə bir yenilənir.
+- Hesablanır: mümkün zərər və mənfəət (1 unsiya üçün, $), **zərər/mənfəət nisbəti** (məs. 1 : 2.33), hazırkı nəticə ($ və R ilə) və stopa/TP-yə qalan məsafə. Hazırkı nəticə canlı qiymətlə 2 dəqiqədə bir yenilənir.
 - Rəqəmlər yalnız brauzerdə (`localStorage`) saxlanır, heç yerə göndərilmir. "Təmizlə" düyməsi formanı və xətləri silir.
 
 **İzləyici.** Yeni analiz açıq əməliyyatın əleyhinə görünəndə bu, hər dəfə çıxmaq lazımdır demək deyil. "Üslub" seçimi əməliyyatı nə qədər saxlayacağınızdır (Intraday H1, Swing H4, Mövqe D1). Son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır:
@@ -94,7 +94,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saatın 1 dəqiqəlik şamlarını alır. Açar yalnız serverdə qalır, brauzerə düşmür; yerləşdirmə zamanı GitHub Secrets-dən ötürülür, sizdən əlavə heç nə tələb olunmur.
 
-- Cavab Vercel-in CDN-ində 1 dəqiqə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya dəqiqədə ən çox 1 sorğu gedir.
+- Sayt canlı qiyməti 2 dəqiqədə bir soruşur. Cavab Vercel-in CDN-ində ~2 dəqiqə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 2 dəqiqədə ən çox 1 sorğu (1 kredit) gedir.
 - Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur.
 - **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günlük limitdən 150 sorğu qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Bu ehtiyat düymə ilə başladılan analizlər üçündür (gündə ən çox 25 analiz × 5 sorğu).
 
@@ -194,7 +194,7 @@ Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir.
 
 ## Limitlər və xərc
 
-- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Hər analiz 5 sorğu edir (gündə ən çox 25 analiz, yəni 125 sorğu). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt açıq olduğu hər dəqiqə 1 sorğu edir; bu, gündə təxminən 10 saat canlı izləməyə çatır, sonra limit qoruyucusu canlı yenilənməni dayandırır.
+- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Hər analiz 5 sorğu edir (gündə ən çox 25 analiz, yəni 125 sorğu). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt açıq olduğu hər 2 dəqiqədə 1 sorğu edir; bu, gündə təxminən 20 saat canlı izləməyə çatır, sonra limit qoruyucusu canlı yenilənməni dayandırır.
 - **Vercel Hobby:** pulsuzdur. Hər analiz saytı bir dəfə yerləşdirir, gündə ən çox 25 dəfə (limit 100).
 - **GitHub Actions:** açıq (public) repoda pulsuzdur.
 - **Claude API:** açar varsa, hər analiz bir şərh yazır, təxminən $0.05–0.10 (model `claude-opus-5-5`). Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin.
@@ -235,7 +235,7 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | "Saytı Vercel-ə yerləşdir" addımı atlanıb (skipped) | `VERCEL_TOKEN` secret-i yoxdur. |
 | Vercel addımında `The specified token is not valid` | Token səhvdir və ya müddəti bitib. Vercel-də yenisini yaradıb secret-i yeniləyin. |
 | Sayt Vercel giriş səhifəsi göstərir | `goldbt.vercel.app` ünvanını açın. `goldbt-xxxx.vercel.app` kimi ayrıca yerləşdirmə linkləri qorunur, əsas ünvan açıqdır. |
-| Saytda "Canlı qiymət müvəqqəti alınmadı" | Twelve Data dəqiqəlik limiti və ya qısa fasilə; sayt dəqiqə sonra özü yenidən yoxlayır. |
+| Saytda "Canlı qiymət müvəqqəti alınmadı" | Twelve Data dəqiqəlik limiti və ya qısa fasilə; sayt 2 dəqiqə sonra özü yenidən yoxlayır. |
 | Saytda "Canlı yenilənmə bu gün üçün dayandırılıb" | Günlük 800 sorğunun son 150-si analizlərə saxlanılır. Növbəti UTC günü canlı yenilənmə özü bərpa olunur. |
 | Düymənin yanında "Düymə hələ qoşulmayıb" | `GH_DISPATCH_TOKEN` və `ANALYZE_CODE` secret-ləri yoxdur və ya əlavə olunandan sonra analiz bir dəfə də işləməyib. "Analiz düyməsi" bölməsinə baxın. |
 | "…icazəsi yoxdur (403)" | Tokenə Actions icazəsi verilməyib. GitHub → Settings → Developer settings → Fine-grained tokens → tokeni açın → Edit → Repository permissions → **Actions: Read and write** → Update. Mövcud tokenin icazəsini dəyişmək kifayətdir, secret-i yeniləmək lazım deyil. |

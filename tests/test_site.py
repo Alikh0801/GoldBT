@@ -1,4 +1,6 @@
 import json
+import re
+from pathlib import Path
 
 import pandas as pd
 
@@ -143,3 +145,14 @@ def test_restore_from_site(monkeypatch):
     assert out["history"] == []  # mövcud olan üzərinə yazılmır
     assert len(calls) == 2
     assert restore_from_site({"x": 1}, None) == {"x": 1}
+
+
+def test_live_price_every_two_minutes():
+    # Canlı qiymət 2 dəqiqədə bir: sayt 2 dəqiqədən bir soruşur, CDN cavabı bir az az saxlayır ki,
+    # bir neçə baxan olsa da Twelve Data-ya 2 dəqiqədə ən çox 1 sorğu (1 kredit) getsin.
+    static = Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static"
+    app = (static / "app.js").read_text(encoding="utf-8")
+    live = (static / "api" / "live.js").read_text(encoding="utf-8")
+    assert "const LIVE_MS = 2 * 60 * 1000;" in app
+    fresh = int(re.search(r"const FRESH_S = (\d+);", live).group(1))
+    assert 90 <= fresh < 120

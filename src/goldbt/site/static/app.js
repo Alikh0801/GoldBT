@@ -9,7 +9,7 @@
     ema20: "#E0B44C", ema50: "#8FA8E8", ema200: "#C49BE0",
   };
   const REFRESH_MS = 5 * 60 * 1000;
-  const LIVE_MS = 60 * 1000;
+  const LIVE_MS = 2 * 60 * 1000; // canlı qiymət 2 dəqiqədə bir: Twelve Data kreditinə qənaət
   const INTRADAY = new Set(["M1", "M5", "M15", "M30", "H1", "H4"]);
   const PERIOD_S = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
@@ -171,7 +171,7 @@
     const r = S.live && !S.live.ok ? S.live.reason : null;
     if (r === "budget") return "Canlı yenilənmə bu gün üçün dayandırılıb: günlük sorğu limitinin qalanı analizlərə saxlanılır.";
     if (r === "no_key") return "Canlı qiymət qoşulmayıb.";
-    if (r || S.live === false) return "Canlı qiymət müvəqqəti alınmadı, dəqiqə sonra yenidən yoxlanacaq.";
+    if (r || S.live === false) return "Canlı qiymət müvəqqəti alınmadı, 2 dəqiqə sonra yenidən yoxlanacaq.";
     return "";
   }
   function renderPrice() {
@@ -609,7 +609,7 @@
     const item = (color, text, dash = false) => h("li", {}, h("i", { class: dash ? "dash" : null, style: dash ? `color:${color}` : `background:${color}` }), text);
     fill($("chart-legend"), [
       item(C.ema20, "EMA 20"), item(C.ema50, "EMA 50"), item(C.ema200, "EMA 200"),
-      item(C.buy, "Supertrend", true), item(C.gold, "Canlı qiymət (dəqiqədə bir)"),
+      item(C.buy, "Supertrend", true), item(C.gold, "Canlı qiymət (2 dəqiqədə bir)"),
       item(C.sell, "Müqavimət", true), item(C.buy, "Dəstək", true),
       hasSetup ? item(C.buy, `${S.tf} ideyası: SL və TP xətləri`) : null,
       S.tradeLines.length ? item(C.parchment, "Mənim əməliyyatım: giriş, SL, TP", true) : null,
