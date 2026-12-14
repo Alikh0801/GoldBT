@@ -47,13 +47,25 @@ setup:
   tp1_r: 1.5
   tp2_r: 3.0
 
-# Telegram bildirişləri.
+# Bildiriş qaydaları.
 alerts:
-  # Tam hesabat (qrafik + AI şərhi) bu UTC saatlarında göndərilir.
+  # Claude şərhi bu UTC saatlarında yenilənir (telegram.mode: full olanda tam hesabat da bu saatlarda gedir).
   full_report_hours_utc: [0, 7, 12, 16]
   # Ümumi bias etiketi dəyişəndə və ya yeni ticarət ideyası yarananda qısa bildiriş.
   on_bias_change: true
   on_new_setup: true
+
+# Telegram:
+#   alerts — yalnız qısa bildiriş + sayta link (tövsiyə olunur)
+#   full   — köhnə rejim: tam hesabat, qrafik və AI şərhi Telegram-a
+#   off    — Telegram-a heç nə göndərilmir
+telegram:
+  mode: alerts
+
+# Vercel saytı. url bildirişlərdəki link üçündür (məs. https://goldbt.vercel.app).
+site:
+  url: "https://goldbt.vercel.app"
+  history_points: 336   # bal tarixçəsi: 336 saat = 2 həftə
 
 # Claude şərhi (ANTHROPIC_API_KEY yoxdursa avtomatik atlanır).
 ai:

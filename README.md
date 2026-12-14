@@ -1,9 +1,10 @@
 # GoldBT — XAUUSD analiz botu
 
-Qızıl (XAUUSD) üçün **texniki + fundamental analiz** edən və nəticəni **Telegram-a** göndərən bot.
+Qızıl (XAUUSD) üçün **texniki + fundamental analiz** edən bot. Nəticə hər saat **canlı saytda** yenilənir:
+**https://goldbt.vercel.app**. Telegram-a yalnız qısa bildiriş və sayta link gəlir.
 Ticarət əməliyyatı **açmır**. Bias, səviyyələr və ticarət ideyaları verir, qərarı siz verirsiniz.
 
-Hər şey buludda işləyir: kod və cədvəl GitHub-dadır (GitHub Actions), heç nə yükləmək lazım deyil.
+Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə yükləmək lazım deyil.
 
 ## Nə edir
 
@@ -38,14 +39,32 @@ Hər şey buludda işləyir: kod və cədvəl GitHub-dadır (GitHub Actions), he
 
 **AI şərhi:** Claude bütün rəqəmləri Azərbaycan dilində qısa şərhə çevirir: ümumi mənzərə, fundamental fon, texniki vəziyyət, ssenarilər və risklər.
 
+## Sayt
+
+Sayt hər saat (bazar açıq olanda) yenilənir və açıq səhifədə özü də 5 dəqiqədən bir yeni datanı yoxlayır.
+
+- Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
+- 4 ticarət üslubu üzrə bal və uyğunluq.
+- İnteraktiv şam qrafiki (M1…MN): EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri.
+- Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
+- Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
+- Claude şərhi (gündə 4 dəfə yenilənir) və son 2 həftənin bal tarixçəsi.
+
+Vaxtlar brauzerin yerli saatı ilə göstərilir.
+
 ## Telegram-a nə vaxt yazır
 
-- **Tam hesabat** (qrafik + bütün bölmələr + AI şərhi) hər gün 00:00, 07:00, 12:00 və 16:00 UTC-də.
-- **Qısa bildiriş** hər saat yoxlanılır və yalnız dəyişiklik olanda göndərilir:
+`config.yaml` → `telegram.mode`:
+
+- `alerts` (standart): yalnız **qısa bildiriş** və sayta link. Hər saat yoxlanılır, yalnız dəyişiklik olanda gəlir:
   - ümumi bias dəyişəndə (məs. Neytral → Alış);
   - yeni ticarət ideyası yarananda.
-- **İstənilən an:** GitHub → Actions → "XAUUSD analiz" → **Run workflow**. Bunu GitHub mobil tətbiqindən də etmək olar.
-- Bazar bağlı olanda (həftəsonu) bot heç nə göndərmir.
+- `full`: köhnə rejim. Gündə 4 dəfə (00, 07, 12, 16 UTC) qrafikli tam hesabat da gəlir.
+- `off`: Telegram-a heç nə getmir, yalnız sayt.
+
+**İstənilən an:** GitHub → Actions → "XAUUSD analiz" → **Run workflow** (mode `full`). Sayt və Claude şərhi dərhal yenilənir, Telegram-a qısa xülasə gəlir. Bunu GitHub mobil tətbiqindən də etmək olar.
+
+Bazar bağlı olanda (həftəsonu) bot heç nə göndərmir və sayt son analizi "Bazar bağlıdır" qeydi ilə göstərir.
 
 ## Quraşdırma (təxminən 10 dəqiqə, hamısı brauzerdə)
 
@@ -55,21 +74,27 @@ Hər şey buludda işləyir: kod və cədvəl GitHub-dadır (GitHub Actions), he
    - Yeni botunuza `/start` yazın.
    - Brauzerdə `https://api.telegram.org/bot<TOKEN>/getUpdates` ünvanını açın və `"chat":{"id": ...}` rəqəmini götürün. Bu, **chat ID**-dir. Alternativ olaraq `@userinfobot` sizin ID-nizi göstərir.
    - Kanal və ya qrupa göndərmək üçün botu ora admin kimi əlavə edin və həmin söhbətin ID-sini götürün.
-3. **Claude API açarı (istəyə bağlı, AI şərhi üçün):** [Claude Console](https://console.anthropic.com) → API Keys. Açar yoxdursa, hesabat AI şərhi olmadan gəlir.
-4. **GitHub Secrets:** repo → **Settings → Secrets and variables → Actions → New repository secret**. Bu adlarla əlavə edin:
+3. **Claude API açarı (istəyə bağlı, AI şərhi üçün):** [Claude Console](https://console.anthropic.com) → API Keys. Açar yoxdursa, saytda "Claude şərhi" bölməsi boş qalır.
+4. **Vercel tokeni (sayt üçün):** [vercel.com/account/settings/tokens](https://vercel.com/account/settings/tokens) → **Create Token**.
+   - Ad: `goldbt-github`. Scope: komandanız (**Ali's projects**). Müddət: istədiyiniz kimi (məs. 1 il).
+   - Token yalnız bir dəfə göstərilir, dərhal kopyalayın.
+5. **GitHub Secrets:** repo → **Settings → Secrets and variables → Actions → New repository secret**. Bu adlarla əlavə edin:
    - `TWELVEDATA_API_KEY`
-   - `TELEGRAM_BOT_TOKEN`
-   - `TELEGRAM_CHAT_ID`
+   - `VERCEL_TOKEN`
+   - `TELEGRAM_BOT_TOKEN` və `TELEGRAM_CHAT_ID` (istəyə bağlı, bildirişlər üçün)
    - `ANTHROPIC_API_KEY` (istəyə bağlı)
-5. **Sınaq:** **Actions → XAUUSD analiz → Run workflow** (mode: `full`). 1–2 dəqiqəyə Telegram-a hesabat gəlməlidir. Xəta olarsa, həmin işin logunda və "Summary" bölməsində görünəcək.
+6. **Sınaq:** **Actions → XAUUSD analiz → Run workflow** (mode: `full`). 2–3 dəqiqəyə sayt açılmalı, Telegram-a qısa xülasə gəlməlidir. Xəta olarsa, həmin işin logunda və "Summary" bölməsində görünəcək.
+
+Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir. `VERCEL_TOKEN` yoxdursa, sayt yerləşdirilmir.
 
 Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
 
 ## Limitlər və xərc
 
 - **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Bot hər keçiddə 5 sorğu edir (gündə təxminən 120).
+- **Vercel Hobby:** pulsuzdur. Sayt gündə ən çox 24 dəfə yerləşdirilir (limit 100).
 - **GitHub Actions:** açıq (public) repoda pulsuzdur. Açıq repoda 60 gün heç bir dəyişiklik olmasa, GitHub cədvəli avtomatik dayandırır. Belə olsa, Actions-da yenidən "Enable" etmək kifayətdir.
-- **Claude API:** hər tam hesabat təxminən $0.05–0.10 tutur (model `claude-opus-5-5`). Gündə 4 hesabatla ayda təxminən $5–10 edir. Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin, yaxud `full_report_hours_utc` siyahısını qısaldın.
+- **Claude API:** hər şərh təxminən $0.05–0.10 tutur (model `claude-opus-5-5`). Gündə 4 hesabatla ayda təxminən $5–10 edir. Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin, yaxud `full_report_hours_utc` siyahısını qısaldın.
 - Kodlar açıq repoda görünür. Açarlar isə yalnız GitHub Secrets-də saxlanır və heç yerdə görünmür.
 
 ## Tənzimləmə: `config.yaml`
@@ -78,7 +103,9 @@ Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
 - `horizons`: ticarət üslubları və ideyanın hansı TF-də qurulacağı.
 - `blend`: texniki və fundamental balın payı.
 - `setup`: ideya üçün minimum bal/uyğunluq, SL üçün ATR hədləri, TP üçün R nisbətləri.
-- `alerts`: tam hesabat saatları və bildiriş qaydaları.
+- `alerts`: Claude şərhinin yenilənmə saatları və bildiriş qaydaları.
+- `telegram.mode`: `alerts`, `full` və ya `off`.
+- `site`: saytın ünvanı (bildirişdəki link) və tarixçənin uzunluğu.
 - `ai`: model, `effort`, şərhin açıq/bağlı olması.
 
 ## Claude Code sessiyasında istifadə
@@ -86,6 +113,7 @@ Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
 ```bash
 python -m goldbt analyze --mode print            # canlı analiz, ekrana çap (Telegram-a getmir)
 python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkəsiz sınaq
+python -m http.server -d out/site 8000           # qurulmuş saytı lokal açmaq
 python -m pytest -q                              # testlər
 ```
 
@@ -96,7 +124,10 @@ python -m pytest -q                              # testlər
 | Logda `Twelve Data ... 401 apikey parameter is incorrect` | `TWELVEDATA_API_KEY` səhvdir. Yalnız açarın özünü yapışdırın, boşluq və "apikey" sözü olmadan. |
 | `sendMessage: 400 chat not found` | Bota əvvəlcə `/start` yazın. Kanal üçün botu admin edin, ID `-100...` ilə başlamalıdır. |
 | `sendMessage: 401 Unauthorized` | `TELEGRAM_BOT_TOKEN` səhvdir. BotFather-dən yenidən götürün. |
-| Hesabatda "AI şərhi" yoxdur | `ANTHROPIC_API_KEY` yoxdur və ya etibarsızdır; logda səbəb yazılır. |
+| Saytda "Claude şərhi" boşdur | `ANTHROPIC_API_KEY` yoxdur və ya etibarsızdır; logda səbəb yazılır. Şərh yalnız 00/07/12/16 UTC-də və əl ilə `full` keçiddə yazılır. |
+| "Saytı Vercel-ə yerləşdir" addımı atlanıb (skipped) | `VERCEL_TOKEN` secret-i yoxdur, yaxud bazar bağlıdır və dəyişiklik yoxdur. |
+| Vercel addımında `The specified token is not valid` | Token səhvdir və ya müddəti bitib. Vercel-də yenisini yaradıb secret-i yeniləyin. |
+| Sayt Vercel giriş səhifəsi göstərir | `goldbt.vercel.app` ünvanını açın. `goldbt-xxxx.vercel.app` kimi ayrıca yerləşdirmə linkləri qorunur, əsas ünvan açıqdır. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; növbəti keçiddə özü düzələcək. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |
 
@@ -110,8 +141,9 @@ src/goldbt/
   ai/            commentary.py (Claude şərhi)
   report/        telegram_msg.py (mesaj), chart.py (qrafik)
   notify/        telegram.py
+  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, qrafik kitabxanası)
   analysis.py, state.py, cli.py
-.github/workflows/analyze.yml   cədvəl + əl ilə işə salma
+.github/workflows/analyze.yml   cədvəl, analiz, Vercel-ə yerləşdirmə
 .github/workflows/ci.yml        testlər
 ```
 

@@ -57,3 +57,30 @@ def test_calendar_filters_usd_high():
     assert [e["title"] for e in upcoming] == ["CPI m/m"]
     assert [e["title"] for e in recent] == ["NFP"]
     assert risk and "CPI" in risk and "120 dəq" in risk
+
+
+def test_headlines_strip_source_and_unsafe_links():
+    from goldbt.data.macro_sources import fetch_headlines
+
+    rss = b"""<?xml version="1.0"?><rss><channel>
+    <item><title>Gold steadies ahead of PPI - Reuters</title><source>Reuters</source>
+      <link>https://news.google.com/rss/articles/abc</link><pubDate>Mon, 14 Dec 2026 06:00:00 GMT</pubDate></item>
+    <item><title>XAUUSD chart image</title><source>TradingView</source><link>https://x</link></item>
+    <item><title>Gold falls</title><source>Blog</source><link>javascript:alert(1)</link>
+      <pubDate>Mon, 14 Dec 2026 05:00:00 GMT</pubDate></item>
+    </channel></rss>"""
+
+    class Resp:
+        content = rss
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        def get(self, *a, **k):
+            return Resp()
+
+    items = fetch_headlines(session=Session())
+    assert [i["title"] for i in items] == ["Gold steadies ahead of PPI", "Gold falls"]
+    assert items[0]["link"] == "https://news.google.com/rss/articles/abc"
+    assert items[1]["link"] is None

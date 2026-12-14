@@ -54,7 +54,18 @@ class Config:
     alerts: dict
     ai: dict
     chart_tf: str
+    telegram: dict = field(default_factory=dict)
+    site: dict = field(default_factory=dict)
     secrets: dict[str, str | None] = field(default_factory=dict)
+
+    @property
+    def telegram_mode(self) -> str:
+        return str(self.telegram.get("mode", "alerts"))
+
+    @property
+    def site_url(self) -> str | None:
+        url = (self.site.get("url") or "").strip()
+        return url.rstrip("/") or None
 
     @property
     def twelvedata_key(self) -> str | None:
@@ -96,6 +107,10 @@ def load_config(path: str | Path = "config.yaml") -> Config:
                 raise ValueError(f"'{key}' qrupunda naməlum TF: {tf}")
         horizons.append(Horizon(key=key, name=h["name"], tfs=list(h["tfs"]), setup_tf=h["setup_tf"]))
 
+    telegram = raw.get("telegram") or {}
+    if telegram.get("mode", "alerts") not in ("alerts", "full", "off"):
+        raise ValueError("telegram.mode yalnız alerts, full və ya off ola bilər")
+
     blend = raw.get("blend", {})
     return Config(
         symbol=raw["symbol"],
@@ -109,5 +124,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         alerts=raw.get("alerts", {}),
         ai=raw.get("ai", {}),
         chart_tf=raw.get("chart_tf", "H4"),
+        telegram=telegram,
+        site=raw.get("site") or {},
         secrets={name: (os.environ.get(name) or None) for name in SECRET_NAMES},
     )

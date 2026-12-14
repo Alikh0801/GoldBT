@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GoldBT: XAUUSD analizi</title>
+  <meta name="description" content="XAUUSD üçün saatlıq texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#101B33">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 9h18l5 15H2z' fill='%23E0B44C'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Fraunces:opsz,wght@9..144,400..800&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Məzmuna keç</a>
+
+  <header class="top">
+    <div class="wrap top__row">
+      <p class="brand"><span class="brand__mark" aria-hidden="true"></span>GoldBT</p>
+      <p class="status" id="status" role="status" aria-live="polite">Yüklənir…</p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <p class="load-error" id="load-error" hidden></p>
+
+    <section class="hero" aria-labelledby="verdict">
+      <div class="ingot" aria-hidden="true">
+        <div class="ingot__top"></div>
+        <div class="ingot__face">
+          <span class="ingot__price" id="ingot-price">0000.00</span>
+          <span class="ingot__stamp">XAU/USD</span>
+        </div>
+      </div>
+      <div class="verdict">
+        <p class="verdict__kicker">Ümumi qiymətləndirmə</p>
+        <h1 class="verdict__label" id="verdict">…</h1>
+        <div class="scale scale--lg" id="bias-scale"></div>
+        <dl class="verdict__parts" id="verdict-parts"></dl>
+        <p class="verdict__price"><span class="sr-only">Cari qiymət: </span><span id="price-text"></span></p>
+        <p class="risk" id="event-risk" hidden></p>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="h-horizons">
+      <h2 id="h-horizons">Ticarət üslubu üzrə</h2>
+      <p class="lede">Hər üslub öz taymfreym qrupunun çəkili balıdır. Uyğunluq: qrupdakı taymfreymlərin neçəsi eyni istiqamətdədir.</p>
+      <div class="horizons" id="horizons"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-chart">
+      <div class="block__head">
+        <h2 id="h-chart">Qrafik və taymfreymlər</h2>
+        <div class="tabs" role="group" aria-label="Taymfreym seçin" id="tf-tabs"></div>
+      </div>
+      <div class="chartgrid">
+        <div class="chartbox">
+          <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
+          <ul class="legend" id="chart-legend"></ul>
+        </div>
+        <div class="tftable-wrap">
+          <table class="tftable" id="tf-table">
+            <caption class="sr-only">Bütün taymfreymlər üzrə bal</caption>
+            <thead><tr><th scope="col">TF</th><th scope="col">Bal</th><th scope="col">RSI</th><th scope="col">ADX</th><th scope="col">ATR %</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tfdetail" id="tf-detail"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-ideas">
+      <h2 id="h-ideas">Ticarət ideyaları</h2>
+      <p class="lede">Avtomatik əməliyyat açılmır. İdeya yalnız üslub qrupu güclü və razılaşmış olanda görünür.</p>
+      <div class="ideas" id="ideas"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-macro">
+      <h2 id="h-macro">Fundamental fon</h2>
+      <div class="macro">
+        <div>
+          <div class="macro__score" id="fund-score"></div>
+          <ul class="components" id="components"></ul>
+          <p class="note" id="fund-errors" hidden></p>
+        </div>
+        <div>
+          <h3>ABŞ üzrə yüksək təsirli xəbərlər</h3>
+          <ul class="calendar" id="calendar"></ul>
+          <h3>Son başlıqlar</h3>
+          <ul class="news" id="news"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="h-levels">
+      <h2 id="h-levels">Pivot səviyyələri</h2>
+      <div class="pivots" id="pivots"></div>
+    </section>
+
+    <section class="block commentary" aria-labelledby="h-ai">
+      <h2 id="h-ai">Claude şərhi</h2>
+      <div class="commentary__body" id="commentary"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-history">
+      <h2 id="h-history">Son iki həftə</h2>
+      <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət, saatlıq.</p>
+      <div class="chart chart--history" id="history" role="img" aria-label="Bal və qiymət tarixçəsi"></div>
+      <ul class="legend">
+        <li><i style="background:#4DB89A"></i>Bal, alış tərəfi (sağ şkala)</li>
+        <li><i style="background:#D9596B"></i>Bal, satış tərəfi</li>
+        <li><i style="background:#E0B44C"></i>Qiymət (sol şkala)</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p>Bu səhifə avtomatik analizdir, maliyyə məsləhəti deyil. Qərar və risk sizindir.</p>
+      <p>Qiymət datası Twelve Data, makro data FRED və CFTC, təqvim ForexFactory. Qrafik: TradingView Lightweight Charts.</p>
+    </div>
+  </footer>
+
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

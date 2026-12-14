@@ -1,18 +1,21 @@
-# XAUUSD texniki + fundamental analiz -> Telegram.
-# Lazım olan secret-lər (Settings -> Secrets and variables -> Actions):
-#   TWELVEDATA_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ANTHROPIC_API_KEY (istəyə bağlı)
+# XAUUSD texniki + fundamental analiz -> Vercel saytı + Telegram bildirişləri.
+# Secret-lər (Settings -> Secrets and variables -> Actions):
+#   TWELVEDATA_API_KEY  — mütləq
+#   VERCEL_TOKEN        — sayt üçün (yoxdursa sayt yerləşdirilmir)
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — bildirişlər üçün (istəyə bağlı)
+#   ANTHROPIC_API_KEY   — Claude şərhi üçün (istəyə bağlı)
 name: XAUUSD analiz
 
 on:
   schedule:
-    # B.e.–Cümə hər saat :05-də (UTC). Bazar bağlı olanda bot özü heç nə göndərmir.
+    # B.e.–Cümə hər saat :05-də (UTC). Bazar bağlı olanda bot özü heç nə göndərmir və saytı yeniləmir.
     - cron: "5 * * * 1-5"
     # Bazar axşamı həftəlik açılış.
     - cron: "5 22,23 * * 0"
   workflow_dispatch:
     inputs:
       mode:
-        description: "full = tam hesabat indi; auto = cədvəl məntiqi"
+        description: "full = indi tam analiz (AI şərhi + sayt + qısa Telegram xülasəsi); auto = cədvəl məntiqi"
         type: choice
         options: [full, auto]
         default: full
@@ -28,6 +31,9 @@ jobs:
   analyze:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Step şərtlərində secret birbaşa yoxlanıla bilmir, ona görə env-ə köçürülür.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +53,7 @@ jobs:
           key: goldbt-state-${{ github.run_id }}
           restore-keys: goldbt-state-
 
-      - name: Analiz və Telegram
+      - name: Analiz, sayt və Telegram
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -60,6 +66,14 @@ jobs:
         if: always()
         run: |
           if [ -f out/summary.md ]; then cat out/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Saytı Vercel-ə yerləşdir
+        if: ${{ !cancelled() && env.VERCEL_TOKEN != '' && hashFiles('out/deploy.flag') != '' }}
+        env:
+          VERCEL_ORG_ID: team_8onmwWF5BCwg7McNStVAu5GG
+          VERCEL_PROJECT_ID: prj_CMNVBoTH5wfn8au7LwKiE4HJTVl3
+          VERCEL_TELEMETRY_DISABLED: "1"
+        run: npx --yes vercel@69 deploy out/site --prod --yes --token "$VERCEL_TOKEN"
 
       - name: Vəziyyəti saxla
         if: always() && hashFiles('state/state.json') != ''

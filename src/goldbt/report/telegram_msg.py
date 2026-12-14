@@ -177,19 +177,24 @@ def full_report(ctx) -> list[str]:
     return split_message(tech_part) + split_message(fund_part)
 
 
-def alert_message(ctx, reasons: list[str]) -> list[str]:
+def alert_message(ctx, reasons: list[str], site_url: str | None = None) -> list[str]:
+    """Qısa bildiriş: nə dəyişib + üslublar + sayta link. reasons boşdursa qısa xülasədir."""
+    title = "🔔 <b>XAUUSD — siqnal yeniləməsi</b>" if reasons else "🟡 <b>XAUUSD — qısa xülasə</b>"
     lines = [
-        "🔔 <b>XAUUSD — siqnal yeniləməsi</b>",
+        title,
         f"Qiymət: <b>{ctx.price:.2f}</b> | {ctx.now.strftime('%d.%m %H:%M')} UTC",
+        f"Ümumi bias: {EMOJI.get(ctx.bias_label, '')} <b>{e(ctx.bias_label)}</b> ({ctx.bias_score:+.0f})",
         "",
     ]
     lines += [f"• {e(r)}" for r in reasons]
-    body = "\n".join(lines) + "\n\n" + horizons_block(ctx.tech)
+    body = "\n".join(lines).rstrip() + "\n\n" + horizons_block(ctx.tech)
     new = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" in ctx.new_setup_keys]
     if new:
         body += "\n\n" + setups_block(new)
     if ctx.fund.event_risk:
         body += f"\n\n⚠️ {e(ctx.fund.event_risk)}"
+    if site_url:
+        body += f'\n\n📊 <a href="{html.escape(site_url, quote=True)}">Tam analiz saytda</a>'
     body += "\n\n" + DISCLAIMER
     return split_message(body)
 

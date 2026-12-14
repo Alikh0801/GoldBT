@@ -110,13 +110,18 @@ def fetch_headlines(limit: int = 15, session: requests.Session | None = None) ->
     for item in root.iter("item"):
         title = (item.findtext("title") or "").strip()
         source = (item.findtext("source") or "").strip()
+        link = (item.findtext("link") or "").strip()
         pub = item.findtext("pubDate")
         try:
             when = parsedate_to_datetime(pub) if pub else None
         except (TypeError, ValueError):
             when = None
+        # Google News başlığın sonuna " - Mənbə" əlavə edir; mənbə ayrıca göstərilir.
+        if source and title.endswith(f" - {source}"):
+            title = title[: -len(source) - 3].rstrip()
         # TradingView "chart image" kimi qrafik paylaşımları xəbər deyil.
         if title and "chart image" not in title.lower():
-            items.append({"title": title, "source": source, "time": when})
+            items.append({"title": title, "source": source, "time": when,
+                          "link": link if link.startswith("https://") else None})
     items.sort(key=lambda x: x["time"] or pd.Timestamp.min.tz_localize("UTC"), reverse=True)
     return items[:limit]
