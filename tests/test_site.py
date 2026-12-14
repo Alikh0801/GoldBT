@@ -41,6 +41,10 @@ def test_build_site_writes_valid_json(tmp_path):
     # Bölmələr: tablar qrafikin üstündədir (başlıqda yox); ümumi qiymətləndirmə və üslublar tablardan yuxarıda qalır.
     assert 'role="tablist"' in html
     assert 'id="t-jurnal"' not in html and 'id="p-jurnal"' not in html  # ideya jurnalı bölməsi silinib
+    # Botun qrafiki: qat düymələri və xətlərin izahı; seçim brauzerdə saxlanır, həftə sonu barları göstərilmir.
+    assert 'id="chart-legend"' in html and 'id="chart-key"' in html
+    app = (tmp_path / "site" / "app.js").read_text(encoding="utf-8")
+    assert 'LAYERS_KEY = "goldbt.layers"' in app and "function marketShut" in app and "attachPrimitive" in app
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html

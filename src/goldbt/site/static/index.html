@@ -73,7 +73,25 @@
           <div class="chartbox">
             <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
             <div class="chart" id="tv" hidden></div>
-            <ul class="legend" id="chart-legend"></ul>
+            <div class="layers" id="chart-legend" role="group" aria-label="Qrafikdə nə göstərilsin"></div>
+            <details class="chartkey" id="chart-key">
+              <summary>Xətlər nəyi göstərir</summary>
+              <dl>
+                <dt><i class="sw sw--dot" style="--c:#E0B44C" aria-hidden="true"></i>Qiymət</dt>
+                <dd>Qızılı nöqtəli xətt cari qiymətdir. Bazar açıq və səhifə ekranda olanda 45 saniyədə bir yenilənir.</dd>
+                <dt><i class="sw sw--line" style="--c:#6FB7E9" aria-hidden="true"></i>EMA 20, 50, 200</dt>
+                <dd>Son 20, 50 və 200 şamın orta qiyməti (yeni şamlara daha çox çəki verilir). Qiymət ortalamadan yuxarıdadırsa, həmin müddətdə üstünlük alıcılardadır. EMA 20 &gt; 50 &gt; 200 sırası yüksəliş, tərs sıra eniş trendidir.</dd>
+                <dt><i class="sw sw--step" aria-hidden="true"></i>Supertrend</dt>
+                <dd>Orta tərpənişə (ATR) əsaslanan trend xətti. Yaşıl xətt qiymətin altındadır: trend yuxarıdır. Qırmızı xətt qiymətin üstündədir: trend aşağıdır. Rəngin dəyişməsi trendin dönməsidir.</dd>
+                <dt><i class="sw sw--zone" aria-hidden="true"></i>Səviyyələr</dt>
+                <dd>Qiymətin əvvəllər dəfələrlə döndüyü zonalar: qırmızı müqavimət, yaşıl dəstək. Qrafikdə hər tərəfdən ən yaxın ikisi var, tam siyahı aşağıdadır.</dd>
+                <dt><i class="sw sw--box" aria-hidden="true"></i>İdeya</dt>
+                <dd>Bu taymfreymdəki ideya analiz anından başlayan qutudur. Boz zolaq giriş aralığı, qırmızı sahə risk (girişdən SL-ə qədər), yaşıl sahə hədəfdir: TP1 qırıq, TP2 bərk xətt.</dd>
+                <dt><i class="sw sw--dash" style="--c:#ECE6D6" aria-hidden="true"></i>Mənim əməliyyatım</dt>
+                <dd>Ağ qırıq xətt sizin girişiniz, qırmızı və yaşıl qırıq xətlər SL və TP-nizdir. Rəqəmləri sağdakı şkaladadır.</dd>
+              </dl>
+              <p class="note">Düymələrlə xətləri gizlədib göstərə bilərsiniz. Seçim bu brauzerdə yadda qalır. Həftə sonu bazar bağlı olduğundan gündaxili qrafikdə o saatlar göstərilmir.</p>
+            </details>
             <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri, ideyaların SL/TP xətləri və sizin əməliyyatınızın xətləri "Botun qrafiki" görünüşündədir.</p>
             <div class="chartideas" id="chart-ideas"></div>
             <div class="runbar">

@@ -6,7 +6,8 @@
   const C = {
     ledger: "#18264A", rule: "#2A3A63", gold: "#E0B44C", parchment: "#ECE6D6",
     pewter: "#94A0BA", buy: "#4DB89A", sell: "#D9596B", neutral: "#B9BFCC",
-    ema20: "#E0B44C", ema50: "#8FA8E8", ema200: "#C49BE0",
+    // Qızılı yalnız qiymətindir; ortalamalar ondan və alış/satış rənglərindən fərqlənir.
+    ema20: "#6FB7E9", ema50: "#B794E6", ema200: "#ECE6D6",
   };
   const REFRESH_MS = 5 * 60 * 1000;
   const LIVE_MS = 45 * 1000; // canlı qiymət 45 saniyədə bir (sayt ekranda açıq olanda saatda ~80 kredit)
@@ -433,6 +434,7 @@
     $("tv").hidden = !tv;
     $("chart").hidden = tv;
     $("chart-legend").hidden = tv;
+    $("chart-key").hidden = tv;
     $("tv-note").hidden = !tv;
     if (tv) renderLive();
   }
@@ -459,24 +461,40 @@
   }
 
   // ---------- qrafik ----------
+  // Qatlar: göstəricilər və botun çizgiləri ayrıca açılıb-bağlanır, seçim bu brauzerdə yadda qalır.
+  const LAYERS_KEY = "goldbt.layers";
+  const LAYER_DEFAULT = { ema20: true, ema50: true, ema200: true, st: false, levels: true, idea: true };
+  S.layers = { ...LAYER_DEFAULT };
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYERS_KEY) || "{}");
+    for (const k of Object.keys(LAYER_DEFAULT)) if (typeof saved[k] === "boolean") S.layers[k] = saved[k];
+  } catch { /* yaddaş bağlıdır və ya pozulub */ }
+  const IND = ["ema20", "ema50", "ema200", "st_up", "st_dn"];
+  const LAYER_OF = { ema20: "ema20", ema50: "ema50", ema200: "ema200", st_up: "st", st_dn: "st" };
+  const alpha = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+  const FONT = "500 11px Archivo, sans-serif";
+
   const tzShift = (t) => t - new Date(t * 1000).getTimezoneOffset() * 60;
-  function chartBase(el, extra = {}) {
+  function chartBase(el, extra = {}, { session = false } = {}) {
+    const hair = { color: "rgba(148,160,186,0.4)", width: 1, style: LC.LineStyle.Dashed, labelBackgroundColor: C.rule };
     return LC.createChart(el, {
       autoSize: true,
       layout: { background: { type: LC.ColorType.Solid, color: C.ledger }, textColor: C.pewter, fontFamily: "Archivo, sans-serif", fontSize: 12 },
-      grid: { vertLines: { color: "rgba(42,58,99,0.45)" }, horzLines: { color: "rgba(42,58,99,0.45)" } },
-      rightPriceScale: { borderColor: C.rule },
+      grid: { vertLines: { visible: false }, horzLines: { color: "rgba(42,58,99,0.55)" } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
       timeScale: {
-        borderColor: C.rule, rightOffset: 6,
+        borderVisible: false, rightOffset: 6,
         tickMarkFormatter: (t, type) => {
           const d = new Date(t * 1000);
           if (type === 0) return String(d.getUTCFullYear());
           if (type === 1) return MON[d.getUTCMonth()];
+          // Bazar günü axşamkı sessiya bazar ertəsinin ticarət günüdür (D1 şamı kimi).
+          if (type === 2 && session && INTRADAY.has(S.tf) && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1);
           if (type === 2) return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
           return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
         },
       },
-      crosshair: { mode: LC.CrosshairMode.Normal },
+      crosshair: { mode: LC.CrosshairMode.Normal, vertLine: hair, horzLine: hair },
       localization: {
         // Vaxtlar artıq yerli saata sürüşdürülüb, ona görə UTC kimi oxunur.
         timeFormatter: (t) => fmtDate(new Date(t * 1000), true),
@@ -484,30 +502,226 @@
       ...extra,
     });
   }
+
+  // Botun çizgiləri şamların arxasında çəkilir (səviyyə zonaları, ideyanın qutusu), yazıları isə üstdə.
+  // Qiymət şkalasında yalnız cari qiymət və sizin əməliyyatınız qalır: etiketlər bir-birinin üstünə yığılmır.
+  class Overlay {
+    constructor() {
+      this.levels = [];
+      this.ideas = [];
+      this.req = null;
+      this.views = [
+        { zOrder: () => "bottom", renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace((s) => this.drawBack(s)) }) },
+        { zOrder: () => "top", renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace((s) => this.drawText(s)) }) },
+      ];
+    }
+    attached({ chart, series, requestUpdate }) { this.chart = chart; this.series = series; this.req = requestUpdate; }
+    detached() { this.req = null; }
+    paneViews() { return this.views; }
+    set(levels, ideas) { this.levels = levels; this.ideas = ideas; this.redraw(); }
+    redraw() { if (this.req) this.req(); }
+    y(price) { const v = this.series.priceToCoordinate(price); return v === null ? null : v; }
+    ideaX(it) {
+      const ts = this.chart.timeScale();
+      const x = ts.logicalToCoordinate(it.from);
+      const next = ts.logicalToCoordinate(it.from + 1);
+      const half = x === null || next === null ? 3 : (next - x) / 2;
+      return x === null ? 0 : Math.max(0, x - half);
+    }
+    zones(it) {
+      // Satış: yuxarıda SL (risk), ortada giriş aralığı, aşağıda TP (hədəf). Alış: əksinə.
+      const nearSL = it.long ? it.el : it.eh;
+      const nearTP = it.long ? it.eh : it.el;
+      return { risk: [nearSL, it.sl], entry: [it.el, it.eh], reward: [nearTP, it.tp2] };
+    }
+    drawBack({ context: ctx, mediaSize: { width, height } }) {
+      if (S.layers.levels) {
+        for (const lv of this.levels) {
+          const yc = this.y(lv.price);
+          if (yc === null) continue;
+          const y1 = this.y(lv.price + lv.half), y2 = this.y(lv.price - lv.half);
+          const hgt = Math.max(3, Math.abs(y2 - y1));
+          ctx.fillStyle = alpha(lv.color, 0.11);
+          ctx.fillRect(0, yc - hgt / 2, width, hgt);
+          ctx.fillStyle = alpha(lv.color, 0.5);
+          ctx.fillRect(0, Math.round(yc) - 0.5, width, 1);
+        }
+      }
+      if (!S.layers.idea) return;
+      for (const it of this.ideas) {
+        const x0 = this.ideaX(it);
+        const z = this.zones(it);
+        const band = ([a, b], fill) => {
+          const ya = this.y(a), yb = this.y(b);
+          if (ya === null || yb === null) return;
+          ctx.fillStyle = fill;
+          ctx.fillRect(x0, Math.min(ya, yb), width - x0, Math.max(1, Math.abs(yb - ya)));
+        };
+        band(z.risk, alpha(C.sell, 0.15));
+        band(z.reward, alpha(C.buy, 0.12));
+        band(z.entry, alpha(C.parchment, 0.12));
+        const rule = (price, color, w, dash) => {
+          const y = this.y(price);
+          if (y === null) return;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = w;
+          ctx.setLineDash(dash || []);
+          ctx.beginPath();
+          ctx.moveTo(x0, Math.round(y) + (w % 2 ? 0.5 : 0));
+          ctx.lineTo(width, Math.round(y) + (w % 2 ? 0.5 : 0));
+          ctx.stroke();
+          ctx.restore();
+        };
+        rule(it.sl, C.sell, 2);
+        rule(it.tp1, C.buy, 1, [4, 3]);
+        rule(it.tp2, C.buy, 2);
+        // Qutunun sol kənarı: ideyanın verildiyi an (analiz vaxtı).
+        const ys = [it.sl, it.tp2].map((p) => this.y(p)).filter((v) => v !== null);
+        if (ys.length === 2) {
+          const top = Math.max(0, Math.min(...ys)), bottom = Math.min(height, Math.max(...ys));
+          ctx.fillStyle = alpha(C.parchment, 0.4);
+          ctx.fillRect(Math.round(x0), top, 1, Math.max(0, bottom - top));
+        }
+      }
+    }
+    drawText({ context: ctx, mediaSize: { width, height } }) {
+      ctx.font = FONT;
+      ctx.textBaseline = "middle";
+      const narrow = width < 480;
+      if (S.layers.levels && this.levels.length) {
+        const tags = this.levels.map((lv) => ({ y: this.y(lv.price), color: lv.color,
+          text: `${narrow ? lv.short : lv.name} ${px(lv.price)}` })).filter((x) => x.y !== null && x.y > -8 && x.y < height + 8);
+        spread(tags, 18, 10, height - 10);
+        // Aşağı sol küncdə qrafik kitabxanasının loqosu var: oradakı yazı loqonun sağına keçir.
+        for (const g of tags) tag(ctx, g.text, g.y > height - 40 ? 52 : 6, g.y, g.color, "left");
+      }
+      if (!S.layers.idea) return;
+      for (const it of this.ideas) {
+        // Yazılar xəttin ideya qutusunun içinə baxan tərəfindədir; ekrandan çıxan səviyyə kənarda oxla göstərilir.
+        const inward = (price, toward) => (toward > price ? -1 : 1);
+        const mid = (it.el + it.eh) / 2;
+        const rows = [
+          { p: it.sl, text: "SL", color: C.sell, dir: inward(it.sl, mid) },
+          { p: mid, text: narrow ? "Giriş" : `Giriş ${px(it.el)}–${px(it.eh)}`, color: C.parchment, dir: 0, plain: true },
+          { p: it.tp1, text: "TP1", color: C.buy, dir: inward(it.tp1, mid) },
+          { p: it.tp2, text: "TP2", color: C.buy, dir: inward(it.tp2, mid) },
+        ];
+        const tags = [];
+        for (const r of rows) {
+          let y = this.y(r.p);
+          if (y === null) continue;
+          let arrow = "";
+          if (y < 0) { arrow = " ↑"; y = 0; } else if (y > height) { arrow = " ↓"; y = height; }
+          tags.push({ y: y - r.dir * 11, color: r.color, text: r.plain ? r.text + arrow : `${r.text} ${px(r.p)}${arrow}` });
+        }
+        spread(tags, 18, 10, height - 10);
+        for (const g of tags) tag(ctx, g.text, width - 6, g.y, g.color, "right");
+      }
+    }
+  }
+  // Yazıları üst-üstə düşməsin deyə şaquli aralayır (yuxarıdan aşağı), sərhəddən çıxanları geri itələyir.
+  function spread(items, gap, lo, hi) {
+    items.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < items.length; i++) {
+      items[i].y = Math.max(items[i].y, lo, i ? items[i - 1].y + gap : lo);
+    }
+    for (let i = items.length - 1; i >= 0; i--) {
+      items[i].y = Math.min(items[i].y, i === items.length - 1 ? hi : items[i + 1].y - gap);
+    }
+  }
+  function tag(ctx, text, x, y, color, align) {
+    const w = ctx.measureText(text).width + 10;
+    const left = align === "right" ? x - w : x;
+    ctx.fillStyle = "rgba(16,27,51,0.86)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(left, y - 8, w, 16, 3); else ctx.rect(left, y - 8, w, 16);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.fillText(text, left + 5, y + 0.5);
+  }
+
   function ensureChart() {
     if (S.chart) return;
-    S.chart = chartBase($("chart"));
-    const line = (color, width = 1, style = LC.LineStyle.Solid) => S.chart.addSeries(LC.LineSeries, {
-      color, lineWidth: width, lineStyle: style, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+    S.chart = chartBase($("chart"), {}, { session: true });
+    const line = (color, width, extra = {}) => S.chart.addSeries(LC.LineSeries, {
+      color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
       autoscaleInfoProvider: () => null, // miqyas şamlara görə qurulur
+      ...extra,
     });
+    // Ortalamalar şamların arxasındadır: şam həmişə oxunur.
+    const step = { lineType: LC.LineType.WithSteps, lineStyle: LC.LineStyle.Solid };
     S.series = {
-      candles: S.chart.addSeries(LC.CandlestickSeries, {
-        upColor: C.buy, downColor: C.sell, wickUpColor: C.buy, wickDownColor: C.sell, borderVisible: false,
-        priceLineVisible: false, lastValueVisible: false,
-        // Miqyas şamlara görə qurulur, əməliyyatınızın xətləri də ekrana sığsın deyə daxil edilir.
-        autoscaleInfoProvider: (orig) => {
-          const r = orig();
-          const ps = tradePrices();
-          if (!r || !r.priceRange || !ps.length) return r;
-          return { ...r, priceRange: {
-            minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) } };
-        },
-      }),
-      ema20: line(C.ema20), ema50: line(C.ema50), ema200: line(C.ema200, 2),
-      st_up: line(C.buy, 2, LC.LineStyle.Dotted), st_dn: line(C.sell, 2, LC.LineStyle.Dotted),
+      ema200: line(alpha(C.ema200, 0.55), 2),
+      ema50: line(alpha(C.ema50, 0.9), 1),
+      ema20: line(alpha(C.ema20, 0.9), 1),
+      st_up: line(alpha(C.buy, 0.8), 1, step),
+      st_dn: line(alpha(C.sell, 0.8), 1, step),
     };
+    S.series.candles = S.chart.addSeries(LC.CandlestickSeries, {
+      upColor: C.buy, downColor: C.sell, wickUpColor: C.buy, wickDownColor: C.sell, borderVisible: false,
+      priceLineVisible: false, lastValueVisible: false,
+      // Miqyas şamlara görə qurulur; əməliyyatınızın və ideyanın SL/TP1 xətləri də ekrana sığsın deyə daxil edilir.
+      autoscaleInfoProvider: (orig) => {
+        const r = orig();
+        const ps = chartPrices();
+        if (!r || !r.priceRange || !ps.length) return r;
+        return { ...r, priceRange: {
+          minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) } };
+      },
+    });
+    S.overlay = new Overlay();
+    S.series.candles.attachPrimitive(S.overlay);
+    S.chart.subscribeCrosshairMove((p) => {
+      if (p.time === undefined || !p.seriesData) { legendValues(S.lastVals); return; }
+      const v = (k) => { const x = p.seriesData.get(S.series[k]); return x && isNum(x.value) ? x.value : null; };
+      legendValues({ ema20: v("ema20"), ema50: v("ema50"), ema200: v("ema200"), st: v("st_up") ?? v("st_dn"), stUp: v("st_up") !== null });
+    });
   }
+  function chartPrices() {
+    const ps = [...tradePrices()];
+    if (S.layers.idea && S.overlay) for (const it of S.overlay.ideas) ps.push(it.sl, it.el, it.eh, it.tp1);
+    return ps.filter(isNum);
+  }
+  function applyLayers() {
+    if (!S.series) return;
+    for (const k of IND) S.series[k].applyOptions({ visible: S.layers[LAYER_OF[k]] });
+    S.overlay.redraw();
+    // Miqyas yenidən hesablansın (ideyanın xətləri miqyasa daxildir).
+    S.chart.priceScale("right").applyOptions({ autoScale: true });
+  }
+  function toggleLayer(k) {
+    S.layers[k] = !S.layers[k];
+    try { localStorage.setItem(LAYERS_KEY, JSON.stringify(S.layers)); } catch { /* yaddaş bağlıdır */ }
+    applyLayers();
+    const b = $("chart-legend").querySelector(`[data-k="${k}"]`);
+    if (b) b.setAttribute("aria-pressed", String(S.layers[k]));
+  }
+
+  // Twelve Data həftə sonu da qiymət verir, amma bazar bağlıdır: barlar düz xətt kimi qrafikin yarısını tuturdu.
+  // Gündaxili qrafikdə bazar bağlı olan barları göstərmirik: Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər.
+  const NY = (() => {
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }); } catch { return null; }
+  })();
+  const WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const shutCache = new Map();
+  function nyWeekMinute(t) {
+    const p = {};
+    for (const x of NY.formatToParts(new Date(t * 1000))) p[x.type] = x.value;
+    return WEEKDAY[p.weekday] * 1440 + (Number(p.hour) % 24) * 60 + Number(p.minute);
+  }
+  const shutAt = (m) => m >= 5 * 1440 + 17 * 60 || m < 18 * 60;
+  function marketShut(tf, t) {
+    const p = PERIOD_S[tf];
+    if (!NY || !p) return false;
+    const key = `${p}:${t}`;
+    if (!shutCache.has(key)) {
+      if (shutCache.size > 5000) shutCache.clear();
+      shutCache.set(key, shutAt(nyWeekMinute(t)) && shutAt(nyWeekMinute(t + p - 60)));
+    }
+    return shutCache.get(key);
+  }
+
   // Bazar günü və şənbə dəqiqələri bazar ertəsinin D1 şamına aiddir (serverdəki kimi).
   function dayBucket(t) {
     let d = Math.floor(t / 86400) * 86400;
@@ -522,22 +736,24 @@
     const bars = d.t.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] }));
     if (d.forming) bars.push({ time: d.forming.t, open: d.forming.o, high: d.forming.h, low: d.forming.l, close: d.forming.c });
     const L = S.liveBars;
-    if (!L || !bars.length) return bars;
-    const p = PERIOD_S[tf];
-    for (let i = 0; i < L.t.length; i++) {
-      const mt = L.t[i];
-      const last = bars[bars.length - 1];
-      const bt = p ? Math.floor(mt / p) * p : tf === "D1" ? dayBucket(mt) : (mt >= last.time ? last.time : -1);
-      if (bt < last.time) continue;
-      if (bt === last.time) {
-        last.high = Math.max(last.high, L.h[i]);
-        last.low = Math.min(last.low, L.l[i]);
-        last.close = L.c[i];
-      } else {
-        bars.push({ time: bt, open: L.o[i], high: L.h[i], low: L.l[i], close: L.c[i] });
+    if (L && bars.length) {
+      const p = PERIOD_S[tf];
+      for (let i = 0; i < L.t.length; i++) {
+        const mt = L.t[i];
+        const last = bars[bars.length - 1];
+        const bt = p ? Math.floor(mt / p) * p : tf === "D1" ? dayBucket(mt) : (mt >= last.time ? last.time : -1);
+        if (bt < last.time) continue;
+        if (bt === last.time) {
+          last.high = Math.max(last.high, L.h[i]);
+          last.low = Math.min(last.low, L.l[i]);
+          last.close = L.c[i];
+        } else {
+          bars.push({ time: bt, open: L.o[i], high: L.h[i], low: L.l[i], close: L.c[i] });
+        }
       }
     }
-    return bars;
+    const open = bars.filter((b) => !marketShut(tf, b.time));
+    return open.length ? open : bars;
   }
   const shown = (b, intraday) => (intraday ? { ...b, time: tzShift(b.time) } : b);
   function liveChart() {
@@ -548,57 +764,101 @@
     const from = S.lastShown ?? bars[bars.length - 1].time;
     for (const b of bars) if (b.time >= from) S.series.candles.update(shown(b, intraday));
     S.lastShown = bars[bars.length - 1].time;
-    if (S.liveLine) S.liveLine.applyOptions({ price: curPrice(), title: livePrice() !== null ? "Canlı" : "Analiz" });
+    if (S.liveLine) S.liveLine.applyOptions({ price: curPrice() });
+    legendPrice();
   }
   function renderChart() {
     ensureChart();
     const d = S.candles[S.tf];
     const intraday = INTRADAY.has(S.tf);
-    const T = d.t.map((t) => (intraday ? tzShift(t) : t));
     const bars = barsFor(S.tf);
-    S.chart.applyOptions({ timeScale: { timeVisible: intraday, secondsVisible: false } });
+    const w = S.chart.timeScale().width() || $("chart").clientWidth || 800;
+    S.chart.applyOptions({ layout: { fontSize: w < 480 ? 11 : 12 }, timeScale: { timeVisible: intraday, secondsVisible: false } });
     S.series.candles.setData(bars.map((b) => shown(b, intraday)));
     S.lastShown = bars.length ? bars[bars.length - 1].time : null;
-    for (const k of ["ema20", "ema50", "ema200", "st_up", "st_dn"]) {
-      S.series[k].setData(T.map((t, i) => (isNum(d[k][i]) ? { time: t, value: d[k][i] } : { time: t })));
+    // Göstəricilər şamlarla eyni barlardadır (həftə sonu barları atılır).
+    const keep = d.t.map((t) => !marketShut(S.tf, t));
+    const T = d.t.map((t) => (intraday ? tzShift(t) : t));
+    S.lastVals = {};
+    for (const k of IND) {
+      const pts = [];
+      d.t.forEach((_, i) => { if (keep[i]) pts.push(isNum(d[k][i]) ? { time: T[i], value: d[k][i] } : { time: T[i] }); });
+      S.series[k].setData(pts);
+      const last = [...pts].reverse().find((x) => isNum(x.value));
+      S.lastVals[k] = last && last.time === pts[pts.length - 1].time ? last.value : null;
     }
+    S.lastVals.st = S.lastVals.st_up ?? S.lastVals.st_dn;
+    S.lastVals.stUp = S.lastVals.st_up !== null;
+
     for (const pl of S.lines) S.series.candles.removePriceLine(pl);
-    S.lines = [];
-    const add = (price, color, title, style = LC.LineStyle.Dashed, width = 1) => {
-      if (isNum(price)) S.lines.push(S.series.candles.createPriceLine({ price, color, title, lineStyle: style, lineWidth: width, axisLabelVisible: true }));
-    };
-    const t = tfData(S.tf);
-    if (t && t.ok) {
-      // Qrafikdə hər tərəfdən ən yaxın iki zona; tam siyahı aşağıdadır.
-      for (const lv of (t.levels.resistance || []).slice(0, 2)) add(lv.price, "rgba(217,89,107,0.75)", "Müq");
-      for (const lv of (t.levels.support || []).slice(0, 2)) add(lv.price, "rgba(77,184,154,0.75)", "Dəst");
-    }
-    for (const s of S.latest.setups.filter((x) => x.tf === S.tf)) {
-      add(s.stop_loss, C.sell, "SL", LC.LineStyle.Solid, 2);
-      add(s.tp1, C.buy, "TP1", LC.LineStyle.Solid);
-      add(s.tp2, C.buy, "TP2", LC.LineStyle.Solid, 2);
-    }
     S.liveLine = S.series.candles.createPriceLine({
-      price: curPrice(), color: C.gold, title: livePrice() !== null ? "Canlı" : "Analiz",
-      lineStyle: LC.LineStyle.Solid, lineWidth: 2, axisLabelVisible: true,
+      price: curPrice(), color: C.gold, lineStyle: LC.LineStyle.Dotted, lineWidth: 1, axisLabelVisible: true, title: "",
     });
-    S.lines.push(S.liveLine);
+    S.lines = [S.liveLine];
+
+    // Səviyyələr: hər tərəfdən ən yaxın iki zona (tam siyahı aşağıdadır). Zonanın eni ATR-in 0.1-i.
+    const t = tfData(S.tf);
+    const levels = [];
+    if (t && t.ok) {
+      const half = isNum(t.metrics && t.metrics.atr) ? t.metrics.atr * 0.1 : 0;
+      for (const lv of (t.levels.resistance || []).slice(0, 2)) levels.push({ price: lv.price, half, color: C.sell, name: "Müqavimət", short: "Müq" });
+      for (const lv of (t.levels.support || []).slice(0, 2)) levels.push({ price: lv.price, half, color: C.buy, name: "Dəstək", short: "Dəst" });
+    }
+    // İdeya qutusu analiz anının barından başlayır.
+    const gen = Date.parse(S.latest.generated_utc) / 1000;
+    let from = bars.length - 1;
+    while (from > 0 && bars[from].time > gen) from--;
+    const ideas = S.latest.setups.filter((s) => s.tf === S.tf && [s.stop_loss, s.entry_low, s.entry_high, s.tp1, s.tp2].every(isNum))
+      .map((s) => ({ long: s.direction === "ALIŞ", from, sl: s.stop_loss, el: s.entry_low, eh: s.entry_high, tp1: s.tp1, tp2: s.tp2 }));
+    S.overlay.set(levels, ideas);
+    applyLayers();
+
+    // Son barlar görünür; sağda ideyanın yazıları üçün boş yer saxlanılır.
     const n = bars.length;
-    S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 140), to: n + 6 });
+    const vis = Math.round(Math.min(120, Math.max(50, w / 8)));
+    const margin = Math.min(150, w * 0.18);
+    const right = (margin * vis) / Math.max(1, w - margin);
+    S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - vis), to: n - 1 + right });
     $("chart").setAttribute("aria-label", `XAUUSD ${S.tf} şam qrafiki, son ${n} bar`);
 
     drawTrade();
   }
+
+  // Qrafikin altındakı düymələr həm izahdır, həm də qatları açıb-bağlayır. EMA rəqəmləri kursorun altındakı bara görədir.
+  function legendValues(v) {
+    const box = $("chart-legend");
+    if (!box || !v) return;
+    for (const el of box.querySelectorAll("[data-v]")) {
+      const k = el.dataset.v;
+      el.textContent = isNum(v[k]) ? px(v[k]) : "";
+      if (k === "st") el.dataset.dir = isNum(v.st) ? (v.stUp ? "up" : "down") : "";
+    }
+  }
+  function legendPrice() {
+    const el = $("chart-legend") && $("chart-legend").querySelector("[data-price]");
+    if (el) el.textContent = `${px(curPrice())} ${livePrice() !== null ? "canlı" : "analiz anı"}`;
+  }
   function renderLegend() {
-    const hasSetup = S.latest.setups.some((x) => x.tf === S.tf);
-    const item = (color, text, dash = false) => h("li", {}, h("i", { class: dash ? "dash" : null, style: dash ? `color:${color}` : `background:${color}` }), text);
-    fill($("chart-legend"), [
-      item(C.ema20, "EMA 20"), item(C.ema50, "EMA 50"), item(C.ema200, "EMA 200"),
-      item(C.buy, "Supertrend", true), item(C.gold, "Canlı qiymət (45 saniyədə bir)"),
-      item(C.sell, "Müqavimət", true), item(C.buy, "Dəstək", true),
-      hasSetup ? item(C.buy, `${S.tf} ideyası: SL və TP xətləri`) : null,
-      S.tradeLines.length ? item(C.parchment, S.draft ? "Yazdığınız əməliyyat: giriş, SL, TP" : "Mənim əməliyyatım: giriş, SL, TP", true) : null,
-    ]);
+    const box = $("chart-legend");
+    const focused = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    const hasIdea = S.latest.setups.some((x) => x.tf === S.tf);
+    const sw = (kind, color) => h("i", { class: `sw sw--${kind}`, style: color ? `--c:${color}` : null, "aria-hidden": "true" });
+    const layer = (k, kind, color, name, val) => h("button", {
+      type: "button", class: "layer", "data-k": k, "aria-pressed": String(S.layers[k]), onclick: () => toggleLayer(k),
+    }, sw(kind, color), h("span", {}, name), val ? h("span", { class: "layer__val", "data-v": val }) : null);
+    fill(box,
+      h("span", { class: "layer layer--static" }, sw("dot", C.gold), h("span", {}, "Qiymət"), h("span", { class: "layer__val", "data-price": "" })),
+      layer("ema20", "line", C.ema20, "EMA 20", "ema20"),
+      layer("ema50", "line", C.ema50, "EMA 50", "ema50"),
+      layer("ema200", "thick", alpha(C.ema200, 0.7), "EMA 200", "ema200"),
+      layer("st", "step", null, "Supertrend", "st"),
+      layer("levels", "zone", null, "Səviyyələr"),
+      hasIdea ? layer("idea", "box", null, `${S.tf} ideyası`) : null,
+      S.tradeLines.length ? h("span", { class: "layer layer--static" }, sw("dash", C.parchment),
+        h("span", {}, S.draft ? "Yazdığınız əməliyyat" : "Mənim əməliyyatım")) : null);
+    legendValues(S.lastVals);
+    legendPrice();
+    if (focused) { const b = box.querySelector(`[data-k="${focused}"]`); if (b) b.focus(); }
   }
 
   // ---------- seçilmiş TF detalları ----------
@@ -968,19 +1228,21 @@
     for (const pl of S.tradeLines) S.series.candles.removePriceLine(pl);
     S.tradeLines = [];
     const T = shownTrade();
-    const add = (price, color, title) => {
+    // Sizin əməliyyatınız: qırıq xətlər, qiymətləri sağ şkalada (yazısız: şkalada yalnız qiymət və sizin xətləriniz var).
+    const add = (price, color) => {
       if (plausible(price)) {
         S.tradeLines.push(S.series.candles.createPriceLine({
-          price, color, title, lineStyle: LC.LineStyle.LargeDashed, lineWidth: 2, axisLabelVisible: true,
+          price, color, title: "", lineStyle: LC.LineStyle.LargeDashed, lineWidth: 1, axisLabelVisible: true,
         }));
       }
     };
     if (T) {
-      add(T.entry, C.parchment, "Girişim");
-      add(T.sl, C.sell, "Mənim SL");
-      add(T.tp, C.buy, "Mənim TP");
+      add(T.entry, C.parchment);
+      add(T.sl, C.sell);
+      add(T.tp, C.buy);
     }
     renderLegend();
+    if (S.chart) S.chart.priceScale("right").applyOptions({ autoScale: true });
   }
   // Zərər ← giriş → mənfəət şkalası: solda SL, sağda TP, qızılı nöqtə cari qiymət.
   // Stop girişdə və ya mənfəətdədirsə, bütün şkala mənfəət tərəfidir.

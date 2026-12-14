@@ -55,7 +55,12 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
 - Qrafik iki görünüşdədir:
-  - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri və sizin əməliyyatınızın xətləri. Qiymət **45 saniyədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
+  - **Botun qrafiki** (əsas): M1…MN şamları. Qiymət **45 saniyədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
+    - **Qatlar:** qrafikin altındakı düymələr həm izah, həm açar-söndürəndir. Bunlar EMA 20, EMA 50, EMA 200, Supertrend (əvvəlcə bağlıdır), Səviyyələr və həmin taymfreymin ideyasıdır. Seçim brauzerdə yadda qalır. EMA və Supertrend düymələrində kursorun altındakı şamın dəyəri yazılır. "Xətlər nəyi göstərir" bölməsi hər xətti sadə dillə izah edir.
+    - **Səviyyələr** nazik zona kimi çəkilir, adı və qiyməti solda yazılır. Hər tərəfdən ən yaxın ikisi göstərilir.
+    - **İdeya** analiz anından başlayan qutudur: boz zolaq giriş aralığı, qırmızı sahə risk (SL-ə qədər), yaşıl sahə hədəf (TP1 qırıq, TP2 bərk xətt). SL/TP yazıları qutunun sağındadır. Ekrandan kənarda qalan səviyyə ox ilə (↑/↓) göstərilir.
+    - **Sağdakı qiymət şkalasında** yalnız cari qiymət (qızılı) və sizin əməliyyatınızın giriş/SL/TP rəqəmləri var. Etiketlər artıq bir-birinin üstünə yığılmır.
+    - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) gündaxili qrafikdə göstərilmir. Data mənbəyi bu saatlarda da düz barlar verir və onlar qrafikin yarısını tuturdu.
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
 - **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
@@ -75,7 +80,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir, ona görə açdığınız əməliyyatı Qrafik bölməsindəki **"Mənim əməliyyatlarım"** hissəsinə yazın (kartdakı keçid formanı açır):
 
 - **Əlavə et:** "Əməliyyat əlavə et" düyməsi formanı açır: giriş, Stop Loss, Take Profit və üslub. İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Yazdıqca xətlər qrafikdə görünür və zərər/mənfəət nisbəti hesablanır; rəqəm səhvdirsə (SL TP-nin o biri tərəfində deyil, qiymətdən çox uzaqdır), forma bunu deyir və əməliyyat saxlanmır.
-- **Bir neçə əməliyyat:** hər açıq əməliyyat bir sətirdir: istiqamət, səviyyələr, hazırkı nəticə ($ və R) və izləyicinin qısa hökmü. Sətrə basanda o açılır və onun xətləri ("Girişim", "Mənim SL", "Mənim TP") qrafikdə görünür; qrafikin miqyası xətlər sığacaq qədər genişlənir.
+- **Bir neçə əməliyyat:** hər açıq əməliyyat bir sətirdir: istiqamət, səviyyələr, hazırkı nəticə ($ və R) və izləyicinin qısa hökmü. Sətrə basanda o açılır və onun xətləri qrafikdə görünür: ağ qırıq xətt giriş, qırmızı və yaşıl qırıq xətlər SL və TP-dir, rəqəmləri sağdakı şkaladadır. Qrafikin miqyası xətlər sığacaq qədər genişlənir.
 - Açılan sətirdə: mümkün zərər və mənfəət (1 unsiya, yəni 0.01 lot üçün, $), **zərər/mənfəət nisbəti** (məs. 1 : 2.33), hazırkı nəticə, stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 45 saniyədə bir yenilənir.
 - **Düzəlt:** stopu girişə (zərərsiz) və ya mənfəətə çəkəndə, TP-ni dəyişəndə. Stop zərər tərəfindən çıxanda R əvvəlki stop məsafəsi ilə ölçülməyə davam edir.
 - **Bağlandı:** brokerdə bağlanan əməliyyatın çıxış qiyməti yazılır (SL və TP düymələri qiyməti bir toxunuşla doldurur), əməliyyat tarixçəyə keçir.
