@@ -45,7 +45,7 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 Bot özü (cədvəllə) analiz etmir: yeni analiz üçün "Qrafik" bölməsində, qrafikin altındakı **"Yeni analiz et"** düyməsini basın
 (aşağıda: "Analiz düyməsi"). Açıq səhifə 5 dəqiqədən bir yeni datanı da yoxlayır, başqa cihazdan başladılan analiz də görünür.
 
-Səhifənin yuxarısında ümumi qiymətləndirmə və ticarət üslubları var. Onların altında, qrafikin üstündə **bölmə tabları** var: Qrafik, İdeyalar, Jurnal, Fundamental, Yoxlama.
+Səhifənin yuxarısında ümumi qiymətləndirmə və ticarət üslubları var. Onların altında, qrafikin üstündə **bölmə tabları** var: Qrafik, İdeyalar, Fundamental, Yoxlama.
 Tab dəyişəndə yalnız qrafikin yerindəki məzmun dəyişir, yuxarı-aşağı sürüşdürmək lazım olmur. İdeyalar tabında hazırkı ideyaların sayı yazılır.
 Səhifə həmişə Qrafik tabı ilə açılır. Qrafik tabında həmçinin pivotlar, Claude şərhi və son 2 həftənin tarixçəsi var.
 Qrafikin altında ideyaların qısa siyahısı (giriş, SL, TP) göstərilir: sətrə basanda ideyanın taymfreymi açılır.
@@ -59,7 +59,6 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
 - **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
-- **İdeyaların nəticəsi (jurnal):** bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla izləyir: TP1, TP2, stop, vaxtın bitməsi. Uğur payı, orta və cəmi nəticə (R ilə), üslub üzrə cədvəl.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
 - Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
@@ -148,7 +147,9 @@ Araşdırma Twelve Data-dan uzun tarixçə götürür: M15 ~7 ay, H1 ~2 il, D1 ~
 - Mövqe (D1) qaydaları dəyişməyib: həftəlik yoxlamada 12 ildə ideya başına +0.22R.
 - Fasilədə olan ideya saytda yazılır ("… ideyası fasilədədir"). Həftəlik keçmiş data yoxlaması da bu qaydalarla aparılır.
 
-### İdeya jurnalının hesab qaydası
+### İdeya jurnalı və hesab qaydası
+
+Bot verdiyi hər ideyanı daxildə qeyd edir və sonrakı şamlarla nəticəsini izləyir. Saytda ayrıca bölmə kimi göstərilmir: lazım olduğu yer stopdan sonrakı fasilədir (ideya stopla bağlananda həmin üslub və istiqamət `cooldown_bars` qədər şam fasiləyə çıxır). Keçmiş data yoxlaması da nəticəni eyni qaydayla hesablayır:
 
 - Giriş ideyanın verildiyi andakı qiymətdir; səviyyələr ideya ilk göründüyü andakı kimi saxlanır.
 - TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir).

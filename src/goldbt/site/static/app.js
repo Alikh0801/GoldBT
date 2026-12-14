@@ -14,7 +14,7 @@
   const PERIOD_S = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
   const S = {
-    latest: null, candles: null, history: null, journal: null, backtest: null,
+    latest: null, candles: null, history: null, backtest: null,
     tf: null, chart: null, series: null, lines: [], liveLine: null, lastShown: null, hist: null,
     view: "bot", tvKey: null, panel: null,
     live: null, liveBars: null, liveTimer: null, tradeLines: [],
@@ -177,11 +177,6 @@
       $("price-text").textContent = `Analiz anındakı qiymət: ${at}, yerli vaxtla. ${liveNote()}`.trim();
     }
   }
-  function liveR(e, price) {
-    const sign = e.direction === "ALIŞ" ? 1 : -1;
-    const move = (sign * (price - e.entry)) / e.risk;
-    return e.tp1_hit ? 0.5 * ((sign * (e.tp1 - e.entry)) / e.risk) + 0.5 * move : move;
-  }
   async function pollLive() {
     if (document.hidden || !S.latest || !S.latest.market_open) return;
     try {
@@ -201,7 +196,6 @@
     liveChart();
     renderIdeasLive();
     renderTrade();
-    renderJournal();
   }
   function startLive() {
     if (S.liveTimer) return;
@@ -1456,61 +1450,10 @@
     renderTrade();
   }
 
-  // ---------- jurnal ----------
-  const OUTCOME = { tp2: "TP2", be: "TP1, sonra giriş", sl: "Stop", expired: "Vaxt bitdi" };
+  // ---------- ümumi köməkçilər: R və göstərici qutusu ----------
   const r2 = (x) => (isNum(x) ? `${signed(x, 2)}R` : "—");
   function statBox(label, value, cls, small) {
     return h("div", {}, h("dt", {}, label), h("dd", { class: cls || null }, value, small ? h("small", {}, small) : null));
-  }
-  function renderJournal() {
-    const box = $("journal");
-    const J = S.journal;
-    if (!J || !J.entries || !J.entries.length) {
-      fill(box, h("div", { class: "empty" },
-        h("p", {}, "Jurnal yenicə başlayıb."),
-        h("p", {}, "Bot ideya verən kimi burada qeyd olunacaq. Nəticə ideya TP1, TP2 və ya stopa çatanda yazılır.")));
-      return;
-    }
-    const all = J.stats.all;
-    const p = curPrice();
-    const summary = all.closed
-      ? h("dl", { class: "stats" },
-        statBox("Bağlanmış ideya", String(all.closed), null, all.open ? `açıq ${all.open}` : null),
-        statBox("TP1-ə stopdan əvvəl çatan", pct(all.win_rate), null, `${all.wins} / ${all.closed}`),
-        statBox("Orta nəticə", r2(all.avg_r), tone(all.avg_r, 0.01)),
-        statBox("Cəmi", r2(all.total_r), tone(all.total_r, 0.01)))
-      : h("p", { class: "muted" }, `Hələ bağlanmış ideya yoxdur. Açıq ideya: ${all.open}.`);
-
-    const groups = J.stats.by_horizon.filter((g) => g.closed || g.open);
-    const byHorizon = all.closed ? h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
-      h("caption", { class: "sr-only" }, "Üslub üzrə nəticələr"),
-      h("thead", {}, h("tr", {}, ["Üslub", "Bağlanıb", "Açıq", "TP1 payı", "Orta", "Cəmi"].map((x) => h("th", { scope: "col" }, x)))),
-      h("tbody", {}, groups.map((g) => h("tr", {},
-        h("td", {}, g.name), h("td", {}, g.closed), h("td", {}, g.open), h("td", {}, pct(g.win_rate)),
-        h("td", { class: tone(g.avg_r, 0.01) }, r2(g.avg_r)), h("td", { class: tone(g.total_r, 0.01) }, r2(g.total_r))))))) : null;
-
-    const recent = [...J.entries].reverse().slice(0, 12);
-    const rows = recent.map((e) => {
-      const long = e.direction === "ALIŞ";
-      let state, result;
-      if (e.status === "closed") {
-        state = `${OUTCOME[e.outcome] || e.outcome}, ${when(e.closed_at)}`;
-        result = h("td", { class: tone(e.result_r, 0.01) }, r2(e.result_r));
-      } else {
-        state = e.status === "tp1" ? "TP1 alınıb, açıq" : "Açıq";
-        result = h("td", { class: "muted" }, `indi ${r2(liveR(e, p))}`);
-      }
-      return h("tr", {},
-        h("td", {}, when(e.opened)), h("td", { class: "l" }, e.horizon_name),
-        h("td", { class: "l " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
-        h("td", {}, px(e.entry)), h("td", {}, px(e.sl)), h("td", {}, px(e.tp1)), h("td", {}, px(e.tp2)),
-        h("td", { class: "l" }, state), result);
-    });
-    const table = h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
-      h("thead", {}, h("tr", {}, ["Açılıb", "Üslub", "İstiqamət", "Giriş", "Stop", "TP1", "TP2", "Vəziyyət", "Nəticə"]
-        .map((x, i) => h("th", { scope: "col", class: [1, 2, 7].includes(i) ? "l" : null }, x)))),
-      h("tbody", {}, rows)));
-    fill(box, summary, byHorizon, h("h3", {}, "Son ideyalar"), table);
   }
 
   // ---------- keçmiş data yoxlaması ----------
@@ -1676,7 +1619,7 @@
 
   // ---------- bölmələr: qrafikin üstündəki tablar ----------
   // Qrafik tabı əsasdır: səhifə həmişə onunla açılır, başqa bölməyə yalnız ünvandakı # ilə (məs. #ideyalar).
-  const PANELS = ["qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"];
+  const PANELS = ["qrafik", "ideyalar", "fundamental", "yoxlama"];
   try { localStorage.removeItem("goldbt.tab"); } catch { /* yaddaş bağlıdır */ }
   function initialPanel() {
     const hash = location.hash.slice(1);
@@ -1744,7 +1687,6 @@
     renderPivots();
     renderCommentary();
     renderHistory();
-    renderJournal();
     renderBacktest();
     renderRun();
     renderTrade();
@@ -1758,11 +1700,11 @@
     try {
       const latest = await getJSON("data/latest.json");
       if (!initial && S.latest && latest.generated_utc === S.latest.generated_utc) { renderStatus(); return; }
-      const [candles, hist, journal, backtest] = await Promise.all([
+      const [candles, hist, backtest] = await Promise.all([
         getJSON("data/candles.json"), getJSON("data/history.json").catch(() => []),
-        getJSON("data/journal.json").catch(() => null), getJSON("data/backtest.json").catch(() => null),
+        getJSON("data/backtest.json").catch(() => null),
       ]);
-      S.latest = latest; S.candles = candles; S.history = hist; S.journal = journal; S.backtest = backtest;
+      S.latest = latest; S.candles = candles; S.history = hist; S.backtest = backtest;
       $("load-error").hidden = true;
       renderAll();
       startLive();

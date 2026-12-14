@@ -40,7 +40,8 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'id="riskcalc"' not in html  # lot hesabı silinib
     # Bölmələr: tablar qrafikin üstündədir (başlıqda yox); ümumi qiymətləndirmə və üslublar tablardan yuxarıda qalır.
     assert 'role="tablist"' in html
-    for name in ("qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"):
+    assert 'id="t-jurnal"' not in html and 'id="p-jurnal"' not in html  # ideya jurnalı bölməsi silinib
+    for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html
     assert html.index('id="h-horizons"') < html.index('role="tablist"') < html.index('id="h-chart"')
@@ -166,4 +167,4 @@ def test_trades_kept_in_browser_and_old_trade_migrated():
     # Əməliyyatlar siyahı kimi saxlanır; köhnə formada yazılmış tək əməliyyat itmir, siyahıya köçürülür.
     assert 'const TRADES_KEY = "goldbt.trades";' in app
     assert 'const OLD_TRADE_KEY = "goldbt.trade";' in app and "migrateOldTrade();" in app
-    assert "fetch(" not in app.split("// ---------- mənim əməliyyatlarım")[1].split("// ---------- jurnal")[0]
+    assert "fetch(" not in app.split("// ---------- mənim əməliyyatlarım")[1].split("// ---------- ümumi köməkçilər")[0]

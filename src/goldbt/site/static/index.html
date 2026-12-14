@@ -55,7 +55,6 @@
       <div class="sections__tabs" role="tablist" aria-label="Bölmələr" id="sec-tabs">
         <button type="button" class="sectab" role="tab" id="t-qrafik" aria-controls="p-qrafik" aria-selected="true">Qrafik</button>
         <button type="button" class="sectab" role="tab" id="t-ideyalar" aria-controls="p-ideyalar" aria-selected="false" tabindex="-1">İdeyalar<span class="sectab__count" id="ideas-count"></span></button>
-        <button type="button" class="sectab" role="tab" id="t-jurnal" aria-controls="p-jurnal" aria-selected="false" tabindex="-1">Jurnal</button>
         <button type="button" class="sectab" role="tab" id="t-fundamental" aria-controls="p-fundamental" aria-selected="false" tabindex="-1">Fundamental</button>
         <button type="button" class="sectab" role="tab" id="t-yoxlama" aria-controls="p-yoxlama" aria-selected="false" tabindex="-1">Yoxlama</button>
       </div>
@@ -170,15 +169,6 @@
           </ol>
         </details>
         <div class="ideas" id="ideas"></div>
-      </section>
-    </div>
-
-    <div class="panel" role="tabpanel" id="p-jurnal" aria-labelledby="t-jurnal" tabindex="0" hidden>
-      <section class="block" aria-labelledby="h-journal">
-        <h2 id="h-journal">İdeyaların nəticəsi</h2>
-        <p class="lede">Bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla nəticəsini yoxlayır. Səviyyələr ideya ilk göründüyü andakı kimi saxlanır.</p>
-        <div id="journal"></div>
-        <p class="note">Hesab qaydası: giriş ideyanın verildiyi andakı qiymətdir. TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir). TP1 alınanda yarısı bağlanır, stop girişə çəkilir; qalan yarısı TP2-də və ya girişdə bağlanır. Eyni şamda həm stop, həm TP1 olarsa stop sayılır.</p>
       </section>
     </div>
 

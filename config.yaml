@@ -74,7 +74,8 @@ alerts:
   # Jurnaldakı ideya TP1, TP2, SL-ə çatanda və ya vaxtı bitəndə qısa bildiriş.
   on_idea_result: true
 
-# İdeya jurnalı: hər ideyanın nəticəsi izlənir (saytda "İdeyaların nəticəsi").
+# İdeya jurnalı: hər ideyanın nəticəsi daxildə izlənir (saytda göstərilmir). Stopdan sonrakı
+# fasilə (setup.by_horizon.*.cooldown_bars) buna görə işləyir.
 # max_hours: nəticə gözlənilən ən uzun müddət, saatla. Sonra açıq hissə o andakı qiymətlə bağlanır.
 journal:
   max_hours: {scalp: 24, intraday: 72, swing: 240, position: 960}
