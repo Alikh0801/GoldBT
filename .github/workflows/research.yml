@@ -44,4 +44,5 @@ jobs:
       - name: Xülasə
         if: always()
         run: |
-          if [ -f out/research.md ]; then cat out/research.md >> "$GITHUB_STEP_SUMMARY"; fi
+          # Yalnız ümumi nəticələr (xam qiymət datası yox): həm xülasəyə, həm loga.
+          if [ -f out/research.md ]; then cat out/research.md >> "$GITHUB_STEP_SUMMARY"; cat out/research.md; fi
