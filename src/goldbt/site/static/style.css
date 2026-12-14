@@ -259,6 +259,46 @@ button { font: inherit; color: inherit; }
 .bt__verdict { max-width: 46rem; }
 .bt__verdict b { font-weight: 600; }
 
+/* ---------- əməliyyat köməkçisi ---------- */
+.howto { margin: calc(-1 * var(--s-3)) 0 var(--s-5); max-width: 46rem; }
+.howto summary { cursor: pointer; color: var(--gold); font-weight: 600; width: max-content; max-width: 100%; }
+.howto summary:hover { color: #F0CC74; }
+.howto ol { list-style: decimal; padding-left: 1.4rem; margin-top: var(--s-3); display: grid; gap: 0.45rem; font-size: 0.9375rem; }
+.howto li::marker { color: var(--gold); font-weight: 600; }
+.riskcalc { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3) var(--s-5); margin-bottom: var(--s-5); padding: var(--s-4) var(--s-5); background: var(--ledger); border-radius: 4px; }
+.riskcalc[hidden] { display: none; }
+.riskcalc__title { flex-basis: 100%; font: 600 1.125rem/1.2 var(--serif); }
+.riskcalc label { display: grid; gap: 0.3rem; font-size: 0.8125rem; color: var(--pewter); }
+.riskcalc input {
+  width: 10rem; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 3px;
+  background: var(--vault); color: var(--parchment); font: 600 1rem/1.3 var(--sans); font-variant-numeric: tabular-nums;
+}
+.riskcalc input:hover { border-color: var(--pewter); }
+.riskcalc input:focus-visible { border-color: var(--gold); outline-offset: 0; }
+.riskcalc__note { flex-basis: 100%; font-size: 0.8125rem; color: var(--pewter); }
+.idea__help { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); display: grid; gap: var(--s-4); }
+.idea__help:empty { display: none; }
+.idea__entry { font-size: 0.9375rem; padding-left: var(--s-3); border-left: 3px solid var(--rule); }
+.idea__entry strong { font-weight: 600; }
+.idea__entry.is-ok { border-left-color: var(--buy); }
+.idea__entry.is-ok strong { color: var(--buy); }
+.idea__entry.is-warn { border-left-color: var(--gold); }
+.idea__entry.is-warn strong { color: var(--gold); }
+.idea__entry.is-bad { border-left-color: var(--sell); }
+.idea__entry.is-bad strong { color: var(--sell); }
+.idea__grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s-5); }
+.help__title { color: var(--pewter); font-size: 0.8125rem; margin-bottom: var(--s-2); }
+.checklist li { display: grid; grid-template-columns: 1.1rem 1fr; gap: 0.4rem; font-size: 0.9375rem; margin-bottom: 0.3rem; }
+.checklist .mark { font-weight: 700; text-align: center; }
+.mark.is-ok { color: var(--buy); }
+.mark.is-no { color: var(--sell); }
+.mark.is-na { color: var(--pewter); }
+.calc__lot { font: 650 1.75rem/1.1 var(--serif); color: var(--gold); }
+.calc__nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-3); }
+.calc__nums dt { color: var(--pewter); font-size: 0.75rem; }
+.calc__nums dd { font-weight: 600; }
+.idea__keep { color: var(--pewter); font-size: 0.8125rem; }
+
 /* ---------- pivots ---------- */
 .pivots { overflow-x: auto; }
 .pivots table { border-collapse: collapse; min-width: 32rem; width: 100%; max-width: 48rem; margin-top: var(--s-4); }
@@ -293,6 +333,7 @@ button { font: inherit; color: inherit; }
   .macro { grid-template-columns: 1fr; gap: var(--s-5); }
   .idea { grid-template-columns: 1fr; }
   .idea__nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .idea__grid { grid-template-columns: 1fr; gap: var(--s-4); }
 }
 @media (max-width: 560px) {
   .wrap { width: calc(100% - 1.5rem); }
@@ -306,6 +347,9 @@ button { font: inherit; color: inherit; }
   .top__row { flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-block: var(--s-2); }
   .status { text-align: left; }
   .idea__nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .riskcalc { padding: var(--s-4); }
+  .riskcalc label { flex: 1 1 8.5rem; }
+  .riskcalc input { width: 100%; }
   .scale__labels { font-size: 0.6875rem; }
 }
 @media (prefers-reduced-motion: no-preference) {

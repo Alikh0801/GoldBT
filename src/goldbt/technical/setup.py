@@ -26,6 +26,10 @@ class Setup:
     confidence: str
     confidence_value: float
     notes: list[str] = field(default_factory=list)
+    # Saytdakı yoxlama siyahısı üçün: giriş TF-i ideya istiqamətini təsdiqləyirmi;
+    # fundamental fon uyğundurmu (None: data yoxdur və ya fon neytraldır).
+    tf_confirms: bool = True
+    fund_agrees: bool | None = None
 
     @property
     def is_long(self) -> bool:
@@ -59,7 +63,8 @@ def build_setups(
             continue
         long = h.score > 0
         notes: list[str] = []
-        if (tfa.score > 0) != long or abs(tfa.score) < 10:
+        tf_confirms = (tfa.score > 0) == long and abs(tfa.score) >= 10
+        if not tf_confirms:
             # Qrup istiqaməti var, amma giriş TF-i hələ təsdiqləmir.
             notes.append(f"{h.setup_tf} hələ təsdiqləmir ({tfa.score:+.0f}) — geri çəkilmə/təsdiq gözləyin")
 
@@ -91,7 +96,8 @@ def build_setups(
 
         if any("həddən artıq" in w for w in tfa.warnings):
             notes.append(f"{h.setup_tf}: " + "; ".join(w for w in tfa.warnings if "həddən artıq" in w))
-        if fund_score is not None and abs(fund_score) >= 15 and (fund_score > 0) != long:
+        fund_agrees = None if fund_score is None or abs(fund_score) < 15 else bool((fund_score > 0) == long)
+        if fund_agrees is False:
             notes.append("fundamental fon əks istiqamətdədir")
 
         conf, conf_v = _confidence(h.score, h.alignment, fund_score, long)
@@ -101,5 +107,6 @@ def build_setups(
             entry_low=round(entry_low, 2), entry_high=round(entry_high, 2),
             stop_loss=round(sl, 2), tp1=round(tp1, 2), tp2=round(tp2, 2),
             risk=round(dist, 2), confidence=conf, confidence_value=conf_v, notes=notes,
+            tf_confirms=bool(tf_confirms), fund_agrees=fund_agrees,
         ))
     return out

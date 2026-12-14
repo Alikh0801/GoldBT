@@ -31,6 +31,9 @@ def test_build_site_writes_valid_json(tmp_path):
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
     assert data["commentary"]["text"] == "şərh"
+    # Kartdakı yoxlama siyahısı bu sahələri oxuyur.
+    for s in data["setups"]:
+        assert isinstance(s["tf_confirms"], bool) and s["fund_agrees"] in (True, False, None)
 
     c = json.loads((site / "data" / "candles.json").read_text(encoding="utf-8"))
     h4 = c["H4"]

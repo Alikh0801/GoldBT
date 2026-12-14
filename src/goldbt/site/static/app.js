@@ -23,6 +23,15 @@
   const TV_SYMBOL = "OANDA:XAUUSD";
   const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
   try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
+  // Lot hesabı parametrləri yalnız bu brauzerdə saxlanır.
+  const RISK_KEY = "goldbt.risk";
+  S.risk = { balance: null, pct: 1, oz: 100 };
+  try {
+    const r = JSON.parse(localStorage.getItem(RISK_KEY) || "null");
+    if (r && typeof r === "object") {
+      for (const k of ["balance", "pct", "oz"]) if (typeof r[k] === "number" && r[k] > 0) S.risk[k] = r[k];
+    }
+  } catch { /* yaddaş bağlıdır və ya pozulub */ }
 
   // ---------- kiçik köməkçilər ----------
   const $ = (id) => document.getElementById(id);
@@ -492,6 +501,7 @@
   }
   function renderIdeas() {
     const L = S.latest;
+    $("riskcalc").hidden = !L.setups.length;
     if (!L.setups.length) {
       const best = [...L.horizons].sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0];
       const r = L.setup_rules;
@@ -519,7 +529,8 @@
             h("div", {}, h("dt", {}, "Risk, $/unsiya"), h("dd", {}, `${px(s.risk)}`, h("span", { class: "muted" }, ` 1:${rr}`)))),
           track(s),
           h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
-          s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null));
+          s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null,
+          h("div", { class: "idea__help", "data-key": `${s.horizon_key}:${s.direction}` })));
     }));
     renderIdeasLive();
   }
@@ -543,6 +554,135 @@
       if (e) parts.push(` Jurnalda ${when(e.opened)} açılıb, giriş ${px(e.entry)}, indi ${signed(liveR(e, p), 2)}R.`);
       el.textContent = parts.join("");
     }
+    for (const el of document.querySelectorAll(".idea__help")) {
+      const s = S.latest.setups.find((x) => `${x.horizon_key}:${x.direction}` === el.dataset.key);
+      if (s) fill(el, ideaHelp(s, p));
+    }
+  }
+
+  // ---------- əməliyyat köməkçisi: giriş vəziyyəti, yoxlama siyahısı, lot ----------
+  const NEWS_AHEAD_H = 4;
+  const NEWS_AFTER_MIN = 30;
+  const money = (x) => `${x >= 100 ? Math.round(x) : x.toFixed(2)}$`;
+  function entryState(s, p) {
+    const long = s.direction === "ALIŞ";
+    const toSL = long ? p - s.stop_loss : s.stop_loss - p;
+    const toTP1 = long ? s.tp1 - p : p - s.tp1;
+    if (toSL <= 0) return { key: "stop", cls: "is-bad", head: "Stop səviyyəsi keçilib.", text: "İdeya köhnəlib, növbəti analizi gözləyin." };
+    if (toTP1 <= 0) return { key: "tp1", cls: "is-bad", head: "TP1 artıq keçilib.", text: "Hərəkət olub, bu ideya ilə giriş gecdir. Növbəti analizi gözləyin." };
+    if (p >= s.entry_low && p <= s.entry_high) return { key: "in", cls: "is-ok", head: "Qiymət giriş zonasındadır.", text: "", entry: p };
+    const ahead = long ? p > s.entry_high : p < s.entry_low; // ideya istiqamətində uzaqlaşıb
+    const edge = long ? (ahead ? s.entry_high : s.entry_low) : (ahead ? s.entry_low : s.entry_high);
+    const gap = Math.abs(p - edge);
+    if (ahead) {
+      const risk = Math.abs(p - s.stop_loss);
+      const rr = Math.abs(s.tp2 - p) / risk;
+      return {
+        key: "away", cls: "is-warn", entry: edge,
+        head: `Qiymət zonadan ${px(gap)}$ ${long ? "yuxarı" : "aşağı"} gedib.`,
+        text: `İndi girsəniz, eyni stopla risk ${px(risk)}$, TP2-yə qədər 1:${rr.toFixed(1)} olur. ` +
+          `Qiymətin arxasınca qaçmayın: zonaya ${long ? "Buy" : "Sell"} Limit ${px(edge)} qoymaq və ya növbəti analizi gözləmək olar.`,
+      };
+    }
+    // Qiymət zonadan stopa tərəf çıxıb: limit order mənasızdır, hesab cari qiymətlədir.
+    return {
+      key: "against", cls: "is-warn", entry: p,
+      head: `Qiymət zonadan stopa tərəf ${px(gap)}$ çıxıb.`,
+      text: `Stopa ${px(toSL)}$ qalır. Bu, ideyanın zəiflədiyini göstərə bilər; növbəti analizi gözləmək daha ehtiyatlıdır.`,
+    };
+  }
+  // Yaxın 4 saatda və ya son 30 dəqiqədə yüksək təsirli ABŞ xəbəri; təqvim alınmayıbsa undefined.
+  function newsNear() {
+    const f = S.latest.fundamental;
+    if ((f.errors || []).some((e) => e.includes("təqvim"))) return undefined;
+    const now = Date.now();
+    return [...(f.recent || []), ...(f.upcoming || [])]
+      .map((e) => ({ ...e, ms: new Date(e.time).getTime() }))
+      .filter((e) => e.ms >= now - NEWS_AFTER_MIN * 60000 && e.ms <= now + NEWS_AHEAD_H * 3600000)
+      .sort((a, b) => a.ms - b.ms)[0] || null;
+  }
+  function checklist(s, st) {
+    const items = [];
+    items.push({ ok: st.key === "in", text: st.key === "in" ? "Qiymət giriş zonasındadır" : "Qiymət giriş zonasında deyil" });
+    items.push(typeof s.tf_confirms === "boolean"
+      ? { ok: s.tf_confirms, text: `Giriş taymfreymi (${s.tf}) ${s.tf_confirms ? "təsdiqləyir" : "hələ təsdiqləmir"}` }
+      : { ok: null, text: "Giriş taymfreyminin təsdiqi bilinmir" });
+    if (!isNum(S.latest.fundamental.score)) items.push({ ok: null, text: "Fundamental data yoxdur" });
+    else if (s.fund_agrees === false) items.push({ ok: false, text: "Fundamental fon əks istiqamətdədir" });
+    else items.push({ ok: true, text: s.fund_agrees ? "Fundamental fon ideyanı dəstəkləyir" : "Fundamental fon neytraldır, əks deyil" });
+    const ev = newsNear();
+    if (ev === undefined) items.push({ ok: null, text: "Xəbər təqvimi alınmayıb" });
+    else if (ev) items.push({ ok: false, text: `Yüksək təsirli xəbər: ${ev.title}, ${ev.ms > Date.now() ? inHours(ev.time) : "indicə çıxıb"}` });
+    else items.push({ ok: true, text: `Yaxın ${NEWS_AHEAD_H} saatda yüksək təsirli ABŞ xəbəri yoxdur` });
+    const sim = S.backtest && S.backtest.simulation ? S.backtest.simulation.find((m) => m.key === s.horizon_key) : null;
+    if (!sim || !sim.stats.closed) items.push({ ok: null, text: "Bu üslub keçmiş data ilə yoxlanmayıb" });
+    else {
+      const good = sim.stats.avg_r > 0;
+      items.push({ ok: good, text: `Üslubun keçmiş nəticəsi ${good ? "müsbətdir" : "müsbət deyil"}: orta ${r2(sim.stats.avg_r)}, ${sim.stats.closed} ideya` });
+    }
+    return items;
+  }
+  function lotBox(s, st) {
+    const R = S.risk;
+    const entry = st.entry;
+    const stop = Math.abs(entry - s.stop_loss);
+    const title = h("p", { class: "help__title" }, st.key === "away" ? `Lot, zonaya limit giriş ${px(entry)} ilə` : `Lot, cari qiymət ${px(entry)} ilə`);
+    if (!isNum(R.balance) || !(stop > 0)) {
+      return h("div", { class: "calc" }, title, h("p", { class: "muted" }, "Lotu görmək üçün yuxarıda balansı yazın."));
+    }
+    const perLot = stop * R.oz;
+    const lots = Math.floor((R.balance * R.pct / 100 / perLot) * 100 + 1e-9) / 100;
+    if (lots < 0.01) {
+      return h("div", { class: "calc" }, title,
+        h("p", {}, `Bu stop üçün balans kiçikdir: 0.01 lotun riski ${money(perLot * 0.01)}, balansın ${(perLot / R.balance).toFixed(1)}%-i.`));
+    }
+    const half1 = Math.abs(s.tp1 - entry) * R.oz * lots / 2;
+    const half2 = Math.abs(s.tp2 - entry) * R.oz * lots / 2;
+    return h("div", { class: "calc" }, title,
+      h("p", { class: "calc__lot" }, `${lots.toFixed(2)} lot`),
+      h("dl", { class: "calc__nums" },
+        h("div", {}, h("dt", {}, "Stopda itki"), h("dd", { class: "is-sell" }, "−" + money(perLot * lots))),
+        h("div", {}, h("dt", {}, "TP1-də yarısı"), h("dd", { class: "is-buy" }, "+" + money(half1))),
+        h("div", {}, h("dt", {}, "TP2-də cəmi"), h("dd", { class: "is-buy" }, "+" + money(half1 + half2)))));
+  }
+  const MARK = { true: ["✓", "is-ok", "ödənir"], false: ["✗", "is-no", "ödənmir"], null: ["–", "is-na", "bilinmir"] };
+  function ideaHelp(s, p) {
+    const st = entryState(s, p);
+    const keep = h("p", { class: "idea__keep" }, "Kart hər saat yeni analizlə yenilənir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın.");
+    const head = h("p", { class: "idea__entry " + st.cls }, h("strong", {}, st.head), st.text ? " " + st.text : null);
+    if (st.key === "stop" || st.key === "tp1") return [head, keep];
+    const items = checklist(s, st);
+    const known = items.filter((i) => i.ok !== null);
+    const pass = known.filter((i) => i.ok).length;
+    return [
+      head,
+      h("div", { class: "idea__grid" },
+        h("div", {},
+          h("p", { class: "help__title" }, `Yoxlama: ${pass} / ${known.length} şərt ödənir`),
+          h("ul", { class: "checklist" }, items.map((i) => {
+            const [glyph, cls, label] = MARK[i.ok];
+            return h("li", {}, h("span", { class: "mark " + cls, "aria-hidden": "true" }, glyph),
+              h("span", {}, h("span", { class: "sr-only" }, label + ": "), i.text));
+          }))),
+        lotBox(s, st)),
+      keep,
+    ];
+  }
+  function bindRisk() {
+    const save = () => { try { localStorage.setItem(RISK_KEY, JSON.stringify(S.risk)); } catch { /* yaddaş bağlıdır */ } };
+    const fields = { balance: $("rc-balance"), pct: $("rc-pct"), oz: $("rc-oz") };
+    for (const [k, el] of Object.entries(fields)) {
+      el.value = isNum(S.risk[k]) ? String(S.risk[k]) : "";
+      el.addEventListener("input", () => {
+        const v = parseFloat(el.value);
+        if (k === "balance") S.risk.balance = v > 0 ? v : null;
+        else if (v > 0 && (k !== "pct" || v <= 10)) S.risk[k] = v;
+        else return;
+        save();
+        if (S.latest) renderIdeasLive();
+      });
+    }
+    $("riskcalc").addEventListener("submit", (e) => e.preventDefault());
   }
 
   // ---------- jurnal ----------
@@ -799,6 +939,7 @@
     }
   }
 
+  bindRisk();
   load(true);
   setInterval(() => load(false), REFRESH_MS);
   setInterval(renderStatus, 60 * 1000);

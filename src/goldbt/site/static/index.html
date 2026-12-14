@@ -79,6 +79,25 @@
     <section class="block" aria-labelledby="h-ideas">
       <h2 id="h-ideas">Ticarət ideyaları</h2>
       <p class="lede">Avtomatik əməliyyat açılmır. İdeya yalnız üslub qrupu güclü və razılaşmış olanda görünür.</p>
+      <details class="howto">
+        <summary>Əməliyyat açmazdan əvvəl</summary>
+        <ol>
+          <li>Əməliyyatı nə qədər saxlayacağınıza görə üslubu seçin: bir neçə saat üçün Scalping və ya Intraday, bir neçə gün üçün Swing, həftələr üçün Mövqe. Öz üslubunuzda ideya yoxdursa, əməliyyat da yoxdur.</li>
+          <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya növbəti analizi gözləyin.</li>
+          <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
+          <li>Aşağıda balansınızı və risk faizini yazın, kart lotu hesablayacaq. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
+          <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi.</li>
+          <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
+          <li>Kart hər saat yeni analizlə yenilənir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın; "İdeyaların nəticəsi" bölməsi ideyanın ilk səviyyələrini izləyir.</li>
+        </ol>
+      </details>
+      <form class="riskcalc" id="riskcalc" hidden>
+        <p class="riskcalc__title">Lot hesabı</p>
+        <label>Balans, $<input type="number" id="rc-balance" inputmode="decimal" min="0" step="any" placeholder="məs. 5000"></label>
+        <label>Bir əməliyyatda risk, %<input type="number" id="rc-pct" inputmode="decimal" min="0.1" max="10" step="0.1"></label>
+        <label>1 lot, unsiya<input type="number" id="rc-oz" inputmode="decimal" min="1" step="any"></label>
+        <p class="riskcalc__note">Rəqəmlər yalnız bu brauzerdə saxlanır, heç yerə göndərilmir. 1 lotun neçə unsiya olduğunu brokerinizdə yoxlayın, çox vaxt 100-dür.</p>
+      </form>
       <div class="ideas" id="ideas"></div>
     </section>
 
