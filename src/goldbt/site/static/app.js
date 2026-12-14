@@ -16,7 +16,7 @@
   const S = {
     latest: null, candles: null, history: null, journal: null, backtest: null,
     tf: null, chart: null, series: null, lines: [], liveLine: null, lastShown: null, hist: null,
-    view: "bot", tvKey: null,
+    view: "bot", tvKey: null, panel: null,
     live: null, liveBars: null, liveTimer: null, tradeLines: [],
   };
   // İkinci görünüş: TradingView vidceti (öz alətləri ilə). Botun xətləri öz qrafikimizdədir.
@@ -141,6 +141,9 @@
     v.textContent = L.bias.label;
     v.className = "verdict__label " + tone(L.bias.score);
     fill($("bias-scale"), scaleBar(L.bias.score, { lg: true, labels: true }));
+    const qb = $("quote-bias");
+    qb.className = "quote__bias " + tone(L.bias.score);
+    fill(qb, L.bias.label, h("small", {}, signed(L.bias.score)));
     $("bias-scale").setAttribute("aria-label", `Ümumi bal ${signed(L.bias.score)} (−100 ilə +100 arası)`);
 
     const f = L.fundamental;
@@ -178,6 +181,7 @@
     const L = S.latest;
     const live = livePrice();
     $("ingot-price").textContent = px(curPrice());
+    $("quote-price").textContent = px(curPrice());
     const at = `${px(L.price)} (${when(L.generated_utc)})`;
     if (live !== null) {
       const t = S.liveBars.t[S.liveBars.t.length - 1] + 60;
@@ -405,7 +409,8 @@
     renderChart();
     renderView();
     renderDetail();
-    if (scroll) $("h-chart").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    renderChartIdeas();
+    if (scroll) setPanel("qrafik");
   }
 
   function setView(view) {
@@ -702,8 +707,36 @@
     return h("div", { class: "ideas__foot" }, paused,
       rules.length ? h("p", { class: "note" }, "Üslubların əlavə qaydaları (keçmiş data yoxlaması ilə seçilib): ", rules.join(" ")) : null);
   }
+  // Qrafik bölməsində ideyaların qısa siyahısı: səviyyələr kartlara keçmədən görünür.
+  function renderChartIdeas() {
+    const L = S.latest;
+    const box = $("chart-ideas");
+    const toIdeas = (text) => h("button", { type: "button", class: "linkbtn", onclick: () => setPanel("ideyalar") }, text);
+    if (!L.setups.length) {
+      fill(box, h("p", { class: "chartideas__foot" }, h("span", {}, "Hazırda şərtləri ödəyən ideya yoxdur."), toIdeas("Səbəbi İdeyalar bölməsində")));
+      return;
+    }
+    fill(box, L.setups.map((s) => {
+      const long = s.direction === "ALIŞ";
+      const lv = (label, value) => h("span", {}, h("b", {}, label + " "), value);
+      return h("button", {
+        type: "button", class: "chartidea " + (long ? "is-long" : "is-short"), "aria-pressed": String(s.tf === S.tf),
+        "aria-label": `${long ? "Alış" : "Satış"}, ${s.horizon_name}, ${s.tf}: ${s.tf} qrafikini göstər`, onclick: () => setTF(s.tf),
+      },
+      h("span", { class: "chartidea__dir " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
+      h("span", { class: "chartidea__who" }, `${s.horizon_name}, ${s.tf}`),
+      h("span", { class: "chartidea__lv", "aria-hidden": "true" },
+        lv("Giriş", `${px(s.entry_low)}–${px(s.entry_high)}`), lv("SL", px(s.stop_loss)), lv("TP1", px(s.tp1)), lv("TP2", px(s.tp2))));
+    }), h("p", { class: "chartideas__foot" },
+      h("span", {}, "Sətrə basın: ideyanın taymfreymi açılır, SL və TP xətləri qrafikdə görünür."),
+      toIdeas("Yoxlama siyahısı İdeyalar bölməsində")));
+  }
   function renderIdeas() {
     const L = S.latest;
+    const n = L.setups.length;
+    $("ideas-count").textContent = n || "";
+    $("t-ideyalar").setAttribute("aria-label", n ? `İdeyalar, ${n} ideya` : "İdeyalar");
+    renderChartIdeas();
     if (!L.setups.length) {
       const best = [...L.horizons].sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0];
       const r = L.setup_rules;
@@ -824,7 +857,8 @@
   const MARK = { true: ["✓", "is-ok", "ödənir"], false: ["✗", "is-no", "ödənmir"], null: ["–", "is-na", "bilinmir"] };
   function ideaHelp(s, p) {
     const st = entryState(s, p);
-    const keep = h("p", { class: "idea__keep" }, "Kart hər yeni analizlə dəyişir. Əməliyyat açsanız, səviyyələrini qrafikin altındakı \"Mənim əməliyyatım\" formuna yazın.");
+    const keep = h("p", { class: "idea__keep" }, "Kart hər yeni analizlə dəyişir. Əməliyyat açsanız, səviyyələrini Qrafik bölməsindəki ",
+      h("button", { type: "button", class: "linkbtn", onclick: openTradeForm }, "\"Mənim əməliyyatım\""), " formuna yazın.");
     const head = h("p", { class: "idea__entry " + st.cls }, h("strong", {}, st.head), st.text ? " " + st.text : null);
     if (st.key === "stop" || st.key === "tp1") return [head, keep];
     const items = checklist(s, st);
@@ -1274,6 +1308,68 @@
     S.hist.chart.timeScale().fitContent();
   }
 
+  // ---------- bölmələr: yuxarıdakı tablar ----------
+  const PANELS = ["umumi", "qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"];
+  const TAB_KEY = "goldbt.tab";
+  function initialPanel() {
+    const hash = location.hash.slice(1);
+    if (PANELS.includes(hash)) return hash;
+    try { const v = localStorage.getItem(TAB_KEY); if (PANELS.includes(v)) return v; } catch { /* yaddaş bağlıdır */ }
+    return "umumi";
+  }
+  function setPanel(name, { init = false } = {}) {
+    if (!PANELS.includes(name)) return;
+    const changed = S.panel !== name;
+    S.panel = name;
+    for (const p of PANELS) {
+      const on = p === name;
+      const tab = $("t-" + p);
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      $("p-" + p).hidden = !on;
+    }
+    try { localStorage.setItem(TAB_KEY, name); } catch { /* yaddaş bağlıdır */ }
+    const url = new URL(location.href);
+    url.hash = name;
+    history.replaceState(null, "", url);
+    // Aşağıda olanda yeni bölmə başdan, tab zolağının altından görünsün.
+    const top = $("top").offsetTop + $("top").offsetHeight;
+    if (!init && changed && scrollY > top) scrollTo({ top, behavior: "auto" });
+    // Mobildə aktiv tab zolaqda görünən yerə sürüşsün (səhifə yerində qalır).
+    const list = $("sec-tabs");
+    const lr = list.getBoundingClientRect();
+    const tr = $("t-" + name).getBoundingClientRect();
+    if (tr.left < lr.left) list.scrollLeft -= lr.left - tr.left + 16;
+    else if (tr.right > lr.right) list.scrollLeft += tr.right - lr.right + 16;
+    if (!changed) return;
+    // Gizli bölmədə qurulmuş qrafiklər görünəndə ölçü alır: son barlara yenidən fokuslanırıq.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!S.latest) return;
+      if (name === "qrafik" && S.view === "bot" && S.chart) renderChart();
+      if (name === "umumi" && S.hist) S.hist.chart.timeScale().fitContent();
+    }));
+  }
+  function openTradeForm() {
+    setPanel("qrafik");
+    requestAnimationFrame(() => {
+      $("mytrade").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      $("mt-entry").focus({ preventScroll: true });
+    });
+  }
+  function bindPanels() {
+    for (const p of PANELS) $("t-" + p).addEventListener("click", () => setPanel(p));
+    $("sec-tabs").addEventListener("keydown", (e) => {
+      const i = PANELS.indexOf(S.panel);
+      const j = { ArrowRight: (i + 1) % PANELS.length, ArrowLeft: (i - 1 + PANELS.length) % PANELS.length, Home: 0, End: PANELS.length - 1 }[e.key];
+      if (j === undefined) return;
+      e.preventDefault();
+      setPanel(PANELS[j]);
+      $("t-" + PANELS[j]).focus();
+    });
+    addEventListener("hashchange", () => { const n = location.hash.slice(1); if (PANELS.includes(n)) setPanel(n); });
+    setPanel(initialPanel(), { init: true });
+  }
+
   // ---------- yükləmə ----------
   function renderAll() {
     renderStatus();
@@ -1316,6 +1412,7 @@
     }
   }
 
+  bindPanels();
   bindTrade();
   bindRun();
   load(true).then(refreshRunState);

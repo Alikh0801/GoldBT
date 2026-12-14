@@ -42,8 +42,15 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 
 ## Sayt
 
-Bot özü (cədvəllə) analiz etmir: yeni analiz üçün qrafikin altındakı **"Yeni analiz et"** düyməsini basın
+Bot özü (cədvəllə) analiz etmir: yeni analiz üçün "Qrafik" bölməsində, qrafikin altındakı **"Yeni analiz et"** düyməsini basın
 (aşağıda: "Analiz düyməsi"). Açıq səhifə 5 dəqiqədən bir yeni datanı da yoxlayır, başqa cihazdan başladılan analiz də görünür.
+
+Səhifə yuxarıda sabit qalan **bölmə tabları** ilə açılır: Ümumi, Qrafik, İdeyalar, Jurnal, Fundamental, Yoxlama.
+Qiymət və ümumi qiymətləndirmə tab zolağında həmişə görünür, İdeyalar tabında hazırkı ideyaların sayı yazılır.
+Qrafik bölməsində qrafikin altında ideyaların qısa siyahısı (giriş, SL, TP) var: sətrə basanda ideyanın taymfreymi açılır.
+İdeya kartındakı "… qrafikində göstər" düyməsi də birbaşa Qrafik bölməsinə keçir.
+Son açılan bölmə brauzerdə yadda qalır. Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/#qrafik`).
+Tablar arasında klaviaturada ← → oxları ilə keçmək olar.
 
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
@@ -51,7 +58,7 @@ Bot özü (cədvəllə) analiz etmir: yeni analiz üçün qrafikin altındakı *
   - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri və sizin əməliyyatınızın xətləri. Qiymət **dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
-- **Mənim əməliyyatım:** qrafikin altında brokerdə açdığınız əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız. Xətlər qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır. İzləyici son analizin əməliyyatın planını pozub-pozmadığını göstərir.
+- **Mənim əməliyyatım:** Qrafik bölməsində, qrafikin altında brokerdə açdığınız əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız. Xətlər qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır. İzləyici son analizin əməliyyatın planını pozub-pozmadığını göstərir.
 - **İdeyaların nəticəsi (jurnal):** bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla izləyir: TP1, TP2, stop, vaxtın bitməsi. Uğur payı, orta və cəmi nəticə (R ilə), üslub üzrə cədvəl.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
@@ -62,11 +69,11 @@ Vaxtlar brauzerin yerli saatı ilə göstərilir.
 
 ### Əməliyyat açarkən
 
-Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "Ticarət ideyaları" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə dəqiqədə bir canlı yenilənən köməkçi göstərir:
+Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə dəqiqədə bir canlı yenilənən köməkçi göstərir:
 
 - **Giriş vəziyyəti:** qiymət giriş zonasındadır; zonadan ideya istiqamətində uzaqlaşıb (indi girsəniz risk/mənfəət nə olur və zonaya hansı limit order qoymaq olar); stopa tərəf çıxıb; və ya stop/TP1 artıq keçilib, yəni ideya köhnəlib.
 - **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
-Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir, ona görə açdığınız əməliyyatı qrafikin altındakı **"Mənim əməliyyatım"** formuna yazın:
+Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir, ona görə açdığınız əməliyyatı Qrafik bölməsindəki **"Mənim əməliyyatım"** formuna yazın (kartdakı keçid formanı açır):
 
 - Giriş, Stop Loss və Take Profit yazılır. İstiqamət SL-dən bilinir: SL girişdən aşağıdadırsa alış, yuxarıdadırsa satış. TP səhv tərəfdədirsə, forma bunu deyir.
 - Üç xətt ("Girişim", "Mənim SL", "Mənim TP") botun qrafikində bütün taymfreymlərdə görünür. Qrafikin miqyası xətlər ekrana sığacaq qədər genişlənir.

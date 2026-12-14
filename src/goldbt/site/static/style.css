@@ -54,6 +54,39 @@ button { font: inherit; color: inherit; }
 .status .dot--open { background: var(--buy); }
 .status .dot--late { background: var(--gold); }
 
+/* ---------- bölmələr: yuxarıda sabit tab zolağı ---------- */
+.sections {
+  position: sticky; top: 0; z-index: 20;
+  background: rgba(16, 27, 51, 0.96); border-bottom: 1px solid var(--rule);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.sections__row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.sections__tabs { display: flex; gap: var(--s-1); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sections__tabs::-webkit-scrollbar { display: none; }
+/* Aktiv bölmə: dəftər səhifəsinin indeks qulağı kimi altdan qızılı xətt. */
+.sectab {
+  flex: none; display: inline-flex; align-items: center; gap: 0.4rem;
+  border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer;
+  padding: 0.95rem 0.9rem 0.8rem; color: var(--pewter); font: 500 0.9375rem/1.2 var(--sans); white-space: nowrap;
+}
+.sectab:hover { color: var(--parchment); }
+.sectab[aria-selected="true"] { color: var(--parchment); font-weight: 600; border-bottom-color: var(--gold); }
+.sectab:focus-visible { outline-offset: -3px; }
+.sectab__count {
+  min-width: 1.35rem; padding: 0.1rem 0.4rem; border-radius: 999px;
+  background: var(--gold); color: var(--vault); font-size: 0.75rem; font-weight: 700; line-height: 1.2; text-align: center;
+}
+.sectab__count:empty { display: none; }
+.quote { flex: none; display: flex; align-items: baseline; gap: var(--s-3); white-space: nowrap; }
+.quote__price { font: 650 1.25rem/1 var(--serif); font-variation-settings: "opsz" 72; color: var(--gold); }
+.quote__bias { font-weight: 600; font-size: 0.9375rem; }
+.quote__bias small { font-weight: 500; margin-left: 0.3rem; }
+.panel[hidden] { display: none; }
+.panel:focus-visible { outline-offset: 6px; }
+.panel > .block:first-child { border-top: 0; }
+/* Bölmə daxilinə keçid edəndə hədəf sabit zolağın altında qalmasın. */
+.block, .mytrade, .chartbox { scroll-margin-top: 4.5rem; }
+
 .load-error { margin-top: var(--s-5); padding: var(--s-3) var(--s-4); border-left: 3px solid var(--sell); background: var(--ledger); }
 
 /* ---------- hero ---------- */
@@ -171,6 +204,26 @@ button { font: inherit; color: inherit; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin-top: var(--s-3); color: var(--pewter); font-size: 0.8125rem; }
 .legend i { display: inline-block; width: 1rem; height: 2px; margin-right: 0.4rem; vertical-align: middle; }
 .legend i.dash { background: none; border-top: 2px dashed currentColor; height: 0; }
+
+/* Qrafikin altında ideyaların qısa siyahısı: kartlara keçmədən səviyyələr. */
+.chartideas { display: grid; gap: 2px; margin-top: var(--s-4); font-size: 0.875rem; }
+.chartideas:empty { display: none; }
+.chartidea {
+  display: grid; grid-template-columns: 4.2rem 9.5rem 1fr; align-items: baseline; gap: var(--s-3);
+  width: 100%; padding: 0.5rem var(--s-3); border: 0; border-left: 3px solid var(--rule); border-radius: 0 3px 3px 0;
+  background: var(--ledger); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.chartidea:hover { background: var(--ledger-2); }
+.chartidea.is-long { border-left-color: var(--buy); }
+.chartidea.is-short { border-left-color: var(--sell); }
+.chartidea[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--rule); }
+.chartidea__dir { font-weight: 600; }
+.chartidea__who { color: var(--pewter); }
+.chartidea__lv { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; color: var(--parchment); }
+.chartidea__lv b { font-weight: 500; color: var(--pewter); }
+.chartideas__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-top: var(--s-2); color: var(--pewter); font-size: 0.8125rem; }
+.linkbtn { border: 0; padding: 0; background: none; color: var(--gold); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 0.18em; }
+.linkbtn:hover { color: #F0CC74; }
 
 /* Analiz düyməsi: qrafikin altında, səhifənin yeganə əsas düyməsi */
 .runbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
@@ -392,6 +445,16 @@ button { font: inherit; color: inherit; }
   .tfdetail { grid-template-columns: 1fr; }
   .chart { height: 360px; }
   .top__row { flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-block: var(--s-2); }
+  /* Mobil: qiymət xətti tabların üstündə, tablar sürüşdürülür. */
+  .sections__row { flex-direction: column-reverse; align-items: stretch; gap: 0; }
+  .sections .wrap { width: 100%; }
+  .sections__tabs { padding-inline: 0.75rem; scroll-padding-inline: 0.75rem; }
+  .sectab { padding: 0.75rem 0.65rem 0.65rem; font-size: 0.875rem; }
+  .quote { justify-content: space-between; padding: 0.45rem 0.75rem 0; }
+  .quote__price { font-size: 1.0625rem; }
+  .quote__bias { font-size: 0.875rem; }
+  .chartidea { grid-template-columns: 3.6rem 1fr; }
+  .chartidea__lv { grid-column: 1 / -1; }
   .status { text-align: left; }
   .idea__nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mytrade__nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }

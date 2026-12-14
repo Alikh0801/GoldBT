@@ -16,163 +16,191 @@
 <body>
   <a class="skip" href="#main">Məzmuna keç</a>
 
-  <header class="top">
+  <header class="top" id="top">
     <div class="wrap top__row">
       <p class="brand"><span class="brand__mark" aria-hidden="true"></span>GoldBT</p>
       <p class="status" id="status" role="status" aria-live="polite">Yüklənir…</p>
     </div>
   </header>
 
+  <!-- Bölmələr: səhifə uzun olduğu üçün hər bölmə öz tabındadır; zolaq yuxarıda sabit qalır. -->
+  <div class="sections" id="sections">
+    <div class="wrap sections__row">
+      <div class="sections__tabs" role="tablist" aria-label="Bölmələr" id="sec-tabs">
+        <button type="button" class="sectab" role="tab" id="t-umumi" aria-controls="p-umumi" aria-selected="true">Ümumi</button>
+        <button type="button" class="sectab" role="tab" id="t-qrafik" aria-controls="p-qrafik" aria-selected="false" tabindex="-1">Qrafik</button>
+        <button type="button" class="sectab" role="tab" id="t-ideyalar" aria-controls="p-ideyalar" aria-selected="false" tabindex="-1">İdeyalar<span class="sectab__count" id="ideas-count"></span></button>
+        <button type="button" class="sectab" role="tab" id="t-jurnal" aria-controls="p-jurnal" aria-selected="false" tabindex="-1">Jurnal</button>
+        <button type="button" class="sectab" role="tab" id="t-fundamental" aria-controls="p-fundamental" aria-selected="false" tabindex="-1">Fundamental</button>
+        <button type="button" class="sectab" role="tab" id="t-yoxlama" aria-controls="p-yoxlama" aria-selected="false" tabindex="-1">Yoxlama</button>
+      </div>
+      <p class="quote" id="quote"><span class="sr-only">Qiymət və ümumi qiymətləndirmə: </span><span class="quote__price" id="quote-price"></span><span class="quote__bias" id="quote-bias"></span></p>
+    </div>
+  </div>
+
   <main id="main" class="wrap">
     <p class="load-error" id="load-error" hidden></p>
 
-    <section class="hero" aria-labelledby="verdict">
-      <div class="ingot" aria-hidden="true">
-        <div class="ingot__top"></div>
-        <div class="ingot__face">
-          <span class="ingot__price" id="ingot-price">0000.00</span>
-          <span class="ingot__stamp">XAU/USD</span>
+    <div class="panel" role="tabpanel" id="p-umumi" aria-labelledby="t-umumi" tabindex="0">
+      <section class="hero" aria-labelledby="verdict">
+        <div class="ingot" aria-hidden="true">
+          <div class="ingot__top"></div>
+          <div class="ingot__face">
+            <span class="ingot__price" id="ingot-price">0000.00</span>
+            <span class="ingot__stamp">XAU/USD</span>
+          </div>
         </div>
-      </div>
-      <div class="verdict">
-        <p class="verdict__kicker">Ümumi qiymətləndirmə</p>
-        <h1 class="verdict__label" id="verdict">…</h1>
-        <div class="scale scale--lg" id="bias-scale"></div>
-        <dl class="verdict__parts" id="verdict-parts"></dl>
-        <p class="verdict__price"><span class="sr-only">Cari qiymət: </span><span id="price-text"></span></p>
-        <p class="risk" id="event-risk" hidden></p>
-      </div>
-    </section>
-
-    <section class="block" aria-labelledby="h-horizons">
-      <h2 id="h-horizons">Ticarət üslubu üzrə</h2>
-      <p class="lede">Hər üslub öz taymfreym qrupunun çəkili balıdır. Uyğunluq: qrupdakı taymfreymlərin neçəsi eyni istiqamətdədir.</p>
-      <div class="horizons" id="horizons"></div>
-    </section>
-
-    <section class="block" aria-labelledby="h-chart">
-      <div class="block__head">
-        <h2 id="h-chart">Qrafik və taymfreymlər</h2>
-        <div class="chartctl">
-          <div class="tabs" role="group" aria-label="Qrafik növü" id="view-tabs"></div>
-          <div class="tabs" role="group" aria-label="Taymfreym seçin" id="tf-tabs"></div>
+        <div class="verdict">
+          <p class="verdict__kicker">Ümumi qiymətləndirmə</p>
+          <h1 class="verdict__label" id="verdict">…</h1>
+          <div class="scale scale--lg" id="bias-scale"></div>
+          <dl class="verdict__parts" id="verdict-parts"></dl>
+          <p class="verdict__price"><span class="sr-only">Cari qiymət: </span><span id="price-text"></span></p>
+          <p class="risk" id="event-risk" hidden></p>
         </div>
-      </div>
-      <div class="chartgrid">
-        <div class="chartbox">
-          <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
-          <div class="chart" id="tv" hidden></div>
-          <ul class="legend" id="chart-legend"></ul>
-          <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri, ideyaların SL/TP xətləri və sizin əməliyyatınızın xətləri "Botun qrafiki" görünüşündədir.</p>
-          <div class="runbar">
-            <button type="button" class="runbar__btn" id="run-btn">Yeni analiz et</button>
-            <p class="runbar__text" id="run-text" role="status" aria-live="polite"></p>
-            <form class="runbar__code" id="run-code" hidden>
-              <input type="text" name="username" autocomplete="username" value="goldbt" hidden>
-              <label for="run-code-input">Analiz kodu</label>
-              <div class="runbar__row">
-                <input type="password" id="run-code-input" name="password" autocomplete="current-password" required>
-                <button type="submit" class="runbar__btn">Başlat</button>
-                <button type="button" class="runbar__ghost" id="run-code-cancel">Ləğv et</button>
+      </section>
+
+      <section class="block" aria-labelledby="h-horizons">
+        <h2 id="h-horizons">Ticarət üslubu üzrə</h2>
+        <p class="lede">Hər üslub öz taymfreym qrupunun çəkili balıdır. Uyğunluq: qrupdakı taymfreymlərin neçəsi eyni istiqamətdədir.</p>
+        <div class="horizons" id="horizons"></div>
+      </section>
+
+      <section class="block commentary" aria-labelledby="h-ai">
+        <h2 id="h-ai">Claude şərhi</h2>
+        <div class="commentary__body" id="commentary"></div>
+      </section>
+
+      <section class="block" aria-labelledby="h-history">
+        <h2 id="h-history">Son iki həftə</h2>
+        <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət: analiz olunan hər saat üçün bir nöqtə (son analiz).</p>
+        <div class="chart chart--history" id="history" role="img" aria-label="Bal və qiymət tarixçəsi"></div>
+        <ul class="legend">
+          <li><i style="background:#4DB89A"></i>Bal, alış tərəfi (sağ şkala)</li>
+          <li><i style="background:#D9596B"></i>Bal, satış tərəfi</li>
+          <li><i style="background:#E0B44C"></i>Qiymət (sol şkala)</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-qrafik" aria-labelledby="t-qrafik" tabindex="0" hidden>
+      <section class="block" aria-labelledby="h-chart">
+        <div class="block__head">
+          <h2 id="h-chart">Qrafik və taymfreymlər</h2>
+          <div class="chartctl">
+            <div class="tabs" role="group" aria-label="Qrafik növü" id="view-tabs"></div>
+            <div class="tabs" role="group" aria-label="Taymfreym seçin" id="tf-tabs"></div>
+          </div>
+        </div>
+        <div class="chartgrid">
+          <div class="chartbox">
+            <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
+            <div class="chart" id="tv" hidden></div>
+            <ul class="legend" id="chart-legend"></ul>
+            <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri, ideyaların SL/TP xətləri və sizin əməliyyatınızın xətləri "Botun qrafiki" görünüşündədir.</p>
+            <div class="chartideas" id="chart-ideas"></div>
+            <div class="runbar">
+              <button type="button" class="runbar__btn" id="run-btn">Yeni analiz et</button>
+              <p class="runbar__text" id="run-text" role="status" aria-live="polite"></p>
+              <form class="runbar__code" id="run-code" hidden>
+                <input type="text" name="username" autocomplete="username" value="goldbt" hidden>
+                <label for="run-code-input">Analiz kodu</label>
+                <div class="runbar__row">
+                  <input type="password" id="run-code-input" name="password" autocomplete="current-password" required>
+                  <button type="submit" class="runbar__btn">Başlat</button>
+                  <button type="button" class="runbar__ghost" id="run-code-cancel">Ləğv et</button>
+                </div>
+                <p class="runbar__note">Kod GitHub-da ANALYZE_CODE kimi yazdığınız koddur. Bu brauzer onu yadda saxlayacaq, növbəti dəfə soruşulmayacaq.</p>
+              </form>
+            </div>
+            <form class="mytrade" id="mytrade" novalidate>
+              <div class="mytrade__head">
+                <h3 class="mytrade__title">Mənim əməliyyatım</h3>
+                <button type="button" class="runbar__ghost" id="mt-clear" hidden>Təmizlə</button>
               </div>
-              <p class="runbar__note">Kod GitHub-da ANALYZE_CODE kimi yazdığınız koddur. Bu brauzer onu yadda saxlayacaq, növbəti dəfə soruşulmayacaq.</p>
+              <div class="mytrade__fields">
+                <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
+                <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3702.50"></label>
+                <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3665.00"></label>
+                <label>Üslub<select id="mt-style"></select></label>
+              </div>
+              <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
+              <p class="mytrade__note">İstiqamət SL-dən bilinir: SL girişdən aşağıdadırsa alış, yuxarıdadırsa satış. Üslub əməliyyatı nə qədər saxlayacağınızdır: son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır. Rəqəmlər yalnız bu brauzerdə saxlanır, heç yerə göndərilmir.</p>
             </form>
           </div>
-          <form class="mytrade" id="mytrade" novalidate>
-            <div class="mytrade__head">
-              <h3 class="mytrade__title">Mənim əməliyyatım</h3>
-              <button type="button" class="runbar__ghost" id="mt-clear" hidden>Təmizlə</button>
-            </div>
-            <div class="mytrade__fields">
-              <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
-              <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3702.50"></label>
-              <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3665.00"></label>
-              <label>Üslub<select id="mt-style"></select></label>
-            </div>
-            <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
-            <p class="mytrade__note">İstiqamət SL-dən bilinir: SL girişdən aşağıdadırsa alış, yuxarıdadırsa satış. Üslub əməliyyatı nə qədər saxlayacağınızdır: son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır. Rəqəmlər yalnız bu brauzerdə saxlanır, heç yerə göndərilmir.</p>
-          </form>
+          <div class="tftable-wrap">
+            <table class="tftable" id="tf-table">
+              <caption class="sr-only">Bütün taymfreymlər üzrə bal</caption>
+              <thead><tr><th scope="col">TF</th><th scope="col">Bal</th><th scope="col">RSI</th><th scope="col">ADX</th><th scope="col">ATR %</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
-        <div class="tftable-wrap">
-          <table class="tftable" id="tf-table">
-            <caption class="sr-only">Bütün taymfreymlər üzrə bal</caption>
-            <thead><tr><th scope="col">TF</th><th scope="col">Bal</th><th scope="col">RSI</th><th scope="col">ADX</th><th scope="col">ATR %</th></tr></thead>
-            <tbody></tbody>
-          </table>
+        <div class="tfdetail" id="tf-detail"></div>
+      </section>
+
+      <section class="block" aria-labelledby="h-levels">
+        <h2 id="h-levels">Pivot səviyyələri</h2>
+        <div class="pivots" id="pivots"></div>
+      </section>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-ideyalar" aria-labelledby="t-ideyalar" tabindex="0" hidden>
+      <section class="block" aria-labelledby="h-ideas">
+        <h2 id="h-ideas">Ticarət ideyaları</h2>
+        <p class="lede">Avtomatik əməliyyat açılmır. İdeya yalnız üslub qrupu güclü və razılaşmış olanda görünür.</p>
+        <details class="howto">
+          <summary>Əməliyyat açmazdan əvvəl</summary>
+          <ol>
+            <li>Analiz özü başlamır. Son analiz köhnədirsə (vaxtı səhifənin yuxarısında yazılıb), "Qrafik" bölməsində qrafikin altındakı "Yeni analiz et" düyməsini basın və 2–3 dəqiqə gözləyin: kartlar yeni qiymətlərlə hesablanacaq.</li>
+            <li>Əməliyyatı nə qədər saxlayacağınıza görə üslubu seçin: bir neçə saat üçün Scalping və ya Intraday, bir neçə gün üçün Swing, həftələr üçün Mövqe. Öz üslubunuzda ideya yoxdursa, əməliyyat da yoxdur.</li>
+            <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya bir az sonra analizi yeniləyin.</li>
+            <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
+            <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
+            <li>Açdığınız əməliyyatın giriş, SL və TP-sini "Qrafik" bölməsindəki "Mənim əməliyyatım" formuna yazın. Kart hər yeni analizlə dəyişir, sizin səviyyələriniz isə qrafikdə qalır və zərər/mənfəət nisbəti hesablanır.</li>
+            <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
+          </ol>
+        </details>
+        <div class="ideas" id="ideas"></div>
+      </section>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-jurnal" aria-labelledby="t-jurnal" tabindex="0" hidden>
+      <section class="block" aria-labelledby="h-journal">
+        <h2 id="h-journal">İdeyaların nəticəsi</h2>
+        <p class="lede">Bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla nəticəsini yoxlayır. Səviyyələr ideya ilk göründüyü andakı kimi saxlanır.</p>
+        <div id="journal"></div>
+        <p class="note">Hesab qaydası: giriş ideyanın verildiyi andakı qiymətdir. TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir). TP1 alınanda yarısı bağlanır, stop girişə çəkilir; qalan yarısı TP2-də və ya girişdə bağlanır. Eyni şamda həm stop, həm TP1 olarsa stop sayılır.</p>
+      </section>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-fundamental" aria-labelledby="t-fundamental" tabindex="0" hidden>
+      <section class="block" aria-labelledby="h-macro">
+        <h2 id="h-macro">Fundamental fon</h2>
+        <div class="macro">
+          <div>
+            <div class="macro__score" id="fund-score"></div>
+            <ul class="components" id="components"></ul>
+            <p class="note" id="fund-errors" hidden></p>
+          </div>
+          <div>
+            <h3>ABŞ üzrə yüksək təsirli xəbərlər</h3>
+            <ul class="calendar" id="calendar"></ul>
+            <p class="note" id="calendar-note" hidden></p>
+            <h3>Son başlıqlar</h3>
+            <ul class="news" id="news"></ul>
+          </div>
         </div>
-      </div>
-      <div class="tfdetail" id="tf-detail"></div>
-    </section>
+      </section>
+    </div>
 
-    <section class="block" aria-labelledby="h-ideas">
-      <h2 id="h-ideas">Ticarət ideyaları</h2>
-      <p class="lede">Avtomatik əməliyyat açılmır. İdeya yalnız üslub qrupu güclü və razılaşmış olanda görünür.</p>
-      <details class="howto">
-        <summary>Əməliyyat açmazdan əvvəl</summary>
-        <ol>
-          <li>Analiz özü başlamır. Son analiz köhnədirsə (vaxtı səhifənin yuxarısında yazılıb), qrafikin altındakı "Yeni analiz et" düyməsini basın və 2–3 dəqiqə gözləyin: kartlar yeni qiymətlərlə hesablanacaq.</li>
-          <li>Əməliyyatı nə qədər saxlayacağınıza görə üslubu seçin: bir neçə saat üçün Scalping və ya Intraday, bir neçə gün üçün Swing, həftələr üçün Mövqe. Öz üslubunuzda ideya yoxdursa, əməliyyat da yoxdur.</li>
-          <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya bir az sonra analizi yeniləyin.</li>
-          <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
-          <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
-          <li>Açdığınız əməliyyatın giriş, SL və TP-sini qrafikin altındakı "Mənim əməliyyatım" formuna yazın. Kart hər yeni analizlə dəyişir, sizin səviyyələriniz isə qrafikdə qalır və zərər/mənfəət nisbəti hesablanır.</li>
-          <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
-        </ol>
-      </details>
-      <div class="ideas" id="ideas"></div>
-    </section>
-
-    <section class="block" aria-labelledby="h-journal">
-      <h2 id="h-journal">İdeyaların nəticəsi</h2>
-      <p class="lede">Bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla nəticəsini yoxlayır. Səviyyələr ideya ilk göründüyü andakı kimi saxlanır.</p>
-      <div id="journal"></div>
-      <p class="note">Hesab qaydası: giriş ideyanın verildiyi andakı qiymətdir. TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir). TP1 alınanda yarısı bağlanır, stop girişə çəkilir; qalan yarısı TP2-də və ya girişdə bağlanır. Eyni şamda həm stop, həm TP1 olarsa stop sayılır.</p>
-    </section>
-
-    <section class="block" aria-labelledby="h-macro">
-      <h2 id="h-macro">Fundamental fon</h2>
-      <div class="macro">
-        <div>
-          <div class="macro__score" id="fund-score"></div>
-          <ul class="components" id="components"></ul>
-          <p class="note" id="fund-errors" hidden></p>
-        </div>
-        <div>
-          <h3>ABŞ üzrə yüksək təsirli xəbərlər</h3>
-          <ul class="calendar" id="calendar"></ul>
-          <p class="note" id="calendar-note" hidden></p>
-          <h3>Son başlıqlar</h3>
-          <ul class="news" id="news"></ul>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" aria-labelledby="h-levels">
-      <h2 id="h-levels">Pivot səviyyələri</h2>
-      <div class="pivots" id="pivots"></div>
-    </section>
-
-    <section class="block commentary" aria-labelledby="h-ai">
-      <h2 id="h-ai">Claude şərhi</h2>
-      <div class="commentary__body" id="commentary"></div>
-    </section>
-
-    <section class="block" aria-labelledby="h-history">
-      <h2 id="h-history">Son iki həftə</h2>
-      <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət: analiz olunan hər saat üçün bir nöqtə (son analiz).</p>
-      <div class="chart chart--history" id="history" role="img" aria-label="Bal və qiymət tarixçəsi"></div>
-      <ul class="legend">
-        <li><i style="background:#4DB89A"></i>Bal, alış tərəfi (sağ şkala)</li>
-        <li><i style="background:#D9596B"></i>Bal, satış tərəfi</li>
-        <li><i style="background:#E0B44C"></i>Qiymət (sol şkala)</li>
-      </ul>
-    </section>
-
-    <section class="block" aria-labelledby="h-backtest">
-      <h2 id="h-backtest">Keçmiş data yoxlaması</h2>
-      <p class="lede">Botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılıb: hər bağlanmış barda yalnız o ana qədərki data ilə. Fundamental bal keçmiş üçün hesablanmır, spred və komissiya nəzərə alınmayıb. Yoxlama həftədə bir dəfə yenilənir.</p>
-      <div id="backtest"></div>
-    </section>
+    <div class="panel" role="tabpanel" id="p-yoxlama" aria-labelledby="t-yoxlama" tabindex="0" hidden>
+      <section class="block" aria-labelledby="h-backtest">
+        <h2 id="h-backtest">Keçmiş data yoxlaması</h2>
+        <p class="lede">Botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılıb: hər bağlanmış barda yalnız o ana qədərki data ilə. Fundamental bal keçmiş üçün hesablanmır, spred və komissiya nəzərə alınmayıb. Yoxlama həftədə bir dəfə yenilənir.</p>
+        <div id="backtest"></div>
+      </section>
+    </div>
   </main>
 
   <footer class="foot">
