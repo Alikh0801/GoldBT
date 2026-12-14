@@ -814,6 +814,9 @@
     const err = $("fund-errors");
     err.hidden = !f.errors.length;
     err.textContent = f.errors.length ? "Alınmayan data: " + f.errors.join("; ") + "." : "";
+    const calNote = $("calendar-note");
+    calNote.hidden = !f.calendar_note;
+    calNote.textContent = f.calendar_note || "";
 
     const evs = [
       ...f.recent.map((e) => ({ ...e, past: true })),

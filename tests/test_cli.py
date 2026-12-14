@@ -35,3 +35,33 @@ def test_decide_full_hour_once():
     ctx.market_open = False
     assert decide("auto", ctx, cfg, {"bias_label": "x"})[0] == "none"
     assert decide("full", ctx, cfg, prev)[0] == "full"
+
+
+def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
+    """Vəziyyətdəki təqvim nüsxəsi analizə ötürülür, yenisi vəziyyətə yazılır və saytda qeyd görünür."""
+    import json
+
+    import goldbt.cli as cli
+
+    cfg = load_config()
+    old = {"fetched_utc": "2026-12-14T07:20:00Z", "week": "2026-12-13", "events": []}
+    new = {"fetched_utc": "2026-12-14T07:20:00Z", "week": "2026-12-13", "events": [{"title": "CPI m/m"}]}
+    state_path = tmp_path / "s.json"
+    state_path.write_text(json.dumps({"calendar": old}), encoding="utf-8")
+    seen = {}
+
+    def fake_run(cfg_, now=None, offline=False, fundamentals=True, calendar_cache=None):
+        seen["cache"] = calendar_cache
+        ctx = run_analysis(cfg_, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True)
+        ctx.fund.calendar_cache, ctx.fund.calendar_note = new, "nüsxə göstərilir"
+        return ctx
+
+    monkeypatch.setattr(cli, "run_analysis", fake_run)
+    monkeypatch.setattr(cli, "restore_from_site", lambda prev, url: prev)
+    rc = main(["analyze", "--mode", "print", "--no-ai", "--no-send",
+               "--out", str(tmp_path / "out"), "--state", str(state_path)])
+    assert rc == 0
+    assert seen["cache"] == old
+    assert json.loads(state_path.read_text(encoding="utf-8"))["calendar"] == new
+    latest = json.loads((tmp_path / "out" / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
+    assert latest["fundamental"]["calendar_note"] == "nüsxə göstərilir"

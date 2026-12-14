@@ -36,6 +36,9 @@ class FundamentalResult:
     event_risk: str | None = None
     headlines: list[dict] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    # Təqvimin son uğurlu nüsxəsi (vəziyyətdə saxlanır) və mənbə cavab verməyəndə saytdakı qeyd.
+    calendar_cache: dict | None = None
+    calendar_note: str | None = None
 
 
 def _clip(x: float, lo: float = -1.0, hi: float = 1.0) -> float:
@@ -138,7 +141,61 @@ def calendar_events(cal: pd.DataFrame, now: pd.Timestamp) -> tuple[list[dict], l
     return rows(upcoming), rows(recent), risk
 
 
-def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True) -> FundamentalResult:
+# ---------- təqvimin ehtiyat nüsxəsi ----------
+# ForexFactory lenti həftəlikdir (bazar günü başlayır) və tez-tez sorğuya 429 qaytarır.
+# Son uğurlu nüsxə vəziyyətdə saxlanır: təzədirsə sorğu getmir, mənbə cavab verməyəndə ondan istifadə olunur.
+CALENDAR_FRESH = pd.Timedelta(minutes=50)
+CAL_FIELDS = ("title", "country", "impact", "forecast", "previous", "actual")
+
+
+def week_key(ts: pd.Timestamp) -> str:
+    """Həftənin başladığı bazar günü (UTC), məs. '2026-12-13'."""
+    day = ts.tz_convert("UTC").normalize()
+    return (day - pd.Timedelta(days=(day.weekday() + 1) % 7)).strftime("%Y-%m-%d")
+
+
+def calendar_to_cache(cal: pd.DataFrame, now: pd.Timestamp) -> dict:
+    events = []
+    if cal is not None and not cal.empty:
+        usd = cal[(cal["country"] == "USD") & (cal["impact"] == "High")].sort_values("time")
+        for r in usd.to_dict("records"):
+            e = {k: (None if k not in r or pd.isna(r[k]) or r[k] == "" else r[k]) for k in CAL_FIELDS}
+            e["time"] = pd.Timestamp(r["time"]).tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+            events.append(e)
+    return {"fetched_utc": now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "week": week_key(now), "events": events}
+
+
+def calendar_from_cache(cache: dict) -> pd.DataFrame:
+    df = pd.DataFrame(cache.get("events") or [], columns=[*CAL_FIELDS, "time"])
+    df["time"] = pd.to_datetime(df["time"], utc=True)
+    return df
+
+
+def _usable(cache: dict | None, now: pd.Timestamp) -> bool:
+    return bool(isinstance(cache, dict) and cache.get("week") == week_key(now) and cache.get("fetched_utc")
+                and isinstance(cache.get("events"), list))
+
+
+def load_calendar(now: pd.Timestamp, cache: dict | None) -> tuple[pd.DataFrame, dict, str | None]:
+    """Təqvim, saxlanacaq nüsxə və saytdakı qeyd. Heç nə alınmasa exception qaldırır."""
+    if _usable(cache, now) and now - pd.Timestamp(cache["fetched_utc"]) < CALENDAR_FRESH:
+        log.info("Təqvim: %s nüsxəsi təzədir, sorğu göndərilmir", cache["fetched_utc"])
+        return calendar_from_cache(cache), cache, None
+    try:
+        cal = ms.fetch_calendar()
+    except Exception as exc:
+        if not _usable(cache, now):
+            raise
+        log.warning("Təqvim alınmadı (%s), %s nüsxəsi istifadə olunur", exc, cache["fetched_utc"])
+        when = pd.Timestamp(cache["fetched_utc"]).strftime("%d.%m %H:%M")
+        note = (f"Təqvim mənbəsi bu dəfə cavab vermədi; {when} UTC-də alınmış nüsxə göstərilir "
+                "(faktiki rəqəmlər yenilənməmiş ola bilər).")
+        return calendar_from_cache(cache), cache, note
+    return cal, calendar_to_cache(cal, now), None
+
+
+def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True,
+                         calendar_cache: dict | None = None) -> FundamentalResult:
     errors: list[str] = []
     start = (now - pd.Timedelta(days=200)).strftime("%Y-%m-%d")
     fred = ms.fetch_all_fred(start)
@@ -155,8 +212,10 @@ def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True) -> Fundamen
         log.warning("COT alınmadı: %s", exc)
         errors.append("COT alınmadı")
 
+    cal_cache, cal_note = None, None
     try:
-        upcoming, recent, risk = calendar_events(ms.fetch_calendar(), now)
+        cal, cal_cache, cal_note = load_calendar(now, calendar_cache)
+        upcoming, recent, risk = calendar_events(cal, now)
     except Exception as exc:
         log.warning("Təqvim alınmadı: %s", exc)
         errors.append("iqtisadi təqvim alınmadı")
@@ -170,7 +229,9 @@ def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True) -> Fundamen
             log.warning("Xəbərlər alınmadı: %s", exc)
             errors.append("xəbər başlıqları alınmadı")
 
-    return build_result(comps, upcoming, recent, risk, headlines, errors)
+    res = build_result(comps, upcoming, recent, risk, headlines, errors)
+    res.calendar_cache, res.calendar_note = cal_cache, cal_note
+    return res
 
 
 def build_result(comps, upcoming, recent, risk, headlines, errors) -> FundamentalResult:

@@ -166,6 +166,7 @@ python -m pytest -q                              # testlər
 | Saytda "Canlı qiymət müvəqqəti alınmadı" | Twelve Data dəqiqəlik limiti və ya qısa fasilə; sayt dəqiqə sonra özü yenidən yoxlayır. |
 | Saytda "Canlı yenilənmə bu gün üçün dayandırılıb" | Günlük 800 sorğunun qalanı saatlıq analizə saxlanılır. Növbəti UTC günü canlı yenilənmə özü bərpa olunur. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; növbəti keçiddə özü düzələcək. |
+| Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi ən çox saatda bir dəfə soruşur. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |
 
 ## Struktur

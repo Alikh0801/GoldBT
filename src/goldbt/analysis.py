@@ -49,7 +49,7 @@ def fetch_prices(cfg: Config, offline: bool, now: pd.Timestamp) -> dict[str, pd.
 
 
 def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = False,
-                 fundamentals: bool = True) -> Context:
+                 fundamentals: bool = True, calendar_cache: dict | None = None) -> Context:
     now = now or pd.Timestamp.now(tz="UTC")
     raw = fetch_prices(cfg, offline, now)
     price = last_price(raw)
@@ -58,7 +58,7 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     tech = combine(results, cfg, frames)
 
     if fundamentals and not offline:
-        fund = analyze_fundamentals(now)
+        fund = analyze_fundamentals(now, calendar_cache=calendar_cache)
     else:
         fund = FundamentalResult(score=None, label="Data yoxdur", errors=["fundamental data bu keçiddə çəkilmədi"])
 

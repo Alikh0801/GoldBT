@@ -101,10 +101,11 @@ def send_telegram(cfg, messages: list[str], chart_png: bytes | None, ctx) -> boo
 def cmd_analyze(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     now = pd.Timestamp.now(tz="UTC")
-    ctx = run_analysis(cfg, now=now, offline=args.offline, fundamentals=not args.no_fundamentals)
     prev = load_state(args.state)
     if not args.offline:
         prev = restore_from_site(prev, cfg.site_url)
+    ctx = run_analysis(cfg, now=now, offline=args.offline, fundamentals=not args.no_fundamentals,
+                       calendar_cache=prev.get("calendar"))
 
     # ---------- ideya jurnalı ----------
     record = not args.offline and (ctx.market_open or args.mode == "full")
@@ -153,6 +154,8 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     if not args.offline:
         state = dict(prev)
         state.update(market_open=ctx.market_open, commentary=commentary, history=history)
+        if ctx.fund.calendar_cache:
+            state["calendar"] = ctx.fund.calendar_cache
         if args.mode != "print":
             state["journal"] = journal
         # Bias və ideyalar yalnız bazar açıq olanda və ya tam keçiddə yenilənir.

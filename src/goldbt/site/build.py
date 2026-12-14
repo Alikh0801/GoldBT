@@ -163,6 +163,7 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
             "event_risk": fund.event_risk,
             "upcoming": fund.upcoming,
             "recent": fund.recent,
+            "calendar_note": fund.calendar_note,
             "errors": fund.errors,
         },
         "headlines": [h for h in fund.headlines if h.get("title")][:12],
