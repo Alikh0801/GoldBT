@@ -48,3 +48,56 @@ def test_sunday_daily_bar_merges_into_monday():
     assert [d.day for d in out.index] == [11, 14]
     mon = out.iloc[1]
     assert (mon["open"], mon["high"], mon["low"], mon["close"]) == (20, 30, 18, 25)
+
+
+# ---------- həftə sonu: bazar bağlı olan barlar ----------
+from goldbt.analysis import run_analysis  # noqa: E402
+from goldbt.data.candles import TF_PERIOD, drop_closed, market_closed  # noqa: E402
+
+
+def _closed(ts: str, period: str) -> bool:
+    return bool(market_closed(pd.DatetimeIndex([pd.Timestamp(ts)]), pd.Timedelta(period))[0])
+
+
+def test_market_closed_winter_and_summer():
+    # Qış (EST): bağlanış cümə 22:00 UTC, açılış bazar 23:00 UTC.
+    assert not _closed("2026-12-11 21:00Z", "1h")
+    assert _closed("2026-12-11 22:00Z", "1h")
+    assert _closed("2026-12-12 12:00Z", "1h")
+    assert _closed("2026-12-13 22:45Z", "15min")
+    assert not _closed("2026-12-13 23:00Z", "15min")
+    # Yay (EDT): bağlanış cümə 21:00 UTC, açılış bazar 22:00 UTC.
+    assert _closed("2026-07-10 21:00Z", "1h")
+    assert not _closed("2026-07-12 22:00Z", "1h")
+    # Açılışı tutan H4 şamı qalır, iş günləri heç vaxt atılmır.
+    assert not _closed("2026-12-13 20:00Z", "4h")
+    assert _closed("2026-12-13 16:00Z", "4h")
+    assert not _closed("2026-12-16 22:00Z", "1h")
+
+
+def test_drop_closed_removes_weekend_and_saturday_daily():
+    idx = pd.date_range("2026-12-11 20:00", "2026-12-14 02:00", freq="1h", tz="UTC")
+    df = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0}, index=idx)
+    days = pd.date_range("2026-12-10", "2026-12-14", freq="1D", tz="UTC")
+    d1 = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0}, index=days)
+    out = drop_closed({"1h": df, "1day": d1})
+    kept = out["1h"].index
+    assert list(kept[:2]) == [pd.Timestamp("2026-12-11 20:00Z"), pd.Timestamp("2026-12-11 21:00Z")]
+    assert kept[2] == pd.Timestamp("2026-12-13 23:00Z")  # bazar axşamı açılış
+    assert len(kept) == 2 + 4  # cümə 20–21, bazar 23 – bazar ertəsi 02
+    # D1: şənbə atılır, bazar (axşamkı sessiya) qalır və sonra bazar ertəsinə birləşir.
+    assert pd.Timestamp("2026-12-12", tz="UTC") not in out["1day"].index
+    assert pd.Timestamp("2026-12-13", tz="UTC") in out["1day"].index
+
+
+def test_weekend_analysis_market_closed_and_monday_has_enough_bars():
+    cfg = load_config()
+    sat = run_analysis(cfg, now=pd.Timestamp("2026-12-12 15:00Z"), offline=True, fundamentals=False)
+    assert not sat.market_open  # şənbə: canlı qiymət sorğusu getmir
+    assert sat.raw["1min"].index[-1] < pd.Timestamp("2026-12-11 22:00Z")
+    mon = run_analysis(cfg, now=pd.Timestamp("2026-12-14 00:30Z"), offline=True, fundamentals=False)
+    assert mon.market_open
+    for tf in ("M1", "M5", "M15", "H1", "H4"):
+        f = mon.frames[tf]
+        assert not market_closed(f.index, TF_PERIOD[tf]).any(), tf
+        assert mon.results[tf].ok, f"{tf}: bazar ertəsi səhər bar azdır ({len(f)})"

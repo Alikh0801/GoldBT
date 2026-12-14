@@ -22,6 +22,7 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 - Taymfreymlər çəkili birləşdirilir: böyük TF-lərin çəkisi daha çoxdur.
 - Ayrıca 4 ticarət üslubu üzrə bal: **Scalping** (M1–M15), **Intraday** (M15–H4), **Swing** (H4–W1), **Mövqe** (D1–MN).
 - Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R) və etibarlılıq dərəcəsi.
+- **Həftə sonu barları atılır.** Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır, amma Twelve Data bu saatlarda da düz barlar verir. Onlar EMA, ATR, ADX və strukturu təhrif edirdi: bazar ertəsi M15-də son 300 barın 196-sı belə idi. İndi analiz, keçmiş data yoxlaması və qrafik yalnız ticarət saatlarına görədir. Bazar ertəsi səhər də kifayət qədər bar qalsın deyə M1 5000, M5 2000 bar çəkilir; kredit sorğu başınadır, bar sayından asılı deyil.
 
 **Fundamental analiz** (açarsız, açıq mənbələr)
 
@@ -60,7 +61,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
     - **Səviyyələr** nazik zona kimi çəkilir, adı və qiyməti solda yazılır. Hər tərəfdən ən yaxın ikisi göstərilir.
     - **İdeya** analiz anından başlayan qutudur: boz zolaq giriş aralığı, qırmızı sahə risk (SL-ə qədər), yaşıl sahə hədəf (TP1 qırıq, TP2 bərk xətt). SL/TP yazıları qutunun sağındadır. Ekrandan kənarda qalan səviyyə ox ilə (↑/↓) göstərilir.
     - **Sağdakı qiymət şkalasında** yalnız cari qiymət (qızılı) və sizin əməliyyatınızın giriş/SL/TP rəqəmləri var. Etiketlər artıq bir-birinin üstünə yığılmır.
-    - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) gündaxili qrafikdə göstərilmir. Data mənbəyi bu saatlarda da düz barlar verir və onlar qrafikin yarısını tuturdu.
+    - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) gündaxili qrafikdə göstərilmir (analizdə də atılır, yuxarıya baxın).
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
 - **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
@@ -103,7 +104,7 @@ Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saat
 
 - Sayt canlı qiyməti 45 saniyədə bir soruşur. Cavab Vercel-in CDN-ində 40 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 45 saniyədə təxminən 1 sorğu (1 kredit) gedir.
 - Sorğu yalnız sayt ekranda görünəndə gedir: tab arxa plandadırsa, pəncərə kiçildilibsə və ya telefonun ekranı kilidlidirsə, kredit xərclənmir. Sayt ekranda açıq qaldığı hər saat ~80 kredit edir.
-- Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur.
+- Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur. Həftə sonu analiz bazarı bağlı göstərir, canlı sorğu getmir.
 - **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günlük limitdən 150 sorğu qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Bu ehtiyat düymə ilə başladılan analizlər üçündür (gündə ən çox 25 analiz × 5 sorğu).
 
 ### Analiz düyməsi

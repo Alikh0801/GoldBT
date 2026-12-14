@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from goldbt.config import Config
-from goldbt.data.candles import build_timeframes, last_price, synthetic_raw
+from goldbt.data.candles import build_timeframes, drop_closed, last_price, synthetic_raw
 from goldbt.data.twelvedata import TwelveDataClient
 from goldbt.fundamental.macro import FundamentalResult, analyze_fundamentals
 from goldbt.technical.mtf import MTFResult, combine
@@ -52,7 +52,8 @@ def fetch_prices(cfg: Config, offline: bool, now: pd.Timestamp) -> dict[str, pd.
 def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = False,
                  fundamentals: bool = True, calendar_cache: dict | None = None) -> Context:
     now = now or pd.Timestamp.now(tz="UTC")
-    raw = fetch_prices(cfg, offline, now)
+    # Həftə sonu barları atılır: göstəricilər, son qiymət və "bazar açıqdır" yalnız ticarət saatlarına görədir.
+    raw = drop_closed(fetch_prices(cfg, offline, now))
     price = last_price(raw)
     frames = build_timeframes(raw, cfg, now)
     results = {tf: analyze_tf(frames[tf], tf, price) for tf in cfg.timeframes}

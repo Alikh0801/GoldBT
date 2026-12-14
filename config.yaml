@@ -6,8 +6,10 @@ symbol: "XAU/USD"
 # Twelve Data-dan çəkilən əsas intervallar və bar sayı.
 # Qalan taymfreymlər bunlardan yığılır: M30 <- M15, H4 <- H1, W1/MN <- D1.
 fetch:
-  "1min": 600
-  "5min": 600
+  # Həftə sonu barları atılır (bazar bağlıdır): bazar ertəsi səhər də kifayət qədər bar qalsın deyə
+  # M1 və M5 çox çəkilir. Kredit sorğu başınadır, bar sayından asılı deyil (ən çox 5000).
+  "1min": 5000
+  "5min": 2000
   "15min": 1200
   "1h": 2400
   "1day": 5000

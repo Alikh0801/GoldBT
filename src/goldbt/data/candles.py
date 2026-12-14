@@ -35,6 +35,44 @@ def resample_ohlc(df: pd.DataFrame, tf: str) -> pd.DataFrame:
     return out.dropna(subset=["open", "high", "low", "close"])
 
 
+# Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır.
+# Twelve Data bu saatlarda da düz (hərəkətsiz) barlar verir: onlar EMA, ATR, ADX və strukturu təhrif edir.
+MARKET_TZ = "America/New_York"
+
+
+def _shut(index: pd.DatetimeIndex) -> np.ndarray:
+    ny = index.tz_convert(MARKET_TZ)
+    wd = ny.dayofweek  # bazar ertəsi = 0
+    minute = ny.hour * 60 + ny.minute
+    return np.asarray(((wd == 4) & (minute >= 17 * 60)) | (wd == 5) | ((wd == 6) & (minute < 18 * 60)))
+
+
+def market_closed(index: pd.DatetimeIndex, period: pd.Timedelta) -> np.ndarray:
+    """Barın bütün müddəti bazarın bağlı olduğu vaxta düşürsə True.
+    Açılış saatını tutan bar (məs. bazar 20:00–24:00 UTC H4 şamı) qalır."""
+    if len(index) == 0:
+        return np.zeros(0, dtype=bool)
+    if index.tz is None:
+        index = index.tz_localize("UTC")
+    return _shut(index) & _shut(index + period - pd.Timedelta(minutes=1))
+
+
+def drop_closed(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Bazar bağlı olan barları (həftə sonu) bütün intervallardan atır. D1-də şənbə barı atılır,
+    bazar axşamkı sessiya isə merge_weekend_daily ilə bazar ertəsinə birləşir."""
+    out = {}
+    for interval, df in raw.items():
+        tf = FETCH_TO_TF.get(interval)
+        if tf is None or df.empty:
+            out[interval] = df
+            continue
+        closed = market_closed(df.index, TF_PERIOD[tf])
+        if closed.any():
+            log.info("%s: bazar bağlı olan %d bar atıldı", interval, int(closed.sum()))
+        out[interval] = df[~closed]
+    return out
+
+
 def merge_weekend_daily(df: pd.DataFrame) -> pd.DataFrame:
     """UTC gündəlik datada bazar günü axşamkı qısa sessiya ayrıca bar olur.
     Onu bazar ertəsinə birləşdiririk (brokerlərin D1 şamı kimi), yoxsa pivot və ATR təhrif olunur."""
