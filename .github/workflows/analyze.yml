@@ -1,3 +1,6 @@
+# XAUUSD texniki + fundamental analiz -> Telegram.
+# Lazım olan secret-lər (Settings -> Secrets and variables -> Actions):
+#   TWELVEDATA_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ANTHROPIC_API_KEY (istəyə bağlı)
 name: XAUUSD analiz
 
 on:
