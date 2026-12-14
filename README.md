@@ -45,7 +45,9 @@ Sayt hər saat (bazar açıq olanda) yenilənir və açıq səhifədə özü də
 
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
-- İnteraktiv şam qrafiki (M1…MN): EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri.
+- Qrafik iki görünüşdədir:
+  - **Canlı:** TradingView qrafiki (OANDA:XAUUSD), qiymət real vaxtda hərəkət edir.
+  - **Analiz xətləri:** botun öz qrafiki (M1…MN): EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri. Saatlıq analizlə yenilənir.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
 - Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
 - Claude şərhi (gündə 4 dəfə yenilənir) və son 2 həftənin bal tarixçəsi.

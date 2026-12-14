@@ -11,7 +11,11 @@
   const REFRESH_MS = 5 * 60 * 1000;
   const INTRADAY = new Set(["M1", "M5", "M15", "M30", "H1", "H4"]);
 
-  const S = { latest: null, candles: null, history: null, tf: null, chart: null, series: null, lines: [], hist: null };
+  const S = { latest: null, candles: null, history: null, tf: null, chart: null, series: null, lines: [], hist: null, view: "live", tvKey: null };
+  // Canlı qrafik: TradingView vidceti (pulsuz, real vaxt). Analiz xətləri isə öz qrafikimizdədir.
+  const TV_SYMBOL = "OANDA:XAUUSD";
+  const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
+  try { const v = localStorage.getItem("goldbt.view"); if (v === "live" || v === "analysis") S.view = v; } catch { /* yaddaş bağlıdır */ }
 
   // ---------- kiçik köməkçilər ----------
   const $ = (id) => document.getElementById(id);
@@ -115,7 +119,7 @@
   function renderHero() {
     const L = S.latest;
     $("ingot-price").textContent = px(L.price);
-    $("price-text").textContent = `XAU/USD ${px(L.price)}, ${when(L.generated_utc)} (yerli vaxt)`;
+    $("price-text").textContent = `Analiz anındakı qiymət: ${px(L.price)} (${when(L.generated_utc)}, yerli vaxt). Canlı qiymət qrafikdədir.`;
     const v = $("verdict");
     v.textContent = L.bias.label;
     v.className = "verdict__label " + tone(L.bias.score);
@@ -159,8 +163,52 @@
     renderTabs();
     renderTable();
     renderChart();
+    renderView();
     renderDetail();
     if (scroll) $("h-chart").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
+  function setView(view) {
+    S.view = view;
+    try { localStorage.setItem("goldbt.view", view); } catch { /* yaddaş bağlıdır */ }
+    renderView();
+    // Gizli ikən qurulmuş qrafik görünəndə ölçüsünü alır; son barlara yenidən fokuslanırıq.
+    if (view === "analysis") requestAnimationFrame(renderChart);
+  }
+  function tvTimezone() {
+    let tz = "Etc/UTC";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch { /* köhnə brauzer */ }
+    // TradingView siyahısında Bakı yoxdur; Dubay eyni saat qurşağıdır (UTC+4, yay vaxtı yoxdur).
+    return tz === "Asia/Baku" ? "Asia/Dubai" : tz;
+  }
+  function renderLive() {
+    const key = `${S.tf}`;
+    const box = $("tv");
+    if (S.tvKey === key && box.childElementCount) return;
+    S.tvKey = key;
+    const wrap = h("div", { class: "tradingview-widget-container", style: "height:100%;width:100%" },
+      h("div", { class: "tradingview-widget-container__widget", style: "height:100%;width:100%" }));
+    const sc = document.createElement("script");
+    sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+    sc.async = true;
+    sc.text = JSON.stringify({
+      autosize: true, symbol: TV_SYMBOL, interval: TV_INTERVAL[S.tf] || "60", timezone: tvTimezone(),
+      theme: "dark", style: "1", locale: "tr", backgroundColor: C.ledger, gridColor: "rgba(42, 58, 99, 0.45)",
+      allow_symbol_change: false, hide_side_toolbar: true, calendar: false, save_image: false,
+      support_host: "https://www.tradingview.com",
+    });
+    wrap.append(sc);
+    fill(box, wrap);
+  }
+  function renderView() {
+    const live = S.view === "live";
+    fill($("view-tabs"), [["live", "Canlı"], ["analysis", "Analiz xətləri"]].map(([v, label]) =>
+      h("button", { type: "button", class: "tab", "aria-pressed": String(S.view === v), onclick: () => setView(v) }, label)));
+    $("tv").hidden = !live;
+    $("chart").hidden = live;
+    $("chart-legend").hidden = live;
+    $("tv-note").hidden = !live;
+    if (live) renderLive();
   }
 
   function renderTabs() {

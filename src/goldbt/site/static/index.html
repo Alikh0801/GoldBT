@@ -53,12 +53,17 @@
     <section class="block" aria-labelledby="h-chart">
       <div class="block__head">
         <h2 id="h-chart">Qrafik və taymfreymlər</h2>
-        <div class="tabs" role="group" aria-label="Taymfreym seçin" id="tf-tabs"></div>
+        <div class="chartctl">
+          <div class="tabs" role="group" aria-label="Qrafik növü" id="view-tabs"></div>
+          <div class="tabs" role="group" aria-label="Taymfreym seçin" id="tf-tabs"></div>
+        </div>
       </div>
       <div class="chartgrid">
         <div class="chartbox">
-          <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
-          <ul class="legend" id="chart-legend"></ul>
+          <div class="chart" id="tv"></div>
+          <div class="chart" id="chart" role="img" aria-label="Şam qrafiki" hidden></div>
+          <ul class="legend" id="chart-legend" hidden></ul>
+          <p class="legend" id="tv-note">Canlı qrafik TradingView-dan gəlir (OANDA:XAUUSD), qiymət real vaxtda yenilənir. Dəstək, müqavimət və ideyaların SL/TP xətləri "Analiz xətləri" görünüşündədir. Bu şamlar saatlıq analizlə yenilənir.</p>
         </div>
         <div class="tftable-wrap">
           <table class="tftable" id="tf-table">
@@ -119,7 +124,7 @@
   <footer class="foot">
     <div class="wrap">
       <p>Bu səhifə avtomatik analizdir, maliyyə məsləhəti deyil. Qərar və risk sizindir.</p>
-      <p>Qiymət datası Twelve Data, makro data FRED və CFTC, təqvim ForexFactory. Qrafik: TradingView Lightweight Charts.</p>
+      <p>Analiz üçün qiymət datası Twelve Data, makro data FRED və CFTC, təqvim ForexFactory. Canlı qrafik TradingView vidcetidir, analiz qrafiki TradingView Lightweight Charts ilə qurulur.</p>
     </div>
   </footer>
 
