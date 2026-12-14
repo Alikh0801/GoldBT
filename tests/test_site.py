@@ -34,6 +34,9 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'id="run-btn"' in html and 'id="run-code"' in html  # qrafikin altındakı analiz düyməsi
     assert 'id="mytrade"' in html and 'id="mt-entry"' in html and 'id="mt-sl"' in html and 'id="mt-tp"' in html
     assert 'id="mt-style"' in html  # izləyici üçün üslub seçimi
+    # Bir neçə əməliyyat: "Əməliyyat əlavə et" düyməsi, açıq əməliyyatlar siyahısı və bağlanmışların tarixçəsi.
+    assert 'id="mt-add"' in html and 'id="mt-open"' in html and 'id="mt-history"' in html
+    assert 'id="mt-clear"' not in html
     assert 'id="riskcalc"' not in html  # lot hesabı silinib
     # Bölmələr: tablar qrafikin üstündədir (başlıqda yox); ümumi qiymətləndirmə və üslublar tablardan yuxarıda qalır.
     assert 'role="tablist"' in html
@@ -156,3 +159,11 @@ def test_live_price_every_45_seconds():
     assert "const LIVE_MS = 45 * 1000;" in app
     fresh = int(re.search(r"const FRESH_S = (\d+);", live).group(1))
     assert 30 <= fresh < 45
+
+
+def test_trades_kept_in_browser_and_old_trade_migrated():
+    app = (Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static" / "app.js").read_text(encoding="utf-8")
+    # Əməliyyatlar siyahı kimi saxlanır; köhnə formada yazılmış tək əməliyyat itmir, siyahıya köçürülür.
+    assert 'const TRADES_KEY = "goldbt.trades";' in app
+    assert 'const OLD_TRADE_KEY = "goldbt.trade";' in app and "migrateOldTrade();" in app
+    assert "fetch(" not in app.split("// ---------- mənim əməliyyatlarım")[1].split("// ---------- jurnal")[0]

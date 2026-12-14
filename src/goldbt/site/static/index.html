@@ -91,20 +91,34 @@
                 <p class="runbar__note">Kod GitHub-da ANALYZE_CODE kimi yazdığınız koddur. Bu brauzer onu yadda saxlayacaq, növbəti dəfə soruşulmayacaq.</p>
               </form>
             </div>
-            <form class="mytrade" id="mytrade" novalidate>
-              <div class="mytrade__head">
-                <h3 class="mytrade__title">Mənim əməliyyatım</h3>
-                <button type="button" class="runbar__ghost" id="mt-clear" hidden>Təmizlə</button>
+            <section class="mytrades" id="mytrades" aria-labelledby="h-mytrades">
+              <div class="mytrades__head">
+                <h3 class="mytrades__title" id="h-mytrades">Mənim əməliyyatlarım</h3>
+                <button type="button" class="mtbtn" id="mt-add" aria-controls="mytrade">Əməliyyat əlavə et</button>
               </div>
-              <div class="mytrade__fields">
-                <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
-                <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3702.50"></label>
-                <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3665.00"></label>
-                <label>Üslub<select id="mt-style"></select></label>
-              </div>
-              <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
-              <p class="mytrade__note">İstiqamət SL-dən bilinir: SL girişdən aşağıdadırsa alış, yuxarıdadırsa satış. Üslub əməliyyatı nə qədər saxlayacağınızdır: son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır. Rəqəmlər yalnız bu brauzerdə saxlanır, heç yerə göndərilmir.</p>
-            </form>
+              <p class="mytrades__status" id="mt-status" role="status" aria-live="polite"></p>
+              <form class="mytrade" id="mytrade" novalidate hidden aria-labelledby="mt-form-title">
+                <h4 class="mytrade__formtitle" id="mt-form-title">Yeni əməliyyat</h4>
+                <div class="mytrade__fields">
+                  <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
+                  <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3680.00"></label>
+                  <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3720.00"></label>
+                  <label>Üslub<select id="mt-style"></select></label>
+                </div>
+                <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
+                <div class="mytrade__actions">
+                  <button type="submit" class="mtbtn mtbtn--solid" id="mt-save">Əlavə et</button>
+                  <button type="button" class="runbar__ghost" id="mt-cancel">Ləğv et</button>
+                </div>
+                <p class="mytrade__note">İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Stopu sonra girişə və ya mənfəətə çəksəniz, əməliyyatı "Düzəlt" ilə dəyişin. Üslub əməliyyatı nə qədər saxlayacağınızdır: son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır.</p>
+              </form>
+              <div class="mytrades__open" id="mt-open"></div>
+              <details class="mthist" id="mt-history" hidden>
+                <summary id="mt-hist-sum">Tarixçə</summary>
+                <div class="mthist__body" id="mt-hist-body"></div>
+              </details>
+              <p class="mytrade__note">Məbləğlər 1 unsiya, yəni 0.01 lot üçündür. R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Əməliyyatlar yalnız bu brauzerdə saxlanır, heç yerə göndərilmir: telefonda yazdıqlarınız kompüterdə görünmür.</p>
+            </section>
           </div>
           <div class="tftable-wrap">
             <table class="tftable" id="tf-table">
@@ -151,7 +165,7 @@
             <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya bir az sonra analizi yeniləyin.</li>
             <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
             <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
-            <li>Açdığınız əməliyyatın giriş, SL və TP-sini "Qrafik" bölməsindəki "Mənim əməliyyatım" formuna yazın. Kart hər yeni analizlə dəyişir, sizin səviyyələriniz isə qrafikdə qalır və zərər/mənfəət nisbəti hesablanır.</li>
+            <li>Əməliyyat açanda "Qrafik" bölməsində "Əməliyyat əlavə et" düyməsi ilə giriş, SL və TP-ni yazın. Kart hər yeni analizlə dəyişir, sizin səviyyələriniz isə qalır: zərər/mənfəət nisbəti hesablanır, bot planın pozulub-pozulmadığını izləyir. Brokerdə bağlananda "Bağlandı" düyməsi əməliyyatı tarixçəyə köçürür.</li>
             <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
           </ol>
         </details>

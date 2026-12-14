@@ -23,17 +23,8 @@
   const TV_SYMBOL = "OANDA:XAUUSD";
   const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
   try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
-  // "Mənim əməliyyatım": istifadəçinin öz giriş/SL/TP-si, yalnız bu brauzerdə saxlanır.
-  const TRADE_KEY = "goldbt.trade";
-  S.trade = { entry: null, sl: null, tp: null, style: null };
-  try {
-    const t = JSON.parse(localStorage.getItem(TRADE_KEY) || "null");
-    if (t && typeof t === "object") {
-      for (const k of ["entry", "sl", "tp"]) if (typeof t[k] === "number" && t[k] > 0) S.trade[k] = t[k];
-      if (typeof t.style === "string") S.trade.style = t.style;
-    }
-    localStorage.removeItem("goldbt.risk"); // köhnə lot hesabının parametrləri
-  } catch { /* yaddaş bağlıdır və ya pozulub */ }
+  // "Mənim əməliyyatlarım": istifadəçinin öz əməliyyatları (bindTrade yaddaşdan oxuyur).
+  Object.assign(S, { trades: [], selTrade: null, draft: null, draftSeed: null, closing: null, histAll: false });
 
   // ---------- kiçik köməkçilər ----------
   const $ = (id) => document.getElementById(id);
@@ -612,7 +603,7 @@
       item(C.buy, "Supertrend", true), item(C.gold, "Canlı qiymət (45 saniyədə bir)"),
       item(C.sell, "Müqavimət", true), item(C.buy, "Dəstək", true),
       hasSetup ? item(C.buy, `${S.tf} ideyası: SL və TP xətləri`) : null,
-      S.tradeLines.length ? item(C.parchment, "Mənim əməliyyatım: giriş, SL, TP", true) : null,
+      S.tradeLines.length ? item(C.parchment, S.draft ? "Yazdığınız əməliyyat: giriş, SL, TP" : "Mənim əməliyyatım: giriş, SL, TP", true) : null,
     ]);
   }
 
@@ -853,8 +844,8 @@
   const MARK = { true: ["✓", "is-ok", "ödənir"], false: ["✗", "is-no", "ödənmir"], null: ["–", "is-na", "bilinmir"] };
   function ideaHelp(s, p) {
     const st = entryState(s, p);
-    const keep = h("p", { class: "idea__keep" }, "Kart hər yeni analizlə dəyişir. Əməliyyat açsanız, səviyyələrini Qrafik bölməsindəki ",
-      h("button", { type: "button", class: "linkbtn", onclick: openTradeForm }, "\"Mənim əməliyyatım\""), " formuna yazın.");
+    const keep = h("p", { class: "idea__keep" }, "Kart hər yeni analizlə dəyişir. Əməliyyat açsanız, Qrafik bölməsində ",
+      h("button", { type: "button", class: "linkbtn", onclick: openTradeForm }, "\"Əməliyyat əlavə et\""), " düyməsi ilə səviyyələrini yazın.");
     const head = h("p", { class: "idea__entry " + st.cls }, h("strong", {}, st.head), st.text ? " " + st.text : null);
     if (st.key === "stop" || st.key === "tp1") return [head, keep];
     const items = checklist(s, st);
@@ -872,38 +863,117 @@
       keep,
     ];
   }
-  // ---------- mənim əməliyyatım: istifadəçinin giriş/SL/TP-si ----------
+  // ---------- mənim əməliyyatlarım: istifadəçinin öz əməliyyatları ----------
+  // Yalnız bu brauzerin yaddaşında (localStorage) saxlanır, heç yerə göndərilmir.
+  const TRADES_KEY = "goldbt.trades";
+  const OLD_TRADE_KEY = "goldbt.trade"; // köhnə forma: bir əməliyyat
+  const HIST_MAX = 300; // tarixçədə saxlanan bağlanmış əməliyyatların sayı
+  const HIST_SHOW = 10;
   const TRADE_FIELDS = { entry: "mt-entry", sl: "mt-sl", tp: "mt-tp" };
   const TRADE_NAME = { entry: "Giriş", sl: "Stop Loss", tp: "Take Profit" };
   const TRADE_BAND = 0.2; // cari qiymətdən ±20%-dən uzaq rəqəm yəqin ki, yazı səhvidir
-  const plausible = (v) => isNum(v) && v > 0 && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
+  const CENT = 0.005; // bundan kiçik fərq sıfır sayılır
+  const posNum = (x) => isNum(x) && x > 0;
+  const plausible = (v) => posNum(v) && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const resCls = (x) => (x > CENT ? "is-buy" : x < -CENT ? "is-sell" : null);
+  // İstiqamət TP-dən bilinir: stop sonradan girişə və ya mənfəətə çəkilə bilər, TP isə həmişə mənfəət tərəfindədir.
+  const isLong = (T) => T.tp > T.entry;
+  // Zərər tərəfindəki stop məsafəsi (R-in vahidi); stop girişdə və ya mənfəətdədirsə null.
+  function lossRisk(T) {
+    const r = (isLong(T) ? 1 : -1) * (T.entry - T.sl);
+    return r > CENT ? r : null;
+  }
+  function cleanTrade(t) {
+    if (!t || typeof t !== "object" || !posNum(t.entry) || !posNum(t.sl) || !posNum(t.tp) || t.tp === t.entry) return null;
+    const out = {
+      id: typeof t.id === "string" && t.id ? t.id : newId(),
+      entry: t.entry, sl: t.sl, tp: t.tp,
+      style: typeof t.style === "string" ? t.style : null,
+      risk0: posNum(t.risk0) ? t.risk0 : lossRisk(t),
+      added: typeof t.added === "string" ? t.added : null,
+    };
+    if (typeof t.closed === "string" && posNum(t.exit)) { out.closed = t.closed; out.exit = t.exit; }
+    return out;
+  }
+  function loadTrades() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TRADES_KEY) || "null");
+      S.trades = raw && Array.isArray(raw.trades) ? raw.trades.map(cleanTrade).filter(Boolean) : [];
+    } catch { S.trades = []; }
+  }
+  function saveTrades() {
+    const closed = S.trades.filter((t) => t.closed).sort((a, b) => a.closed.localeCompare(b.closed));
+    const drop = new Set(closed.slice(0, Math.max(0, closed.length - HIST_MAX)).map((t) => t.id));
+    if (drop.size) S.trades = S.trades.filter((t) => !drop.has(t.id));
+    try { localStorage.setItem(TRADES_KEY, JSON.stringify({ v: 1, trades: S.trades })); return true; } catch { return false; }
+  }
+  // Köhnə formada yazılmış əməliyyat siyahıya köçür; yarımçıqdırsa, "Əlavə et" formasına doldurulur.
+  function migrateOldTrade() {
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD_TRADE_KEY) || "null");
+      if (old && typeof old === "object") {
+        const t = cleanTrade({ entry: old.entry, sl: old.sl, tp: old.tp, style: old.style, added: new Date().toISOString() });
+        if (t) S.trades.push(t);
+        else if ([old.entry, old.sl, old.tp].some(posNum)) S.draftSeed = old;
+        if (!t || saveTrades()) localStorage.removeItem(OLD_TRADE_KEY);
+      }
+      localStorage.removeItem("goldbt.risk"); // köhnə lot hesabının parametrləri
+    } catch { /* yaddaş bağlıdır və ya pozulub */ }
+  }
+  const openTrades = () => S.trades.filter((t) => !t.closed);
+  const findTrade = (id) => S.trades.find((t) => t.id === id) || null;
+  function newestOpenId() { const o = openTrades(); return o.length ? o[o.length - 1].id : null; }
+  // Qrafikdəki xətlər: forma açıqdırsa yazılan rəqəmlər, yoxsa seçilmiş açıq əməliyyat.
+  function shownTrade() {
+    if (S.draft) return S.draft;
+    const t = findTrade(S.selTrade);
+    return t && !t.closed ? t : null;
+  }
   // Qrafikdə göstəriləcək (və miqyasa daxil ediləcək) qiymətlər.
-  const tradePrices = () => Object.keys(TRADE_FIELDS).map((k) => S.trade[k]).filter(plausible);
-  function tradeCalc() {
-    const T = S.trade;
+  const tradePrices = () => { const T = shownTrade(); return T ? Object.keys(TRADE_FIELDS).map((k) => T[k]).filter(plausible) : []; };
+  function tradeCalc(T) {
     const filled = Object.keys(TRADE_FIELDS).filter((k) => isNum(T[k]));
     if (!filled.length) return { empty: true };
     const far = filled.find((k) => !plausible(T[k]));
-    if (far) return { far, error: `${TRADE_NAME[far]} cari qiymətdən (${px(curPrice())}) çox uzaqdır: rəqəmi yoxlayın.` };
-    if (filled.length < 3) return { hint: "Giriş, Stop Loss və Take Profit-in üçünü də yazın: zərər/mənfəət nisbəti onda hesablanacaq." };
-    if (T.sl === T.entry) return { error: "Stop Loss girişlə eyni ola bilməz." };
-    const long = T.sl < T.entry;
-    if (long ? T.tp <= T.entry : T.tp >= T.entry) {
-      return { error: long
-        ? "SL girişdən aşağıdadır, yəni alışdır: Take Profit girişdən yuxarıda olmalıdır."
-        : "SL girişdən yuxarıdadır, yəni satışdır: Take Profit girişdən aşağıda olmalıdır." };
+    if (far) return { field: far, far, error: `${TRADE_NAME[far]} cari qiymətdən (${px(curPrice())}) çox uzaqdır: rəqəmi yoxlayın.` };
+    if (filled.length < 3) {
+      return { field: Object.keys(TRADE_FIELDS).find((k) => !isNum(T[k])),
+        hint: "Giriş, Stop Loss və Take Profit-in üçünü də yazın: zərər/mənfəət nisbəti onda hesablanacaq." };
+    }
+    if (T.tp === T.entry) return { field: "tp", error: "Take Profit girişlə eyni ola bilməz." };
+    const long = isLong(T);
+    if (long ? T.sl >= T.tp : T.sl <= T.tp) {
+      return { field: "sl", error: long
+        ? "TP girişdən yuxarıdadır, yəni alışdır: Stop Loss TP-dən aşağıda olmalıdır."
+        : "TP girişdən aşağıdadır, yəni satışdır: Stop Loss TP-dən yuxarıda olmalıdır." };
     }
     const sign = long ? 1 : -1;
-    const risk = Math.abs(T.entry - T.sl);
-    const reward = Math.abs(T.tp - T.entry);
+    const risk = sign * (T.entry - T.sl); // müsbət: mümkün zərər; 0: stop girişdədir; mənfi: mənfəət qorunur
+    const risk0 = posNum(T.risk0) ? T.risk0 : lossRisk(T);
+    const reward = sign * (T.tp - T.entry);
     const p = curPrice();
-    return { long, sign, risk, reward, ratio: reward / risk, p, move: sign * (p - T.entry), toSL: sign * (p - T.sl), toTP: sign * (T.tp - p) };
+    const move = sign * (p - T.entry);
+    return {
+      long, sign, risk, risk0, reward, ratio: risk > CENT ? reward / risk : null, p, move,
+      R: risk0 ? move / risk0 : null, toSL: sign * (p - T.sl), toTP: sign * (T.tp - p),
+    };
+  }
+  function closedResult(t) {
+    const sign = isLong(t) ? 1 : -1;
+    const move = sign * (t.exit - t.entry);
+    return { long: sign > 0, move, R: t.risk0 ? move / t.risk0 : null };
+  }
+  function exitKind(t) {
+    if (Math.abs(t.exit - t.tp) < CENT) return "TP-də";
+    if (Math.abs(t.exit - t.sl) < CENT) return "stopda";
+    return "əl ilə";
   }
   function drawTrade() {
     if (!S.series) return;
     for (const pl of S.tradeLines) S.series.candles.removePriceLine(pl);
     S.tradeLines = [];
-    const T = S.trade;
+    const T = shownTrade();
     const add = (price, color, title) => {
       if (plausible(price)) {
         S.tradeLines.push(S.series.candles.createPriceLine({
@@ -911,24 +981,28 @@
         }));
       }
     };
-    add(T.entry, C.parchment, "Girişim");
-    add(T.sl, C.sell, "Mənim SL");
-    add(T.tp, C.buy, "Mənim TP");
+    if (T) {
+      add(T.entry, C.parchment, "Girişim");
+      add(T.sl, C.sell, "Mənim SL");
+      add(T.tp, C.buy, "Mənim TP");
+    }
     renderLegend();
   }
   // Zərər ← giriş → mənfəət şkalası: solda SL, sağda TP, qızılı nöqtə cari qiymət.
-  function tradeBar(c) {
-    const whole = c.risk + c.reward;
+  // Stop girişdə və ya mənfəətdədirsə, bütün şkala mənfəət tərəfidir.
+  function tradeBar(c, T) {
+    const whole = c.sign * (T.tp - T.sl);
     const at = (x) => `${Math.min(100, Math.max(0, (x / whole) * 100)).toFixed(1)}%`;
-    const entryAt = at(c.risk);
+    const lossy = c.risk > CENT;
+    const entryAt = lossy ? at(c.risk) : "0%";
     return h("div", { class: "mtbar", "aria-hidden": "true" },
       h("div", { class: "mtbar__track" },
-        h("span", { class: "mtbar__loss", style: `width:${entryAt}` }),
-        h("span", { class: "mtbar__gain", style: `left:${entryAt}` }),
-        h("span", { class: "mtbar__entry", style: `left:${entryAt}` }),
+        lossy ? h("span", { class: "mtbar__loss", style: `width:${entryAt}` }) : null,
+        h("span", { class: "mtbar__gain", style: `left:${entryAt}` + (lossy ? "" : ";border-radius:3px") }),
+        lossy ? h("span", { class: "mtbar__entry", style: `left:${entryAt}` }) : null,
         h("span", { class: "mtbar__now", style: `left:${at(c.toSL)}` })),
       h("div", { class: "mtbar__labels" },
-        h("span", {}, `SL ${px(S.trade.sl)}`), h("span", {}, `TP ${px(S.trade.tp)}`)));
+        h("span", {}, `SL ${px(T.sl)}`), h("span", {}, `TP ${px(T.tp)}`)));
   }
   // ---------- əməliyyat izləyicisi: son analiz əməliyyatın planını pozurmu ----------
   // Qərar üslubun giriş TF-inin bağlanmış şamlarına görədir; daha kiçik TF-lərin dönməsi səs-küydür.
@@ -937,24 +1011,24 @@
   const CADENCE = { M15: "15 dəqiqədən bir", H1: "saatda bir", H4: "4 saatda bir", D1: "gündə bir" };
   const tfOf = (name) => (S.latest.timeframes || []).find((t) => t.tf === name && t.ok) || null;
   function tradeStyles() { return (S.latest.horizons || []).filter((x) => x && x.key && x.setup_tf); }
-  function tradeStyle(long) {
+  function tradeStyle(long, key) {
     const all = tradeStyles();
-    const saved = all.find((x) => x.key === S.trade.style);
+    const saved = all.find((x) => x.key === key);
     if (saved) return saved;
     // Seçilməyibsə: əməliyyat istiqamətində ideya olan ilk üslub, yoxdursa Intraday.
     const idea = (S.latest.setups || []).find((x) => (x.direction === "ALIŞ") === long);
     return all.find((x) => idea && x.key === idea.horizon_key) || all.find((x) => x.key === "intraday") || all[0] || null;
   }
-  function tradeWatch(c) {
+  function tradeWatch(T, c) {
     const L = S.latest;
-    const hz = tradeStyle(c.long);
+    const hz = tradeStyle(c.long, T.style);
     if (!hz) return null;
     const s = c.long ? 1 : -1;
     const dir = c.long ? "alış" : "satış";
     const tf = hz.setup_tf;
     const bad = [], warn = [], good = [];
     if (c.toSL <= 0) bad.push("Qiymət stop səviyyənizi keçib.");
-    else if (c.toSL < 0.3 * c.risk) warn.push(`Qiymət stopa yaxındır: ${px(c.toSL)}$ qalır.`);
+    else if (c.risk0 && c.toSL < 0.3 * c.risk0) warn.push(`Qiymət stopa yaxındır: ${px(c.toSL)}$ qalır.`);
     const ideas = (L.setups || []).filter((x) => x.horizon_key === hz.key);
     const opp = ideas.find((x) => (x.direction === "ALIŞ") !== c.long);
     if (opp) bad.push(`Bot ${hz.name} üçün indi əks ideya verir (${c.long ? "satış" : "alış"}): qrup əleyhinə dönüb və razılaşıb.`);
@@ -1018,71 +1092,367 @@
           ? "Bu, botun qaydalarına görə qiymətləndirmədir. Çıxmaq, stopu yaxınlaşdırmaq və ya saxlamaq qərarı sizindir."
           : `${w.hz.name} üçün analizi ${CADENCE[w.tf] || "giriş TF-inin hər şamından sonra"} yeniləmək kifayətdir. Aradakı tərpənişlərə görə əməliyyatı bağlamayın: stop sizi qoruyur.`));
   }
+  // ---------- əməliyyat siyahısı, forma və tarixçə ----------
+  const WATCH_SHORT = { ok: "Plan qüvvədədir", warn: "Diqqət", bad: "Plan pozulub" };
+  function tradeState(c, w) {
+    if (c.error) return { cls: "is-bad", text: "Rəqəmləri yoxlayın" };
+    if (c.toSL <= 0) return { cls: "is-bad", text: "Stop keçilib" };
+    if (c.toTP <= 0) return { cls: "is-ok", text: "TP keçilib" };
+    return w ? { cls: "is-" + w.level, text: WATCH_SHORT[w.level] } : null;
+  }
+  function tradeNums(c) {
+    const stop = c.risk > CENT
+      ? h("div", {}, h("dt", {}, "Mümkün zərər"), h("dd", { class: "is-sell" }, `${px(c.risk)}$`))
+      : c.risk < -CENT
+        ? h("div", {}, h("dt", {}, "Stopda qorunur"), h("dd", { class: "is-buy" }, `+${px(-c.risk)}$`))
+        : h("div", {}, h("dt", {}, "Stopda"), h("dd", {}, "0.00$", h("small", {}, " zərərsiz")));
+    return h("dl", { class: "mytrade__nums" },
+      h("div", {}, h("dt", {}, "İstiqamət"), h("dd", { class: c.long ? "is-buy" : "is-sell" }, c.long ? "Alış" : "Satış")),
+      stop,
+      h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${px(c.reward)}$`)),
+      c.ratio ? h("div", { class: "mytrade__ratio" }, h("dt", {}, "Zərər / mənfəət"), h("dd", {}, `1 : ${c.ratio.toFixed(2)}`)) : null,
+      h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: resCls(c.move) }, `${signed(c.move, 2)}$`,
+        c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null)));
+  }
+  function announce(msg) {
+    const el = $("mt-status");
+    el.textContent = msg;
+    clearTimeout(S.announceTimer);
+    S.announceTimer = setTimeout(() => { el.textContent = ""; }, 8000);
+  }
+  function stored(ok, msg) {
+    announce(ok ? msg : "Brauzer yaddaşa yazmağa icazə vermir: dəyişiklik səhifə yenilənənə qədər qalacaq.");
+  }
+
+  // Forma: yeni əməliyyat əlavə etmək və ya açıq əməliyyatı düzəltmək.
   function renderStyle() {
     const sel = $("mt-style");
     const all = tradeStyles();
-    const c = tradeCalc();
-    const cur = tradeStyle(c.long !== undefined ? c.long : true);
+    const c = tradeCalc(S.draft);
+    const cur = tradeStyle(c.long !== undefined ? c.long : true, S.draft.style);
     if (sel.options.length !== all.length) {
       fill(sel, all.map((x) => h("option", { value: x.key }, `${x.name} (${x.setup_tf})`)));
     }
     if (cur) sel.value = cur.key;
   }
-  function renderTrade() {
+  function renderDraft(showErr = false) {
+    if (!S.draft || !S.latest) return;
+    renderStyle();
     const out = $("mt-out");
-    const T = S.trade;
-    $("mt-clear").hidden = !Object.keys(TRADE_FIELDS).some((k) => isNum(T[k]));
-    if (S.latest) renderStyle();
-    if (!S.latest) return;
-    const c = tradeCalc();
+    const c = tradeCalc(S.draft);
     if (c.empty) {
-      fill(out, h("p", { class: "muted" }, "Brokerdə açdığınız əməliyyatın giriş, SL və TP-sini yazın: xətlər qrafikdə görünəcək və zərər/mənfəət nisbəti hesablanacaq."));
+      fill(out, h("p", { class: showErr ? "mytrade__error" : "muted" }, "Brokerdə açdığınız əməliyyatın giriş, SL və TP-sini yazın: xətlər qrafikdə dərhal görünəcək."));
       return;
     }
-    if (c.hint) { fill(out, h("p", { class: "muted" }, c.hint)); return; }
+    if (c.hint) { fill(out, h("p", { class: showErr ? "mytrade__error" : "muted" }, c.hint)); return; }
     // Rəqəm hələ yazılırsa (məs. "369"), xəta yerinə gözləyirik; xanadan çıxanda xəta göstərilir.
-    if (c.far && document.activeElement === $(TRADE_FIELDS[c.far])) { fill(out, h("p", { class: "muted" }, "Rəqəmi tam yazın.")); return; }
+    if (c.far && !showErr && document.activeElement === $(TRADE_FIELDS[c.far])) { fill(out, h("p", { class: "muted" }, "Rəqəmi tam yazın.")); return; }
     if (c.error) { fill(out, h("p", { class: "mytrade__error" }, c.error)); return; }
-    const R = c.move / c.risk;
-    const live = livePrice() !== null;
-    let state;
-    if (c.toSL <= 0) state = "stop səviyyəsi keçilib.";
-    else if (c.toTP <= 0) state = "TP səviyyəsi keçilib.";
-    else state = `stopa ${px(c.toSL)}$, TP-yə ${px(c.toTP)}$ qalır.`;
-    const cls = c.move > 0 ? "is-buy" : c.move < 0 ? "is-sell" : null;
-    fill(out,
-      h("dl", { class: "mytrade__nums" },
-        h("div", {}, h("dt", {}, "İstiqamət"), h("dd", { class: c.long ? "is-buy" : "is-sell" }, c.long ? "Alış" : "Satış")),
-        h("div", {}, h("dt", {}, "Mümkün zərər"), h("dd", { class: "is-sell" }, `${px(c.risk)}$`)),
-        h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${px(c.reward)}$`)),
-        h("div", { class: "mytrade__ratio" }, h("dt", {}, "Zərər / mənfəət"), h("dd", {}, `1 : ${c.ratio.toFixed(2)}`)),
-        h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: cls }, `${signed(c.move, 2)}$`, h("small", {}, ` ${signed(R, 2)}R`)))),
-      tradeBar(c),
-      h("p", { class: "mytrade__live" }, `${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(c.p)}: ${state}`),
-      h("p", { class: "note" }, "Məbləğlər 1 unsiya üçündür. R: hazırkı nəticənin mümkün zərərə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur)."),
-      c.toTP > 0 ? (() => { const w = tradeWatch(c); return w ? watchBlock(w) : null; })() : null);
+    const warn = [];
+    if (c.risk < -CENT) warn.push(`Stop girişdən ${c.long ? "yuxarıdadır" : "aşağıdadır"}: mənfəəti qoruyan stop kimi qəbul edilir. Səhvən belə yazmısınızsa, SL-i yoxlayın.`);
+    else if (c.risk <= CENT) warn.push("Stop girişdədir: əməliyyat zərərsizdir.");
+    if (c.toSL <= 0) warn.push("Qiymət artıq bu stopu keçib.");
+    else if (c.toTP <= 0) warn.push("Qiymət artıq bu TP-ni keçib.");
+    fill(out, tradeNums(c), warn.map((t) => h("p", { class: "mytrade__warn" }, t)));
+  }
+  function openForm(t, { scroll = "nearest" } = {}) {
+    const seed = t || S.draftSeed || {};
+    if (!t) S.draftSeed = null;
+    const num = (x) => (posNum(x) ? x : null);
+    S.draft = { id: t ? t.id : null, entry: num(seed.entry), sl: num(seed.sl), tp: num(seed.tp),
+      style: typeof seed.style === "string" ? seed.style : null, risk0: t ? t.risk0 : null };
+    S.closing = null;
+    for (const [k, id] of Object.entries(TRADE_FIELDS)) $(id).value = isNum(S.draft[k]) ? String(S.draft[k]) : "";
+    $("mt-form-title").textContent = t ? "Əməliyyatı düzəlt" : "Yeni əməliyyat";
+    $("mt-save").textContent = t ? "Yadda saxla" : "Əlavə et";
+    $("mytrade").hidden = false;
+    $("mt-add").hidden = true;
+    fill($("mt-out"));
+    drawTrade();
+    renderDraft();
+    renderTrades({ force: true });
+    showForm(scroll);
+  }
+  // Fokus dərhal verilir: telefonda klaviatura yalnız toxunuşun içində verilən fokusla açılır.
+  function showForm(scroll) {
+    $("mt-entry").focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      $("mytrade").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: scroll });
+    });
+  }
+  function closeDraft({ focus = true } = {}) {
+    if (!S.draft) return;
+    const id = S.draft.id;
+    S.draft = null;
+    $("mytrade").hidden = true;
+    $("mt-add").hidden = false;
+    fill($("mt-out"));
+    drawTrade();
+    renderTrades({ force: true, focus: id && findTrade(id) ? id : null });
+    if (focus && !(id && findTrade(id))) $("mt-add").focus();
+  }
+  function saveDraft() {
+    const D = S.draft;
+    const c = tradeCalc(D);
+    if (c.empty || c.hint || c.error) {
+      renderDraft(true);
+      $(TRADE_FIELDS[c.field || "entry"]).focus();
+      return;
+    }
+    const style = $("mt-style").value || null;
+    let t = D.id ? findTrade(D.id) : null;
+    if (t) {
+      Object.assign(t, { entry: D.entry, sl: D.sl, tp: D.tp, style });
+      // Stop zərər tərəfindədirsə R onun məsafəsi ilə ölçülür; girişə/mənfəətə çəkiləndə əvvəlki risk qalır.
+      const r = lossRisk(t);
+      if (r) t.risk0 = r;
+    } else {
+      t = { id: newId(), entry: D.entry, sl: D.sl, tp: D.tp, style, risk0: lossRisk(D), added: new Date().toISOString() };
+      S.trades.push(t);
+    }
+    S.selTrade = t.id;
+    const ok = saveTrades();
+    S.draft = null;
+    $("mytrade").hidden = true;
+    $("mt-add").hidden = false;
+    fill($("mt-out"));
+    drawTrade();
+    renderTrades({ force: true, focus: t.id });
+    stored(ok, D.id ? "Dəyişiklik yadda saxlandı." : "Əməliyyat əlavə edildi: xətləri qrafikdədir.");
+  }
+
+  // Açıq əməliyyatlar: hər biri bir sətir; seçilən açılır və xətləri qrafikdə görünür.
+  function selectTrade(id) {
+    S.selTrade = id;
+    if (S.closing && S.closing.id !== id) S.closing = null;
+    drawTrade();
+    renderTrades({ force: true, focus: id || S.lastToggled });
+  }
+  function startClose(id) {
+    const t = findTrade(id);
+    if (!t) return;
+    const c = tradeCalc(t);
+    const def = c.error ? null : c.toSL <= 0 ? t.sl : c.toTP <= 0 ? t.tp : Math.round(c.p * 100) / 100;
+    S.closing = { id, exit: def === null ? "" : String(def) };
+    renderTrades({ force: true });
+    const el = $("mt-exit");
+    if (el) { el.focus(); el.select(); }
+  }
+  function cancelClose(id) {
+    S.closing = null;
+    renderTrades({ force: true, focus: id, key: "close" });
+  }
+  function finishClose(id, input, err) {
+    const t = findTrade(id);
+    if (!t) return;
+    const v = parseFloat(input.value);
+    if (!posNum(v) || Math.abs(v - t.entry) > t.entry * TRADE_BAND) {
+      err.textContent = posNum(v) ? "Çıxış qiyməti girişdən çox uzaqdır: rəqəmi yoxlayın." : "Brokerdə bağlandığı qiyməti yazın.";
+      err.hidden = false;
+      input.focus();
+      return;
+    }
+    t.closed = new Date().toISOString();
+    t.exit = v;
+    S.closing = null;
+    if (S.selTrade === id) S.selTrade = newestOpenId();
+    const ok = saveTrades();
+    drawTrade();
+    renderTrades({ force: true });
+    renderTradeLog();
+    stored(ok, `Əməliyyat tarixçəyə köçürüldü: ${signed(closedResult(t).move, 2)}$.`);
+    $("mt-hist-sum").focus();
+  }
+  function deleteTrade(id) {
+    const t = findTrade(id);
+    if (!t) return;
+    const q = t.closed
+      ? "Bu əməliyyat tarixçədən silinsin?"
+      : "Bu əməliyyat silinsin? Tarixçəyə düşməyəcək. Brokerdə bağlanıbsa, \"Bağlandı\" düyməsini basın.";
+    if (!confirm(q)) return;
+    S.trades = S.trades.filter((x) => x.id !== id);
+    if (S.closing && S.closing.id === id) S.closing = null;
+    if (S.selTrade === id) S.selTrade = newestOpenId();
+    const ok = saveTrades();
+    drawTrade();
+    renderTrades({ force: true });
+    renderTradeLog();
+    stored(ok, "Əməliyyat silindi.");
+    (t.closed && !$("mt-history").hidden ? $("mt-hist-sum") : $("mt-add")).focus();
+  }
+  function closeForm(t) {
+    const sign = isLong(t) ? 1 : -1;
+    const input = h("input", { type: "number", id: "mt-exit", inputmode: "decimal", min: "0", step: "any", autocomplete: "off", value: S.closing.exit });
+    const res = h("p", { class: "mtclose__res" });
+    const err = h("p", { class: "mytrade__error", role: "alert", hidden: true });
+    const upd = () => {
+      S.closing.exit = input.value;
+      err.hidden = true;
+      const v = parseFloat(input.value);
+      if (!posNum(v)) { fill(res); return; }
+      const move = sign * (v - t.entry);
+      fill(res, "Nəticə: ", h("strong", { class: resCls(move) }, `${signed(move, 2)}$`), t.risk0 ? ` (${signed(move / t.risk0, 2)}R)` : null);
+    };
+    input.addEventListener("input", upd);
+    upd();
+    const chip = (label, price) => h("button", { type: "button", class: "mtchip",
+      onclick: () => { input.value = String(price); upd(); input.focus(); } }, `${label} ${px(price)}`);
+    return h("form", { class: "mtclose", novalidate: true,
+      onsubmit: (e) => { e.preventDefault(); finishClose(t.id, input, err); },
+      onkeydown: (e) => { if (e.key === "Escape") { e.preventDefault(); cancelClose(t.id); } } },
+      h("label", { for: "mt-exit" }, "Brokerdə hansı qiymətə bağlandı?"),
+      h("div", { class: "mtclose__row" }, input, chip("SL", t.sl), chip("TP", t.tp)),
+      res, err,
+      h("div", { class: "mytrade__actions" },
+        h("button", { type: "submit", class: "mtbtn" }, "Tarixçəyə köçür"),
+        h("button", { type: "button", class: "runbar__ghost", onclick: () => cancelClose(t.id) }, "Ləğv et")));
+  }
+  function tradeItem(t) {
+    const c = tradeCalc(t);
+    const long = isLong(t);
+    const sel = t.id === S.selTrade;
+    const w = !c.error && c.toTP > 0 ? tradeWatch(t, c) : null;
+    const st = tradeState(c, w);
+    const bodyId = `mtd-${t.id}`;
+    const head = h("button", { type: "button", class: "mtitem__head", "data-k": "head",
+      "aria-expanded": sel ? "true" : "false", "aria-controls": sel ? bodyId : null,
+      onclick: () => { S.lastToggled = t.id; selectTrade(sel ? null : t.id); } },
+      h("span", { class: "mtitem__dir " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
+      h("span", { class: "mtitem__lv" }, h("span", {}, `Giriş ${px(t.entry)}`), h("span", {}, `SL ${px(t.sl)}`), h("span", {}, `TP ${px(t.tp)}`)),
+      h("span", { class: "mtitem__res " + (resCls(c.move) || "") }, c.error ? "" : `${signed(c.move, 2)}$`,
+        !c.error && c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null),
+      h("span", { class: "mtitem__state " + (st ? st.cls : "") }, st ? st.text : ""));
+    const li = h("li", { class: "mtitem " + (long ? "is-long" : "is-short") + (sel ? " is-sel" : ""), "data-tid": t.id }, head);
+    if (!sel) return li;
+    const closing = S.closing && S.closing.id === t.id;
+    const hz = S.latest ? tradeStyle(long, t.style) : null;
+    let body;
+    if (c.error) body = [h("p", { class: "mytrade__error" }, c.error)];
+    else {
+      const live = livePrice() !== null;
+      const state = c.toSL <= 0 ? "stop səviyyəsi keçilib."
+        : c.toTP <= 0 ? "TP səviyyəsi keçilib."
+          : `stopa ${px(c.toSL)}$, TP-yə ${px(c.toTP)}$ qalır.`;
+      body = [
+        tradeNums(c),
+        tradeBar(c, t),
+        h("p", { class: "mytrade__live" }, `${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(c.p)}: ${state}`),
+        (c.toSL <= 0 || c.toTP <= 0) && !closing
+          ? h("p", { class: "mytrade__warn" }, "Brokerdə bağlanıbsa, \"Bağlandı\" düyməsi ilə tarixçəyə köçürün.") : null,
+        w ? watchBlock(w) : null,
+      ];
+    }
+    li.append(h("div", { class: "mtitem__body", id: bodyId },
+      body,
+      h("p", { class: "mtitem__meta" }, `Əlavə edilib: ${when(t.added)}. Üslub: ${hz ? `${hz.name} (${hz.setup_tf})` : "—"}.`),
+      closing ? closeForm(t) : h("div", { class: "mytrade__actions" },
+        h("button", { type: "button", class: "mtbtn", "data-k": "close", onclick: () => startClose(t.id) }, "Bağlandı"),
+        h("button", { type: "button", class: "runbar__ghost", "data-k": "edit", onclick: () => openForm(t, { scroll: "start" }) }, "Düzəlt"),
+        h("button", { type: "button", class: "runbar__ghost", "data-k": "del", onclick: () => deleteTrade(t.id) }, "Sil"))));
+    return li;
+  }
+  // Canlı qiymətlə hər dəfə yenidən qurulur; xanaya yazı yazılırsa, yeniləmə növbəti dəfəyə qalır.
+  function renderTrades({ force = false, focus = null, key = "head" } = {}) {
+    const box = $("mt-open");
+    const a = document.activeElement;
+    const inBox = !!a && box.contains(a);
+    if (!force && inBox && a.tagName === "INPUT") return;
+    if (!S.latest) return;
+    let restore = null;
+    if (inBox) {
+      const li = a.closest("[data-tid]");
+      if (li) restore = { id: li.dataset.tid, key: a.dataset.k || "head" };
+    }
+    if (focus) restore = { id: focus, key };
+    const open = openTrades().slice().reverse(); // ən yenisi yuxarıda
+    if (!open.length) {
+      fill(box, S.draft ? null : h("p", { class: "muted" },
+        "Açıq əməliyyat yoxdur. Brokerdə əməliyyat açanda \"Əməliyyat əlavə et\" düyməsi ilə giriş, SL və TP-ni yazın: xətlər qrafikdə görünəcək, bot planın pozulub-pozulmadığını izləyəcək."));
+    } else {
+      fill(box,
+        open.length > 1 ? h("p", { class: "mytrade__note" }, `${open.length} açıq əməliyyat. Qrafikdə açdığınız sətrin xətləri görünür.`) : null,
+        h("ul", { class: "mtlist" }, open.map(tradeItem)));
+    }
+    if (restore) {
+      const li = [...box.querySelectorAll("[data-tid]")].find((x) => x.dataset.tid === restore.id);
+      const el = li && (li.querySelector(`[data-k="${restore.key}"]`) || li.querySelector("[data-k=head]"));
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+  // Tarixçə: bağlanmış əməliyyatlar, ən yenisi yuxarıda. Qiymətdən asılı deyil, yalnız dəyişəndə qurulur.
+  function histRow(t) {
+    const r = closedResult(t);
+    const hz = S.latest ? tradeStyles().find((x) => x.key === t.style) : null;
+    return h("li", { class: "mthist__row" },
+      h("span", { class: "mthist__when" }, when(t.closed)),
+      h("span", { class: "mthist__dir " + (r.long ? "is-buy" : "is-sell") }, r.long ? "Alış" : "Satış"),
+      h("span", { class: "mthist__lv" }, `${px(t.entry)} → ${px(t.exit)}`, h("small", {}, ` ${exitKind(t)}${hz ? `, ${hz.name}` : ""}`)),
+      h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${signed(r.move, 2)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
+      h("button", { type: "button", class: "mthist__del", "aria-label": `${when(t.closed)}, ${r.long ? "alış" : "satış"}: tarixçədən sil`,
+        onclick: () => deleteTrade(t.id) }, "Sil"));
+  }
+  function renderTradeLog() {
+    const det = $("mt-history");
+    const closed = S.trades.filter((t) => t.closed).sort((a, b) => b.closed.localeCompare(a.closed));
+    det.hidden = !closed.length;
+    if (!closed.length) { fill($("mt-hist-body")); return; }
+    const res = closed.map(closedResult);
+    const sum = res.reduce((s, r) => s + r.move, 0);
+    const wins = res.filter((r) => r.move > CENT).length;
+    const losses = res.filter((r) => r.move < -CENT).length;
+    const withR = res.filter((r) => r.R !== null);
+    const sumR = withR.reduce((s, r) => s + r.R, 0);
+    fill($("mt-hist-sum"), `Tarixçə: ${closed.length} bağlanmış əməliyyat, cəmi `, h("span", { class: resCls(sum) }, `${signed(sum, 2)}$`));
+    const shown = S.histAll ? closed : closed.slice(0, HIST_SHOW);
+    fill($("mt-hist-body"),
+      h("dl", { class: "stats" },
+        statBox("Bağlanmış", String(closed.length)),
+        statBox("Mənfəətli / zərərli", `${wins} / ${losses}`),
+        statBox("Cəmi nəticə", `${signed(sum, 2)}$`, resCls(sum), withR.length ? `${signed(sumR, 2)}R` : null)),
+      h("ol", { class: "mthist__list" }, shown.map(histRow)),
+      closed.length > HIST_SHOW
+        ? h("button", { type: "button", class: "linkbtn", onclick: () => { S.histAll = !S.histAll; renderTradeLog(); } },
+          S.histAll ? `Yalnız son ${HIST_SHOW}-u göstər` : `Hamısını göstər (${closed.length})`)
+        : null);
+  }
+  // Canlı qiymət və yeni analizlə çağırılır.
+  function renderTrade() {
+    renderDraft();
+    renderTrades();
   }
   function bindTrade() {
-    const save = () => { try { localStorage.setItem(TRADE_KEY, JSON.stringify(S.trade)); } catch { /* yaddaş bağlıdır */ } };
-    const update = () => { save(); drawTrade(); renderTrade(); };
+    loadTrades();
+    migrateOldTrade();
+    S.selTrade = newestOpenId();
     for (const [k, id] of Object.entries(TRADE_FIELDS)) {
       const el = $(id);
-      el.value = isNum(S.trade[k]) ? String(S.trade[k]) : "";
       el.addEventListener("input", () => {
+        if (!S.draft) return;
         const v = parseFloat(el.value);
-        S.trade[k] = v > 0 ? v : null;
-        update();
+        S.draft[k] = v > 0 ? v : null;
+        drawTrade();
+        renderDraft();
       });
-      el.addEventListener("blur", renderTrade);
+      el.addEventListener("blur", () => renderDraft());
     }
-    $("mt-style").addEventListener("change", (e) => { S.trade.style = e.target.value; update(); });
-    $("mt-clear").addEventListener("click", () => {
-      S.trade = { entry: null, sl: null, tp: null, style: null };
-      for (const id of Object.values(TRADE_FIELDS)) $(id).value = "";
-      update();
-      $("mt-entry").focus();
+    $("mt-style").addEventListener("change", (e) => { if (S.draft) { S.draft.style = e.target.value; renderDraft(); } });
+    $("mt-add").addEventListener("click", () => openForm(null));
+    $("mt-cancel").addEventListener("click", () => closeDraft());
+    $("mytrade").addEventListener("submit", (e) => { e.preventDefault(); saveDraft(); });
+    $("mytrade").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeDraft(); } });
+    // Başqa vərəqdə dəyişiklik olanda bu vərəq də yenilənir.
+    addEventListener("storage", (e) => {
+      if (e.key !== TRADES_KEY) return;
+      loadTrades();
+      const t = findTrade(S.selTrade);
+      if (!t || t.closed) S.selTrade = newestOpenId();
+      if (S.closing && !openTrades().some((x) => x.id === S.closing.id)) S.closing = null;
+      drawTrade();
+      renderTrades({ force: true });
+      renderTradeLog();
     });
-    $("mytrade").addEventListener("submit", (e) => e.preventDefault());
+    renderTradeLog();
     renderTrade();
   }
 
@@ -1344,12 +1714,11 @@
       if (S.hist) S.hist.chart.timeScale().fitContent();
     }));
   }
+  // İdeya kartındakı keçid: Qrafik bölməsində "Əməliyyat əlavə et" formasını açır.
   function openTradeForm() {
     setPanel("qrafik");
-    requestAnimationFrame(() => {
-      $("mytrade").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-      $("mt-entry").focus({ preventScroll: true });
-    });
+    if (S.draft) showForm("start"); // forma artıq açıqdır: yazılanlar itmir
+    else openForm(null, { scroll: "start" });
   }
   function bindPanels() {
     for (const p of PANELS) $("t-" + p).addEventListener("click", () => setPanel(p));
@@ -1379,6 +1748,7 @@
     renderBacktest();
     renderRun();
     renderTrade();
+    renderTradeLog(); // üslub adları analizdən gəlir
     const want = new URL(location.href).searchParams.get("tf");
     const tf = [want, S.tf, S.latest.chart_tf, "H4"].find((x) => x && S.candles[x]) || Object.keys(S.candles)[0];
     setTF(tf);
