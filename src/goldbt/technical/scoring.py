@@ -65,7 +65,11 @@ def _last(s: pd.Series) -> float:
     return float(v) if pd.notna(v) else float("nan")
 
 
-def analyze_tf(df: pd.DataFrame, tf: str) -> TFAnalysis:
+SR_LOOKBACK = 300
+
+
+def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnalysis:
+    """price: canlı qiymət (S/R və Fibonacci üçün); verilməsə son bağlanış."""
     if len(df) < MIN_BARS:
         return TFAnalysis(tf=tf, ok=False, warnings=[f"az bar ({len(df)})"])
 
@@ -167,6 +171,7 @@ def analyze_tf(df: pd.DataFrame, tf: str) -> TFAnalysis:
     score = round(100 * score, 1)
 
     # ---------- Volatillik və kontekst ----------
+    ref_price = c if price is None or not np.isfinite(price) else float(price)
     a = ind.atr(df)
     atr_v = _last(a)
     bb = ind.bollinger(close)
@@ -208,8 +213,8 @@ def analyze_tf(df: pd.DataFrame, tf: str) -> TFAnalysis:
             "squeeze": squeeze,
         },
         structure=ms,
-        levels=st.sr_levels(swings, c, atr_v),
-        fib=st.fibonacci(swings, c),
+        levels=st.sr_levels([s for s in swings if s.pos >= len(df) - SR_LOOKBACK], ref_price, atr_v),
+        fib=st.fibonacci(swings, ref_price),
         divergence=div,
         warnings=warnings,
         bar_time=df.index[-1],

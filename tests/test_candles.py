@@ -37,3 +37,14 @@ def test_build_all_timeframes():
     for tf, df in frames.items():
         assert len(df) > 60, tf
         assert (df["high"] >= df[["open", "close"]].max(axis=1) - 1e-9).all()
+
+
+def test_sunday_daily_bar_merges_into_monday():
+    from goldbt.data.candles import merge_weekend_daily
+
+    idx = pd.to_datetime(["2026-12-11", "2026-12-13", "2026-12-14"], utc=True)  # Cümə, Bazar, B.e.
+    df = pd.DataFrame({"open": [10.0, 20, 21], "high": [12.0, 22, 30], "low": [9.0, 19, 18], "close": [11.0, 21, 25]}, index=idx)
+    out = merge_weekend_daily(df)
+    assert [d.day for d in out.index] == [11, 14]
+    mon = out.iloc[1]
+    assert (mon["open"], mon["high"], mon["low"], mon["close"]) == (20, 30, 18, 25)

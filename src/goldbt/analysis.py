@@ -54,13 +54,13 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     raw = fetch_prices(cfg, offline, now)
     price = last_price(raw)
     frames = build_timeframes(raw, cfg, now)
-    results = {tf: analyze_tf(frames[tf], tf) for tf in cfg.timeframes}
+    results = {tf: analyze_tf(frames[tf], tf, price) for tf in cfg.timeframes}
     tech = combine(results, cfg, frames)
 
     if fundamentals and not offline:
         fund = analyze_fundamentals(now)
     else:
-        fund = FundamentalResult(score=None, label="Data yoxdur", errors=["fundamental data çəkilmədi (offline)"])
+        fund = FundamentalResult(score=None, label="Data yoxdur", errors=["fundamental data bu keçiddə çəkilmədi"])
 
     if fund.score is None:
         bias = tech.score

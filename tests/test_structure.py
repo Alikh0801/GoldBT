@@ -57,3 +57,11 @@ def test_bearish_divergence():
     rsi.iloc[sh[-1].pos] = 65
     div = st.rsi_divergence(df, rsi, swings, recent_bars=20)
     assert div["type"] == "bearish"
+
+
+def test_sr_levels_do_not_chain():
+    # 100..110 hər 1 vahiddən bir swing: zəncirvari birləşmə olsaydı, hamısı bir zona olardı.
+    swings = [st.Swing(i, 100.0 + i, "H") for i in range(11)]
+    lv = st.sr_levels(swings, price=99.0, atr_value=2.0, max_levels=10)
+    assert len(lv["resistance"]) >= 5
+    assert lv["resistance"][0]["price"] < 101.5

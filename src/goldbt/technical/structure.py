@@ -67,7 +67,8 @@ def sr_levels(swings: list[Swing], price: float, atr_value: float, max_levels: i
     tol = 0.5 * atr_value
     clusters: list[list[float]] = []
     for p in sorted(s.price for s in swings):
-        if clusters and p - clusters[-1][-1] <= tol:
+        # Klasterin ilk elementi ilə müqayisə: zona eni tol-dan böyük olmur.
+        if clusters and p - clusters[-1][0] <= tol:
             clusters[-1].append(p)
         else:
             clusters.append([p])

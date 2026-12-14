@@ -35,6 +35,22 @@ def resample_ohlc(df: pd.DataFrame, tf: str) -> pd.DataFrame:
     return out.dropna(subset=["open", "high", "low", "close"])
 
 
+def merge_weekend_daily(df: pd.DataFrame) -> pd.DataFrame:
+    """UTC gündəlik datada bazar günü axşamkı qısa sessiya ayrıca bar olur.
+    Onu bazar ertəsinə birləşdiririk (brokerlərin D1 şamı kimi), yoxsa pivot və ATR təhrif olunur."""
+    if df.empty:
+        return df
+    day = df.index.normalize()
+    shift = pd.to_timedelta(((7 - day.dayofweek) % 7).where(day.dayofweek >= 5, 0), unit="D")
+    trade_day = day + shift
+    agg = {"open": "first", "high": "max", "low": "min", "close": "last"}
+    if "volume" in df.columns:
+        agg["volume"] = "sum"
+    out = df.groupby(trade_day).agg(agg)
+    out.index.name = df.index.name
+    return out
+
+
 def drop_incomplete(df: pd.DataFrame, tf: str, now: pd.Timestamp) -> pd.DataFrame:
     """Hələ bağlanmamış son barı atır ki, siqnallar 'titrəməsin'."""
     if df.empty:
@@ -48,6 +64,8 @@ def drop_incomplete(df: pd.DataFrame, tf: str, now: pd.Timestamp) -> pd.DataFram
 def build_timeframes(raw: dict[str, pd.DataFrame], cfg: Config, now: pd.Timestamp) -> dict[str, pd.DataFrame]:
     """raw: Twelve Data intervalı -> DataFrame. Nəticə: TF -> yalnız bağlanmış barlar."""
     base = {FETCH_TO_TF[interval]: df for interval, df in raw.items()}
+    if "D1" in base:
+        base["D1"] = merge_weekend_daily(base["D1"])
     frames: dict[str, pd.DataFrame] = {}
     for tf in cfg.timeframes:
         if tf in base:
