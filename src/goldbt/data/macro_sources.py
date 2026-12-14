@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import logging
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 
 import pandas as pd
@@ -28,7 +29,8 @@ FRED_SERIES = {
 def fetch_fred(series_id: str, start: str, session: requests.Session | None = None) -> pd.Series:
     s = session or requests
     url = "https://fred.stlouisfed.org/graph/fredgraph.csv"
-    resp = s.get(url, params={"id": series_id, "cosd": start}, headers=UA, timeout=30)
+    # FRED tanımadığı User-Agent-ləri ləngidir, ona görə standart requests başlığı istifadə olunur.
+    resp = s.get(url, params={"id": series_id, "cosd": start}, timeout=60)
     resp.raise_for_status()
     df = pd.read_csv(io.StringIO(resp.text))
     date_col = df.columns[0]
@@ -37,14 +39,17 @@ def fetch_fred(series_id: str, start: str, session: requests.Session | None = No
     return out.dropna()
 
 
-def fetch_all_fred(start: str, session: requests.Session | None = None) -> dict[str, pd.Series]:
-    out = {}
-    for sid in FRED_SERIES:
+def fetch_all_fred(start: str) -> dict[str, pd.Series]:
+    def one(sid: str) -> tuple[str, pd.Series | None]:
         try:
-            out[sid] = fetch_fred(sid, start, session)
+            return sid, fetch_fred(sid, start)
         except Exception as exc:  # bir sıranın xətası bütün hesabatı dayandırmasın
             log.warning("FRED %s alınmadı: %s", sid, exc)
-    return out
+            return sid, None
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(one, FRED_SERIES))
+    return {sid: s for sid, s in results if s is not None}
 
 
 # CFTC Disaggregated Futures Only — Gold (COMEX), kod 088691.
@@ -97,7 +102,7 @@ NEWS_URL = "https://news.google.com/rss/search"
 
 def fetch_headlines(limit: int = 15, session: requests.Session | None = None) -> list[dict]:
     s = session or requests
-    params = {"q": "gold price OR XAUUSD OR \"gold prices\" when:2d", "hl": "en-US", "gl": "US", "ceid": "US:en"}
+    params = {"q": "\"gold price\" OR \"gold prices\" OR XAUUSD when:2d", "hl": "en-US", "gl": "US", "ceid": "US:en"}
     resp = s.get(NEWS_URL, params=params, headers=UA, timeout=30)
     resp.raise_for_status()
     root = ET.fromstring(resp.content)
@@ -110,7 +115,8 @@ def fetch_headlines(limit: int = 15, session: requests.Session | None = None) ->
             when = parsedate_to_datetime(pub) if pub else None
         except (TypeError, ValueError):
             when = None
-        if title:
+        # TradingView "chart image" kimi qrafik paylaşımları xəbər deyil.
+        if title and "chart image" not in title.lower():
             items.append({"title": title, "source": source, "time": when})
     items.sort(key=lambda x: x["time"] or pd.Timestamp.min.tz_localize("UTC"), reverse=True)
     return items[:limit]
