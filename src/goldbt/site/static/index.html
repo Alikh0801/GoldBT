@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GoldBT: XAUUSD analizi</title>
-  <meta name="description" content="XAUUSD üçün saatlıq texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
+  <meta name="description" content="XAUUSD üçün texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#101B33">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 9h18l5 15H2z' fill='%23E0B44C'/%3E%3C/svg%3E">
@@ -64,6 +64,20 @@
           <div class="chart" id="tv" hidden></div>
           <ul class="legend" id="chart-legend"></ul>
           <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri və ideyaların SL/TP xətləri "Botun qrafiki" görünüşündədir.</p>
+          <div class="runbar">
+            <button type="button" class="runbar__btn" id="run-btn">Yeni analiz et</button>
+            <p class="runbar__text" id="run-text" role="status" aria-live="polite"></p>
+            <form class="runbar__code" id="run-code" hidden>
+              <input type="text" name="username" autocomplete="username" value="goldbt" hidden>
+              <label for="run-code-input">Analiz kodu</label>
+              <div class="runbar__row">
+                <input type="password" id="run-code-input" name="password" autocomplete="current-password" required>
+                <button type="submit" class="runbar__btn">Başlat</button>
+                <button type="button" class="runbar__ghost" id="run-code-cancel">Ləğv et</button>
+              </div>
+              <p class="runbar__note">Kod GitHub-da ANALYZE_CODE kimi yazdığınız koddur. Bu brauzer onu yadda saxlayacaq, növbəti dəfə soruşulmayacaq.</p>
+            </form>
+          </div>
         </div>
         <div class="tftable-wrap">
           <table class="tftable" id="tf-table">
@@ -82,13 +96,14 @@
       <details class="howto">
         <summary>Əməliyyat açmazdan əvvəl</summary>
         <ol>
+          <li>Analiz özü başlamır. Son analiz köhnədirsə (vaxtı səhifənin yuxarısında yazılıb), qrafikin altındakı "Yeni analiz et" düyməsini basın və 2–3 dəqiqə gözləyin: kartlar yeni qiymətlərlə hesablanacaq.</li>
           <li>Əməliyyatı nə qədər saxlayacağınıza görə üslubu seçin: bir neçə saat üçün Scalping və ya Intraday, bir neçə gün üçün Swing, həftələr üçün Mövqe. Öz üslubunuzda ideya yoxdursa, əməliyyat da yoxdur.</li>
-          <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya növbəti analizi gözləyin.</li>
+          <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya bir az sonra analizi yeniləyin.</li>
           <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
           <li>Aşağıda balansınızı və risk faizini yazın, kart lotu hesablayacaq. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
           <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi.</li>
           <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
-          <li>Kart hər saat yeni analizlə yenilənir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın; "İdeyaların nəticəsi" bölməsi ideyanın ilk səviyyələrini izləyir.</li>
+          <li>Kart hər yeni analizlə dəyişir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın; "İdeyaların nəticəsi" bölməsi ideyanın ilk səviyyələrini izləyir.</li>
         </ol>
       </details>
       <form class="riskcalc" id="riskcalc" hidden>
@@ -138,7 +153,7 @@
 
     <section class="block" aria-labelledby="h-history">
       <h2 id="h-history">Son iki həftə</h2>
-      <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət, saatlıq.</p>
+      <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət: analiz olunan hər saat üçün bir nöqtə (son analiz).</p>
       <div class="chart chart--history" id="history" role="img" aria-label="Bal və qiymət tarixçəsi"></div>
       <ul class="legend">
         <li><i style="background:#4DB89A"></i>Bal, alış tərəfi (sağ şkala)</li>

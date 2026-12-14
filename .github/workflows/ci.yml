@@ -20,5 +20,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e '.[dev]'
       - run: python -m pytest -q
+      - name: Sayt funksiyalarının testləri (Node)
+        run: node --test tests/js/*.test.mjs
       - name: Oflayn tam hesabat (sintetik data)
         run: python -m goldbt analyze --mode print --offline --no-ai

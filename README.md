@@ -1,7 +1,8 @@
 # GoldBT — XAUUSD analiz botu
 
-Qızıl (XAUUSD) üçün **texniki + fundamental analiz** edən bot. Nəticə hər saat **canlı saytda** yenilənir:
-**https://goldbt.vercel.app**. Telegram-a yalnız qısa bildiriş və sayta link gəlir.
+Qızıl (XAUUSD) üçün **texniki + fundamental analiz** edən bot. Analizi saytdakı **"Yeni analiz et"** düyməsi ilə
+başladırsınız, nəticə 2–3 dəqiqəyə **canlı saytda** görünür: **https://goldbt.vercel.app**.
+Telegram-a yalnız qısa bildiriş və sayta link gəlir.
 Ticarət əməliyyatı **açmır**. Bias, səviyyələr və ticarət ideyaları verir, qərarı siz verirsiniz.
 
 Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə yükləmək lazım deyil.
@@ -41,19 +42,20 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 
 ## Sayt
 
-Sayt hər saat (bazar açıq olanda) yenilənir və açıq səhifədə özü də 5 dəqiqədən bir yeni datanı yoxlayır.
+Bot özü (cədvəllə) analiz etmir: yeni analiz üçün qrafikin altındakı **"Yeni analiz et"** düyməsini basın
+(aşağıda: "Analiz düyməsi"). Açıq səhifə 5 dəqiqədən bir yeni datanı da yoxlayır, başqa cihazdan başladılan analiz də görünür.
 
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
 - Qrafik iki görünüşdədir:
-  - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət və ideyanın SL/TP xətləri. Qiymət **dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər saatlıq analizlə yenilənir.
+  - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət və ideyanın SL/TP xətləri. Qiymət **dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır" və jurnaldakı nəticə. Kartda həmçinin giriş vəziyyəti, yoxlama siyahısı və lot hesabı var (aşağıda: "Əməliyyat açarkən").
 - **İdeyaların nəticəsi (jurnal):** bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla izləyir: TP1, TP2, stop, vaxtın bitməsi. Uğur payı, orta və cəmi nəticə (R ilə), üslub üzrə cədvəl.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
 - Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
-- Claude şərhi (gündə 4 dəfə yenilənir) və son 2 həftənin bal tarixçəsi.
+- Claude şərhi (açar varsa, hər analizdə yenilənir) və son 2 həftənin bal tarixçəsi.
 
 Vaxtlar brauzerin yerli saatı ilə göstərilir.
 
@@ -65,7 +67,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "Ticarət i
 - **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
 - **Lot hesabı:** balansı, bir əməliyyatda risk faizini və 1 lotun neçə unsiya olduğunu (çox brokerdə 100) bir dəfə yazırsınız. Lot = balans × risk% ÷ (stop məsafəsi × lot ölçüsü), 0.01-ə aşağı yuvarlaqlaşdırılır. Kart stopda itkini, TP1-də yarısı bağlananda və TP2-də cəmi təxmini mənfəəti göstərir. Bu rəqəmlər yalnız brauzerdə (`localStorage`) saxlanır, heç yerə göndərilmir.
 
-Kart hər saat yeni analizlə yenilənir: açdığınız əməliyyatın səviyyələrini özünüz saxlayın.
+Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir: açdığınız əməliyyatın səviyyələrini özünüz saxlayın.
 
 ### Canlı qiymət necə işləyir
 
@@ -73,7 +75,31 @@ Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saat
 
 - Cavab Vercel-in CDN-ində 1 dəqiqə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya dəqiqədə ən çox 1 sorğu gedir.
 - Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur.
-- **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günün qalan saatlarının analizinə lazım olan sorğu ehtiyatı qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Saatlıq analiz heç vaxt sorğusuz qalmır.
+- **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günlük limitdən 150 sorğu qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Bu ehtiyat düymə ilə başladılan analizlər üçündür (gündə ən çox 25 analiz × 5 sorğu).
+
+### Analiz düyməsi
+
+Qrafikin altında **"Yeni analiz et"** düyməsi var. Basanda saytın kiçik server funksiyası (`api/analyze`) GitHub-da "XAUUSD analiz" işini başladır. İş 2–3 dəqiqə çəkir: yeni qiymətlər alınır, analiz edilir, sayt yenidən yerləşdirilir və açıq səhifə özü yenilənir. Düymənin yanında keçən vaxt və nəticə yazılır.
+
+- **Kod:** düyməni yalnız kodu bilən başlada bilər. İlk dəfə sayt kodu soruşur, düz olanda brauzer onu yadda saxlayır (`localStorage`) və bir daha soruşmur. Kod yanlışdırsa, yadda saxlanmır.
+- **Qoruma:** eyni anda bir analiz gedir; iki analiz arasında ən azı 5 dəqiqə olmalıdır; gündə (UTC) ən çox 25 analiz.
+- **Gizlilik:** GitHub tokeni və kod yalnız serverdədir, brauzerə düşmür. Yerləşdirmə zamanı GitHub Secrets-dən ötürülür.
+- Analizi GitHub-da **Actions → XAUUSD analiz → Run workflow** ilə də başlatmaq olar.
+
+**Düyməni qoşmaq (bir dəfə):**
+
+1. **GitHub tokeni:** GitHub → sağ yuxarıda profil şəkli → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+   - Token name: `goldbt-dugme`. Expiration: ən uzun müddəti seçin.
+   - Repository access: **Only select repositories** → `GoldBT`.
+   - Permissions → Repository permissions → **Actions: Read and write**. Başqa icazə lazım deyil.
+   - **Generate token**, tokeni dərhal kopyalayın (bir dəfə göstərilir).
+2. **Kod:** özünüz bir kod fikirləşin: ən azı 10 simvol, hərf və rəqəm qarışıq. Bunu yalnız siz bilməlisiniz.
+3. **GitHub Secrets:** repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   - `GH_DISPATCH_TOKEN` — 1-ci addımdakı token;
+   - `ANALYZE_CODE` — 2-ci addımdakı kod.
+4. **Actions → XAUUSD analiz → Run workflow** bir dəfə əl ilə işə salın ki, token və kod sayta ötürülsün. Bundan sonra düymə işləyir.
+
+Tokenin müddəti bitəndə düymənin yanında "GitHub tokeni işləmir" yazılır: yeni token yaradıb `GH_DISPATCH_TOKEN`-i yeniləyin və 4-cü addımı təkrarlayın.
 
 ### İdeya jurnalının hesab qaydası
 
@@ -88,16 +114,16 @@ Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saat
 
 `config.yaml` → `telegram.mode`:
 
-- `alerts` (standart): yalnız **qısa bildiriş** və sayta link. Hər saat yoxlanılır, yalnız dəyişiklik olanda gəlir:
+- `alerts` (standart): hər analizdən sonra **qısa bildiriş** və sayta link. Dəyişiklik varsa, bildirişdə yazılır:
   - ümumi bias dəyişəndə (məs. Neytral → Alış);
   - yeni ticarət ideyası yarananda;
   - jurnaldakı ideya TP1, TP2, stopa çatanda və ya vaxtı bitəndə.
-- `full`: köhnə rejim. Gündə 4 dəfə (00, 07, 12, 16 UTC) qrafikli tam hesabat da gəlir.
+- `full`: hər analizdən sonra qrafikli tam hesabat gəlir.
 - `off`: Telegram-a heç nə getmir, yalnız sayt.
 
-**İstənilən an:** GitHub → Actions → "XAUUSD analiz" → **Run workflow** (mode `full`). Sayt və Claude şərhi dərhal yenilənir, Telegram-a qısa xülasə gəlir. Bunu GitHub mobil tətbiqindən də etmək olar.
+Analiz yalnız düymə ilə və ya GitHub-da **Actions → XAUUSD analiz → Run workflow** ilə başlayır, ona görə bildiriş də yalnız onda gəlir.
 
-Bazar bağlı olanda (həftəsonu) bot heç nə göndərmir və sayt son analizi "Bazar bağlıdır" qeydi ilə göstərir.
+Bazar bağlı olanda (həftəsonu) sayt son analizi "Bazar bağlıdır" qeydi ilə göstərir.
 
 ## Quraşdırma (təxminən 10 dəqiqə, hamısı brauzerdə)
 
@@ -116,18 +142,19 @@ Bazar bağlı olanda (həftəsonu) bot heç nə göndərmir və sayt son analizi
    - `VERCEL_TOKEN`
    - `TELEGRAM_BOT_TOKEN` və `TELEGRAM_CHAT_ID` (istəyə bağlı, bildirişlər üçün)
    - `ANTHROPIC_API_KEY` (istəyə bağlı)
+   - `GH_DISPATCH_TOKEN` və `ANALYZE_CODE` (saytdakı analiz düyməsi üçün, yuxarıda: "Analiz düyməsi")
 6. **Sınaq:** **Actions → XAUUSD analiz → Run workflow** (mode: `full`). 2–3 dəqiqəyə sayt açılmalı, Telegram-a qısa xülasə gəlməlidir. Xəta olarsa, həmin işin logunda və "Summary" bölməsində görünəcək.
 
 Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir. `VERCEL_TOKEN` yoxdursa, sayt yerləşdirilmir.
 
-Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
+`GH_DISPATCH_TOKEN` və ya `ANALYZE_CODE` yoxdursa, saytdakı düymə bağlı qalır və yanında "Düymə hələ qoşulmayıb" yazılır.
 
 ## Limitlər və xərc
 
-- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Bot hər keçiddə 5 sorğu edir (gündə təxminən 120). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt açıq olduğu hər dəqiqə 1 sorğu edir; bu, gündə təxminən 10 saat canlı izləməyə çatır, sonra limit qoruyucusu canlı yenilənməni dayandırır.
-- **Vercel Hobby:** pulsuzdur. Sayt gündə ən çox 24 dəfə yerləşdirilir (limit 100).
-- **GitHub Actions:** açıq (public) repoda pulsuzdur. Açıq repoda 60 gün heç bir dəyişiklik olmasa, GitHub cədvəli avtomatik dayandırır. Belə olsa, Actions-da yenidən "Enable" etmək kifayətdir.
-- **Claude API:** hər şərh təxminən $0.05–0.10 tutur (model `claude-opus-5-5`). Gündə 4 hesabatla ayda təxminən $5–10 edir. Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin, yaxud `full_report_hours_utc` siyahısını qısaldın.
+- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Hər analiz 5 sorğu edir (gündə ən çox 25 analiz, yəni 125 sorğu). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt açıq olduğu hər dəqiqə 1 sorğu edir; bu, gündə təxminən 10 saat canlı izləməyə çatır, sonra limit qoruyucusu canlı yenilənməni dayandırır.
+- **Vercel Hobby:** pulsuzdur. Hər analiz saytı bir dəfə yerləşdirir, gündə ən çox 25 dəfə (limit 100).
+- **GitHub Actions:** açıq (public) repoda pulsuzdur.
+- **Claude API:** açar varsa, hər analiz bir şərh yazır, təxminən $0.05–0.10 (model `claude-opus-5-5`). Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin.
 - Kodlar açıq repoda görünür. Açarlar isə yalnız GitHub Secrets-də saxlanır və heç yerdə görünmür.
 
 ## Tənzimləmə: `config.yaml`
@@ -136,7 +163,7 @@ Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
 - `horizons`: ticarət üslubları və ideyanın hansı TF-də qurulacağı.
 - `blend`: texniki və fundamental balın payı.
 - `setup`: ideya üçün minimum bal/uyğunluq, SL üçün ATR hədləri, TP üçün R nisbətləri.
-- `alerts`: Claude şərhinin yenilənmə saatları və bildiriş qaydaları.
+- `alerts`: bildiriş qaydaları (bias dəyişikliyi, yeni ideya, ideyanın nəticəsi).
 - `telegram.mode`: `alerts`, `full` və ya `off`.
 - `site`: saytın ünvanı (bildirişdəki link) və tarixçənin uzunluğu.
 - `ai`: model, `effort`, şərhin açıq/bağlı olması.
@@ -150,6 +177,7 @@ python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkə
 python -m goldbt backtest --max-age-days 0 --out bt.json   # keçmiş data yoxlaması (3 sorğu, 3–5 dəqiqə)
 python -m http.server -d out/site 8000           # qurulmuş saytı lokal açmaq
 python -m pytest -q                              # testlər
+node --test tests/js/*.test.mjs                  # saytın server funksiyalarının testləri
 ```
 
 ## Problemlər və həlli
@@ -159,14 +187,18 @@ python -m pytest -q                              # testlər
 | Logda `Twelve Data ... 401 apikey parameter is incorrect` | `TWELVEDATA_API_KEY` səhvdir. Yalnız açarın özünü yapışdırın, boşluq və "apikey" sözü olmadan. |
 | `sendMessage: 400 chat not found` | Bota əvvəlcə `/start` yazın. Kanal üçün botu admin edin, ID `-100...` ilə başlamalıdır. |
 | `sendMessage: 401 Unauthorized` | `TELEGRAM_BOT_TOKEN` səhvdir. BotFather-dən yenidən götürün. |
-| Saytda "Claude şərhi" boşdur | `ANTHROPIC_API_KEY` yoxdur və ya etibarsızdır; logda səbəb yazılır. Şərh yalnız 00/07/12/16 UTC-də və əl ilə `full` keçiddə yazılır. |
-| "Saytı Vercel-ə yerləşdir" addımı atlanıb (skipped) | `VERCEL_TOKEN` secret-i yoxdur, yaxud bazar bağlıdır və dəyişiklik yoxdur. |
+| Saytda "Claude şərhi" boşdur | `ANTHROPIC_API_KEY` yoxdur və ya etibarsızdır; logda səbəb yazılır. |
+| "Saytı Vercel-ə yerləşdir" addımı atlanıb (skipped) | `VERCEL_TOKEN` secret-i yoxdur. |
 | Vercel addımında `The specified token is not valid` | Token səhvdir və ya müddəti bitib. Vercel-də yenisini yaradıb secret-i yeniləyin. |
 | Sayt Vercel giriş səhifəsi göstərir | `goldbt.vercel.app` ünvanını açın. `goldbt-xxxx.vercel.app` kimi ayrıca yerləşdirmə linkləri qorunur, əsas ünvan açıqdır. |
 | Saytda "Canlı qiymət müvəqqəti alınmadı" | Twelve Data dəqiqəlik limiti və ya qısa fasilə; sayt dəqiqə sonra özü yenidən yoxlayır. |
-| Saytda "Canlı yenilənmə bu gün üçün dayandırılıb" | Günlük 800 sorğunun qalanı saatlıq analizə saxlanılır. Növbəti UTC günü canlı yenilənmə özü bərpa olunur. |
-| Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; növbəti keçiddə özü düzələcək. |
-| Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi ən çox saatda bir dəfə soruşur. |
+| Saytda "Canlı yenilənmə bu gün üçün dayandırılıb" | Günlük 800 sorğunun son 150-si analizlərə saxlanılır. Növbəti UTC günü canlı yenilənmə özü bərpa olunur. |
+| Düymənin yanında "Düymə hələ qoşulmayıb" | `GH_DISPATCH_TOKEN` və `ANALYZE_CODE` secret-ləri yoxdur və ya əlavə olunandan sonra analiz bir dəfə də işləməyib. "Analiz düyməsi" bölməsinə baxın. |
+| "GitHub tokeni işləmir" | Tokenin müddəti bitib, silinib və ya "Actions: Read and write" icazəsi yoxdur. Yeni token yaradıb secret-i yeniləyin, sonra Run workflow. |
+| "Kod yanlışdır" | `ANALYZE_CODE` secret-indəki kodu yazın. Secret-i dəyişmisinizsə, Run workflow ilə saytı yeniləyin. |
+| "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |
+| Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
+| Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi 50 dəqiqədə ən çox bir dəfə soruşur. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |
 
 ## Struktur
@@ -179,11 +211,11 @@ src/goldbt/
   ai/            commentary.py (Claude şərhi)
   report/        telegram_msg.py (mesaj), chart.py (qrafik)
   notify/        telegram.py
-  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, qrafik kitabxanası)
+  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, qrafik kitabxanası)
   journal.py     ideya jurnalı (nəticənin izlənməsi)
   backtest.py    keçmiş data yoxlaması
   analysis.py, state.py, cli.py
-.github/workflows/analyze.yml   cədvəl, həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
+.github/workflows/analyze.yml   əl ilə / düymə ilə: həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
 .github/workflows/ci.yml        testlər
 ```
 

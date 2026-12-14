@@ -3,21 +3,17 @@
 // Cavab Vercel CDN-də ~1 dəqiqə saxlanır: saytı neçə nəfər açsa da Twelve Data-ya
 // hər regiondan dəqiqədə ən çox bir sorğu gedir.
 // Günlük limit qorunur: istifadə həddə yaxınlaşanda canlı yenilənmə dayanır ki,
-// saatlıq analizə sorğu qalsın.
+// "Yeni analiz et" düyməsi ilə başladılan analizlərə sorğu qalsın.
 
 const TD = "https://api.twelvedata.com";
 const SYMBOL = "XAU/USD";
 const BARS = 240;                       // son 4 saat
 const FRESH_S = 55;                     // CDN-də saxlanma, saniyə
 const USAGE_EVERY_MS = 30 * 60 * 1000;  // günlük istifadəni yoxlama tezliyi (hər yoxlama 1 sorğudur)
-const RESERVE_PER_HOUR = 6;             // günün qalan hər saatı üçün analizə saxlanan sorğu
-const RESERVE_MIN = 40;
+// Analizlər üçün saxlanan sorğu: gündə ən çox 25 analiz (api/analyze) × ~5 sorğu + həftəlik yoxlama.
+const RESERVE = 150;
 
 let usage = { at: 0, daily: null, limit: null };
-
-function reserve(now) {
-  return RESERVE_MIN + RESERVE_PER_HOUR * (24 - now.getUTCHours());
-}
 
 async function td(path, key) {
   const r = await fetch(TD + path, { headers: { Authorization: `apikey ${key}` } });
@@ -55,7 +51,7 @@ export default {
         const u = await td("/api_usage", key);
         usage = { at: Date.now(), daily: Number(u.daily_usage), limit: Number(u.plan_daily_limit) };
       }
-      if (usage.limit && usage.daily >= usage.limit - reserve(now)) {
+      if (usage.limit && usage.daily >= usage.limit - RESERVE) {
         return reply({ ok: false, reason: "budget", generated: now.toISOString() }, 900);
       }
       const q = new URLSearchParams({

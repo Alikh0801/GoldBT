@@ -25,8 +25,11 @@ def test_build_site_writes_valid_json(tmp_path):
     candles = candles_payload(ctx.frames, list(cfg.timeframes))
     site = build_site(tmp_path / "site", latest, candles, [history_point(ctx)])
 
-    for name in ("index.html", "style.css", "app.js", "vercel.json", "vendor/lightweight-charts.standalone.production.js"):
+    for name in ("index.html", "style.css", "app.js", "vercel.json", "api/live.js", "api/analyze.js",
+                 "vendor/lightweight-charts.standalone.production.js"):
         assert (site / name).exists(), name
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'id="run-btn"' in html and 'id="run-code"' in html  # qrafikin altındakı analiz düyməsi
     data = json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)

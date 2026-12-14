@@ -5,20 +5,18 @@
 #                         qiymət funksiyasına da yerləşdirmə zamanı ötürülür (brauzerə düşmür).
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — bildirişlər üçün (istəyə bağlı)
 #   ANTHROPIC_API_KEY   — Claude şərhi üçün (istəyə bağlı)
+#   GH_DISPATCH_TOKEN, ANALYZE_CODE — saytdakı "Yeni analiz et" düyməsi üçün: bu repo üzrə
+#                         "Actions: Read and write" icazəli fine-grained token və düymənin kodu.
+#                         Hər ikisi yalnız saytın serverinə (api/analyze) ötürülür, brauzerə düşmür.
 name: XAUUSD analiz
 
+# Analiz özü (cədvəllə) başlamır: saytdakı "Yeni analiz et" düyməsi və ya Actions-dakı
+# "Run workflow" ilə başladılır.
 on:
-  schedule:
-    # B.e.–Cümə hər saat :17-də (UTC). Saatın əvvəli GitHub-da ən yüklü vaxtdır və cədvəl işləri orada
-    # gecikir və ya atılır, ona görə dəqiqə saat başından uzaq seçilib. Bazar bağlı olanda bot özü heç nə
-    # göndərmir və saytı yeniləmir.
-    - cron: "17 * * * 1-5"
-    # Bazar axşamı həftəlik açılış.
-    - cron: "17 22,23 * * 0"
   workflow_dispatch:
     inputs:
       mode:
-        description: "full = indi tam analiz (AI şərhi + sayt + qısa Telegram xülasəsi); auto = cədvəl məntiqi"
+        description: "full = tam analiz (AI şərhi + sayt + qısa Telegram xülasəsi); auto = Telegram yalnız dəyişiklik olanda"
         type: choice
         options: [full, auto]
         default: full
@@ -64,7 +62,7 @@ jobs:
         continue-on-error: true
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
-          MAX_AGE: ${{ github.event_name == 'workflow_dispatch' && inputs.backtest && '0' || '7' }}
+          MAX_AGE: ${{ inputs.backtest && '0' || '7' }}
         run: python -m goldbt backtest --max-age-days "$MAX_AGE"
 
       - name: Analiz, sayt və Telegram
@@ -73,7 +71,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'auto' }}
+          MODE: ${{ inputs.mode || 'full' }}
         run: python -m goldbt analyze --mode "$MODE"
 
       - name: Hesabat xülasəsi
@@ -88,10 +86,20 @@ jobs:
           VERCEL_PROJECT_ID: prj_CMNVBoTH5wfn8au7LwKiE4HJTVl3
           VERCEL_TELEMETRY_DISABLED: "1"
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
-        # --env: canlı qiymət funksiyası (api/live) üçün açar; yalnız serverdə qalır.
-        run: >-
-          npx --yes vercel@69 deploy out/site --prod --yes --token "$VERCEL_TOKEN"
-          --env TWELVEDATA_API_KEY="$TWELVEDATA_API_KEY"
+          GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
+          ANALYZE_CODE: ${{ secrets.ANALYZE_CODE }}
+        # --env: saytın server funksiyaları üçün; yalnız serverdə qalır, brauzerə düşmür.
+        #   api/live    — TWELVEDATA_API_KEY
+        #   api/analyze — GH_DISPATCH_TOKEN, ANALYZE_CODE, GH_REPO, GH_REF (hansı repo və branch başladılacaq)
+        run: |
+          args=(--env TWELVEDATA_API_KEY="$TWELVEDATA_API_KEY"
+                --env GH_REPO="$GITHUB_REPOSITORY" --env GH_REF="$GITHUB_REF_NAME")
+          if [ -n "$GH_DISPATCH_TOKEN" ] && [ -n "$ANALYZE_CODE" ]; then
+            args+=(--env GH_DISPATCH_TOKEN="$GH_DISPATCH_TOKEN" --env ANALYZE_CODE="$ANALYZE_CODE")
+          else
+            echo "GH_DISPATCH_TOKEN və ya ANALYZE_CODE yoxdur: saytdakı analiz düyməsi bağlı qalacaq."
+          fi
+          npx --yes vercel@69 deploy out/site --prod --yes --token "$VERCEL_TOKEN" "${args[@]}"
 
       - name: Vəziyyəti saxla
         if: always() && hashFiles('state/state.json') != ''

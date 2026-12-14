@@ -121,9 +121,9 @@
     let dot = "dot", text;
     if (!L.market_open) {
       text = ["Bazar bağlıdır. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
-    } else if (ageMin > 80) {
+    } else if (ageMin > 60) {
       dot = "dot dot--late";
-      text = ["Məlumat gecikir. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
+      text = ["Analiz köhnədir. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
     } else {
       dot = "dot dot--open";
       text = ["Bazar açıqdır. ", "Yeniləndi ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
@@ -167,7 +167,7 @@
     const L = S.latest;
     if (!L.market_open) return "Bazar bağlıdır.";
     const r = S.live && !S.live.ok ? S.live.reason : null;
-    if (r === "budget") return "Canlı yenilənmə bu gün üçün dayandırılıb: günlük sorğu limitinin qalanı saatlıq analizə saxlanılır.";
+    if (r === "budget") return "Canlı yenilənmə bu gün üçün dayandırılıb: günlük sorğu limitinin qalanı analizlərə saxlanılır.";
     if (r === "no_key") return "Canlı qiymət qoşulmayıb.";
     if (r || S.live === false) return "Canlı qiymət müvəqqəti alınmadı, dəqiqə sonra yenidən yoxlanacaq.";
     return "";
@@ -213,6 +213,156 @@
     if (S.liveTimer) return;
     pollLive();
     S.liveTimer = setInterval(pollLive, LIVE_MS);
+  }
+
+  // ---------- analiz düyməsi ----------
+  // Bot özü analiz etmir: düymə saytın serveri (api/analyze) vasitəsilə GitHub-da analizi başladır.
+  // Kod yalnız bu brauzerdə saxlanır və yalnız saytın öz serverinə göndərilir.
+  const CODE_KEY = "goldbt.code";
+  const RUN_POLL_MS = 15 * 1000;
+  const RUN_TIMEOUT_MS = 12 * 60 * 1000;
+  const RUN_NOTE_MS = 10 * 60 * 1000;
+  const NOT_CONFIGURED = "Düymə hələ qoşulmayıb: GitHub-da GH_DISPATCH_TOKEN və ANALYZE_CODE secret-ləri əlavə olunmalıdır.";
+  S.run = { phase: "idle" }; // idle | asking | sending | running
+  S.runConfigured = null;    // null: hələ bilinmir
+  S.runTimers = [];
+  const getCode = () => { try { return localStorage.getItem(CODE_KEY) || ""; } catch { return ""; } };
+  const setCode = (c) => { try { if (c) localStorage.setItem(CODE_KEY, c); else localStorage.removeItem(CODE_KEY); } catch { /* yaddaş bağlıdır */ } };
+  function elapsed(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    return s < 60 ? `${s} san` : `${Math.floor(s / 60)} dəq ${s % 60} san`;
+  }
+  function renderRun() {
+    if (S.run.until && Date.now() > S.run.until) S.run = { phase: "idle" };
+    const R = S.run;
+    const L = S.latest;
+    const busy = R.phase === "sending" || R.phase === "running";
+    const btn = $("run-btn");
+    btn.disabled = busy || S.runConfigured === false;
+    btn.textContent = R.phase === "running" ? "Analiz gedir…" : R.phase === "sending" ? "Başladılır…" : "Yeni analiz et";
+    $("run-code").hidden = R.phase !== "asking";
+    let msg = R.msg || "";
+    if (R.phase === "running") {
+      msg = `Analiz gedir: ${elapsed(Date.now() - R.since)} keçib. Adətən 2–3 dəqiqə çəkir, hazır olanda səhifə özü yenilənəcək.`;
+    } else if (!msg && R.phase === "asking") {
+      msg = "Analiz kodunu yazın.";
+    } else if (!msg && S.runConfigured === false) {
+      msg = NOT_CONFIGURED;
+    } else if (!msg && L) {
+      msg = `Son analiz ${ago(L.generated_utc)} (${when(L.generated_utc)}). Bot özü analiz etmir: yeni qiymətlərlə yeniləmək üçün düyməyə basın.`;
+    }
+    const text = $("run-text");
+    text.textContent = msg;
+    text.classList.toggle("is-bad", Boolean(R.bad));
+    text.classList.toggle("is-ok", Boolean(R.good));
+  }
+  function stopRunTimers() {
+    for (const t of S.runTimers) clearInterval(t);
+    S.runTimers = [];
+  }
+  function runNote(msg, bad = true) {
+    stopRunTimers();
+    S.run = { phase: "idle", msg, bad, good: !bad, until: Date.now() + RUN_NOTE_MS };
+    renderRun();
+  }
+  function watchRun(since) {
+    stopRunTimers();
+    S.run = { phase: "running", since, base: S.latest ? S.latest.generated_utc : null };
+    renderRun();
+    S.runTimers = [setInterval(renderRun, 1000), setInterval(checkRun, RUN_POLL_MS)];
+  }
+  async function checkRun() {
+    const R = S.run;
+    if (R.phase !== "running") return stopRunTimers();
+    await load(false);
+    if (S.run !== R) return;
+    const L = S.latest;
+    const t = L ? Date.parse(L.generated_utc) : NaN;
+    if (t > (R.base ? Date.parse(R.base) : -Infinity) && t >= R.since - 3 * 60000) {
+      return runNote(`Yeni analiz hazırdır (${when(L.generated_utc)}). Qrafik, ideyalar və bal yeniləndi.`, false);
+    }
+    try {
+      const st = await getJSON("api/analyze");
+      const run = st.run;
+      if (S.run === R && st.ok && run && run.status === "completed" && run.conclusion !== "success"
+          && Date.parse(run.created) >= R.since - 60000) {
+        return runNote("Analiz xəta ilə bitdi, sayt yenilənmədi. Bir az sonra yenidən basın; təkrarlansa, GitHub-da Actions bölməsindəki loga baxın.");
+      }
+    } catch { /* növbəti yoxlamada */ }
+    if (S.run === R && Date.now() - R.since > RUN_TIMEOUT_MS) {
+      runNote("Analiz gözləniləndən uzun çəkir. Bir neçə dəqiqə sonra səhifəni yeniləyin.");
+    }
+  }
+  async function startRun(code) {
+    S.run = { phase: "sending" };
+    renderRun();
+    let b;
+    try {
+      const r = await fetch("api/analyze", {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+      });
+      b = await r.json();
+    } catch {
+      return runNote("Saytın serveri cavab vermədi. İnterneti yoxlayıb bir az sonra yenidən basın.");
+    }
+    if (b.ok) {
+      setCode(code);
+      return watchRun(Date.now());
+    }
+    if (b.reason === "bad_code") {
+      setCode("");
+      S.run = { phase: "asking", msg: "Kod yanlışdır. Yenidən yazın.", bad: true };
+      renderRun();
+      $("run-code-input").select();
+      return;
+    }
+    if (b.reason !== "not_configured") setCode(code); // kod düzdür, səbəb başqadır
+    switch (b.reason) {
+      case "running":
+        return watchRun(Date.parse(b.started) || Date.now());
+      case "cooldown":
+        return runNote(`Son analiz təzə başlayıb. ${Math.max(1, Math.ceil(b.retry_after / 60))} dəqiqə sonra yenidən basın.`);
+      case "daily_limit":
+        return runNote(`Bu gün üçün ${b.limit} analiz limiti dolub. UTC ilə yeni gün başlayanda yenidən basa bilərsiniz.`);
+      case "not_configured":
+        S.runConfigured = false;
+        return runNote(NOT_CONFIGURED);
+      case "token":
+        return runNote("GitHub tokeni işləmir: müddəti bitib və ya icazəsi çatmır. GH_DISPATCH_TOKEN secret-ini yeniləyin.");
+      default:
+        return runNote("Analiz başladılmadı: GitHub cavab vermədi. Bir az sonra yenidən basın.");
+    }
+  }
+  async function refreshRunState() {
+    try {
+      const st = await getJSON("api/analyze");
+      S.runConfigured = st.configured !== false;
+      if (st.ok && st.running && st.run && S.run.phase === "idle") return watchRun(Date.parse(st.run.created) || Date.now());
+      if (!st.ok && st.reason === "token" && S.run.phase === "idle") {
+        return runNote("GitHub tokeni işləmir: müddəti bitib və ya icazəsi çatmır. GH_DISPATCH_TOKEN secret-ini yeniləyin.");
+      }
+    } catch { /* funksiya yoxdur (məs. lokal baxış) */ }
+    renderRun();
+  }
+  function bindRun() {
+    $("run-btn").addEventListener("click", () => {
+      const code = getCode();
+      if (code) return startRun(code);
+      S.run = { phase: "asking" };
+      renderRun();
+      $("run-code-input").focus();
+    });
+    $("run-code").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const code = $("run-code-input").value.trim();
+      if (code) startRun(code);
+    });
+    $("run-code-cancel").addEventListener("click", () => {
+      S.run = { phase: "idle" };
+      renderRun();
+      $("run-btn").focus();
+    });
   }
 
   // ---------- horizons ----------
@@ -568,7 +718,7 @@
     const long = s.direction === "ALIŞ";
     const toSL = long ? p - s.stop_loss : s.stop_loss - p;
     const toTP1 = long ? s.tp1 - p : p - s.tp1;
-    if (toSL <= 0) return { key: "stop", cls: "is-bad", head: "Stop səviyyəsi keçilib.", text: "İdeya köhnəlib, növbəti analizi gözləyin." };
+    if (toSL <= 0) return { key: "stop", cls: "is-bad", head: "Stop səviyyəsi keçilib.", text: "İdeya köhnəlib. Analizi yeniləyin və yeni ideyaya baxın." };
     if (toTP1 <= 0) return { key: "tp1", cls: "is-bad", head: "TP1 artıq keçilib.", text: "Hərəkət olub, bu ideya ilə giriş gecdir. Növbəti analizi gözləyin." };
     if (p >= s.entry_low && p <= s.entry_high) return { key: "in", cls: "is-ok", head: "Qiymət giriş zonasındadır.", text: "", entry: p };
     const ahead = long ? p > s.entry_high : p < s.entry_low; // ideya istiqamətində uzaqlaşıb
@@ -581,14 +731,14 @@
         key: "away", cls: "is-warn", entry: edge,
         head: `Qiymət zonadan ${px(gap)}$ ${long ? "yuxarı" : "aşağı"} gedib.`,
         text: `İndi girsəniz, eyni stopla risk ${px(risk)}$, TP2-yə qədər 1:${rr.toFixed(1)} olur. ` +
-          `Qiymətin arxasınca qaçmayın: zonaya ${long ? "Buy" : "Sell"} Limit ${px(edge)} qoymaq və ya növbəti analizi gözləmək olar.`,
+          `Qiymətin arxasınca qaçmayın: zonaya ${long ? "Buy" : "Sell"} Limit ${px(edge)} qoymaq və ya bir az sonra analizi yeniləmək olar.`,
       };
     }
     // Qiymət zonadan stopa tərəf çıxıb: limit order mənasızdır, hesab cari qiymətlədir.
     return {
       key: "against", cls: "is-warn", entry: p,
       head: `Qiymət zonadan stopa tərəf ${px(gap)}$ çıxıb.`,
-      text: `Stopa ${px(toSL)}$ qalır. Bu, ideyanın zəiflədiyini göstərə bilər; növbəti analizi gözləmək daha ehtiyatlıdır.`,
+      text: `Stopa ${px(toSL)}$ qalır. Bu, ideyanın zəiflədiyini göstərə bilər; analizi yeniləyib baxmaq daha ehtiyatlıdır.`,
     };
   }
   // Yaxın 4 saatda və ya son 30 dəqiqədə yüksək təsirli ABŞ xəbəri; təqvim alınmayıbsa undefined.
@@ -648,7 +798,7 @@
   const MARK = { true: ["✓", "is-ok", "ödənir"], false: ["✗", "is-no", "ödənmir"], null: ["–", "is-na", "bilinmir"] };
   function ideaHelp(s, p) {
     const st = entryState(s, p);
-    const keep = h("p", { class: "idea__keep" }, "Kart hər saat yeni analizlə yenilənir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın.");
+    const keep = h("p", { class: "idea__keep" }, "Kart hər yeni analizlə dəyişir. Açdığınız əməliyyatın səviyyələrini özünüz saxlayın.");
     const head = h("p", { class: "idea__entry " + st.cls }, h("strong", {}, st.head), st.text ? " " + st.text : null);
     if (st.key === "stop" || st.key === "tp1") return [head, keep];
     const items = checklist(s, st);
@@ -879,7 +1029,7 @@
     const pts = (S.history || []).filter((p) => isNum(p.bias));
     if (pts.length < 2) {
       if (S.hist) { S.hist.remove(); S.hist = null; }
-      fill(el, h("p", { class: "muted", style: "padding:1.5rem" }, "Tarixçə hər saat yığılır. Bir neçə saatdan sonra burada xətt görünəcək."));
+      fill(el, h("p", { class: "muted", style: "padding:1.5rem" }, "Tarixçə hər analizdə yığılır: analiz olunan hər saat üçün bir nöqtə. Bir neçə fərqli saatda analiz etdikdən sonra burada xətt görünəcək."));
       return;
     }
     if (!S.hist) {
@@ -914,6 +1064,7 @@
     renderHistory();
     renderJournal();
     renderBacktest();
+    renderRun();
     const want = new URL(location.href).searchParams.get("tf");
     const tf = [want, S.tf, S.latest.chart_tf, "H4"].find((x) => x && S.candles[x]) || Object.keys(S.candles)[0];
     setTF(tf);
@@ -943,8 +1094,9 @@
   }
 
   bindRisk();
-  load(true);
+  bindRun();
+  load(true).then(refreshRunState);
   setInterval(() => load(false), REFRESH_MS);
-  setInterval(renderStatus, 60 * 1000);
+  setInterval(() => { renderStatus(); renderRun(); }, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(false); pollLive(); } });
 })();
