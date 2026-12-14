@@ -52,6 +52,18 @@ def horizon_params(cfg: Config, key: str) -> dict:
     return {**{k: v for k, v in cfg.setup.items() if k != "by_horizon"}, **own}
 
 
+def cooldowns(cfg: Config) -> dict:
+    """Üslub -> stopdan sonrakı fasilə (pd.Timedelta): cooldown_bars × giriş TF-in müddəti."""
+    from goldbt.data.candles import TF_PERIOD
+
+    out = {}
+    for h in cfg.horizons:
+        bars = horizon_params(cfg, h.key).get("cooldown_bars") or 0
+        if bars and h.setup_tf in TF_PERIOD:
+            out[h.key] = TF_PERIOD[h.setup_tf] * int(bars)
+    return out
+
+
 def trend_agrees(results: dict[str, TFAnalysis], p: dict, long: bool) -> bool | None:
     """Böyük TF trendi ideya istiqamətinə uyğundurmu. None: filtr yoxdur və ya data yoxdur.
 

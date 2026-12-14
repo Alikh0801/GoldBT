@@ -31,11 +31,14 @@ def test_build_site_writes_valid_json(tmp_path):
     html = (site / "index.html").read_text(encoding="utf-8")
     assert 'id="run-btn"' in html and 'id="run-code"' in html  # qrafikin altındakı analiz düyməsi
     assert 'id="mytrade"' in html and 'id="mt-entry"' in html and 'id="mt-sl"' in html and 'id="mt-tp"' in html
+    assert 'id="mt-style"' in html  # izləyici üçün üslub seçimi
     assert 'id="riskcalc"' not in html  # lot hesabı silinib
     data = json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
     assert data["commentary"]["text"] == "şərh"
+    # İzləyici üslubun öz filtrlərini (məs. trend TF-i) oxuyur.
+    assert data["setup_rules"]["by_horizon"] == (cfg.setup.get("by_horizon") or {})
     # Kartdakı yoxlama siyahısı bu sahələri oxuyur.
     for s in data["setups"]:
         assert isinstance(s["tf_confirms"], bool) and s["fund_agrees"] in (True, False, None)

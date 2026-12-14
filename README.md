@@ -51,7 +51,7 @@ Bot özü (cədvəllə) analiz etmir: yeni analiz üçün qrafikin altındakı *
   - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri və sizin əməliyyatınızın xətləri. Qiymət **dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
-- **Mənim əməliyyatım:** qrafikin altında brokerdə açdığınız əməliyyatın giriş, SL və TP-sini yazırsınız. Xətlər qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır.
+- **Mənim əməliyyatım:** qrafikin altında brokerdə açdığınız əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız. Xətlər qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır. İzləyici son analizin əməliyyatın planını pozub-pozmadığını göstərir.
 - **İdeyaların nəticəsi (jurnal):** bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla izləyir: TP1, TP2, stop, vaxtın bitməsi. Uğur payı, orta və cəmi nəticə (R ilə), üslub üzrə cədvəl.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
@@ -72,6 +72,16 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "Ticarət i
 - Üç xətt ("Girişim", "Mənim SL", "Mənim TP") botun qrafikində bütün taymfreymlərdə görünür. Qrafikin miqyası xətlər ekrana sığacaq qədər genişlənir.
 - Hesablanır: mümkün zərər və mənfəət (1 unsiya üçün, $), **zərər/mənfəət nisbəti** (məs. 1 : 2.33), hazırkı nəticə ($ və R ilə) və stopa/TP-yə qalan məsafə. Hazırkı nəticə canlı qiymətlə dəqiqədə bir yenilənir.
 - Rəqəmlər yalnız brauzerdə (`localStorage`) saxlanır, heç yerə göndərilmir. "Təmizlə" düyməsi formanı və xətləri silir.
+
+**İzləyici.** Yeni analiz açıq əməliyyatın əleyhinə görünəndə bu, hər dəfə çıxmaq lazımdır demək deyil. "Üslub" seçimi əməliyyatı nə qədər saxlayacağınızdır (Intraday H1, Swing H4, Mövqe D1). Son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır:
+
+| Vəziyyət | Nə vaxt |
+|---|---|
+| **Plan pozulub** (qırmızı) | Bot bu üslub üçün indi əks ideya verir; və ya giriş TF-də bağlanmış şam strukturu əleyhinə qırıb (alışda son dibin altı, satışda son zirvənin üstü); və ya qiymət stopu keçib. |
+| **Diqqət** (qızılı) | Üslub qrupunun və ya giriş TF-in balı əleyhinə dönüb, amma əks ideya üçün zəifdir; giriş TF-in bağlanışı Supertrend-in əks tərəfindədir; üslubun trend filtri (varsa) əleyhinədir; qiymət stopa 0.3R-dən yaxındır; yaxın saatlarda yüksək təsirli xəbər var. |
+| **Plan qüvvədədir** (yaşıl) | Bunların heç biri yoxdur. |
+
+Üslubdan kiçik taymfreymlərin (məs. Swing üçün M15, H1) dönməsi ayrıca "səs-küy" kimi yazılır: planı dəyişmir. İzləyici analizi nə qədər tez-tez yeniləməyin kifayət olduğunu da deyir: Intraday üçün saatda bir, Swing üçün 4 saatda bir, Mövqe üçün gündə bir. Giriş TF-in şamı son analizdən sonra bağlanıbsa, analizi yeniləməyi təklif edir. Bu, botun qaydalarına görə qiymətləndirmədir; çıxmaq qərarı sizindir.
 
 ### Canlı qiymət necə işləyir
 
@@ -104,6 +114,28 @@ Qrafikin altında **"Yeni analiz et"** düyməsi var. Basanda saytın kiçik ser
 4. **Actions → XAUUSD analiz → Run workflow** bir dəfə əl ilə işə salın ki, token və kod sayta ötürülsün. Bundan sonra düymə işləyir.
 
 Tokenin müddəti bitəndə düymənin yanında "GitHub tokeni işləmir" yazılır: yeni token yaradıb `GH_DISPATCH_TOKEN`-i yeniləyin və 4-cü addımı təkrarlayın.
+
+### Üslubların öz qaydaları və araşdırma
+
+Ümumi qayda: ideya üçün üslub qrupunun balı ən azı ±30, uyğunluğu 60% olmalıdır. Intraday və Swing üçün əlavə filtrlər var (`config.yaml` → `setup.by_horizon`). Onlar keçmiş data araşdırması ilə seçilib:
+
+```bash
+python -m goldbt research --cache raw.pkl --out research.md   # və ya Actions → "Qaydaların araşdırması"
+```
+
+Araşdırma Twelve Data-dan uzun tarixçə götürür: M15 ~7 ay, H1 ~2 il, D1 ~19 il. Bu, ~10 sorğudur; data 72 saat keşdə saxlanır. Intraday üçün 128, Swing üçün 160 variant canlı botun kodu və jurnalın hesab qaydası ilə yoxlanılır, hər ideyadan 0.40$ spred çıxılır. Variantlar dövrün birinci yarısında seçilir, ikinci yarı yoxlamadır. Nəticə işin xülasəsində cədvəl kimi görünür (yalnız yekun rəqəmlər).
+
+14 dekabr 2026 araşdırmasının nəticəsi (xalis R, ideya başına; 1-ci yarı / 2-ci yarı):
+
+| Üslub | Əvvəlki qaydalar | Yeni qaydalar | Filtrlər |
+|---|---|---|---|
+| Swing (21 ay) | +0.26 / −0.07, ayda 12 ideya, maks. geriləmə 22.5R | +0.60 / +0.16, ayda 5 ideya, maks. geriləmə 10.1R | bal ≥45, uyğunluq ≥75%; H4 RSI həddən artıq zonada deyil; stopdan sonra 6 H4 şamı (24 saat) fasilə |
+| Intraday (6.7 ay) | +0.10 / −0.18, ayda 65 ideya, maks. geriləmə 43.7R | +0.32 / +0.03, ayda 25 ideya, maks. geriləmə 11.1R | D1 balı ideya istiqamətində (≥15); H1 RSI həddən artıq zonada deyil; stopdan sonra 6 H1 şamı fasilə |
+
+- **Swing:** sərt hədd və fasilə 2-ci yarıda da işləyib: sərt həddli 80 variantdan 69-u hər iki yarıda müsbətdir. Yenə də 2-ci yarıda cəmi 40 ideya var: bu, üstünlüyün sübutu deyil, yalnız ən dayanıqlı seçimdir.
+- **Intraday:** heç bir variant 2-ci yarıda etibarlı müsbət olmayıb. Filtr itkini azaldır, amma üstünlük yaratmır. Qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
+- Mövqe (D1) qaydaları dəyişməyib: həftəlik yoxlamada 12 ildə ideya başına +0.22R.
+- Fasilədə olan ideya saytda yazılır ("… ideyası fasilədədir"). Həftəlik keçmiş data yoxlaması da bu qaydalarla aparılır.
 
 ### İdeya jurnalının hesab qaydası
 
@@ -179,6 +211,7 @@ Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir.
 python -m goldbt analyze --mode print            # canlı analiz, ekrana çap (Telegram-a getmir)
 python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkəsiz sınaq
 python -m goldbt backtest --max-age-days 0 --out bt.json   # keçmiş data yoxlaması (3 sorğu, 3–5 dəqiqə)
+python -m goldbt research --cache raw.pkl --out r.md       # üslub qaydalarının araşdırması (~10 sorğu, ~7 dəqiqə)
 python -m http.server -d out/site 8000           # qurulmuş saytı lokal açmaq
 python -m pytest -q                              # testlər
 node --test tests/js/*.test.mjs                  # saytın server funksiyalarının testləri
@@ -220,8 +253,10 @@ src/goldbt/
   site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, qrafik kitabxanası)
   journal.py     ideya jurnalı (nəticənin izlənməsi)
   backtest.py    keçmiş data yoxlaması
+  research.py    üslub qaydalarının variantlarla araşdırması
   analysis.py, state.py, cli.py
 .github/workflows/analyze.yml   əl ilə / düymə ilə: həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
+.github/workflows/research.yml  əl ilə: üslub qaydalarının araşdırması (sayta toxunmur)
 .github/workflows/ci.yml        testlər
 ```
 

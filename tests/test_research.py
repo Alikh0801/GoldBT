@@ -1,3 +1,5 @@
+import dataclasses
+
 import pandas as pd
 import pytest
 
@@ -25,9 +27,17 @@ def test_base_variant_matches_backtest(setup_data):
     for key, track_tf in (("intraday", "M15"), ("swing", "H1")):
         h = next(h for h in cfg.horizons if h.key == key)
         track = frames[track_tf]
-        ref = simulate(rolls, cfg, h, track, track_tf, 72)["stats"]
         points = decision_points(rolls, cfg, h, track)
-        got = summarize(run_variant(points, cfg, h, track, track_tf, 72, {}, 0))
+        # config.yaml-dakı üslub qaydaları (filtrlər və fasilə) backtest-dəki ilə eyni nəticə verir
+        own = cfg.setup["by_horizon"][key]
+        assert own.get("cooldown_bars")
+        ref = simulate(rolls, cfg, h, track, track_tf, 72)["stats"]
+        got = summarize(run_variant(points, cfg, h, track, track_tf, 72, own))
+        assert (got["closed"], got["total_r"], got["wins"]) == (ref["closed"], ref["total_r"], ref["wins"])
+        # filtrsiz variant ümumi qaydalarla backtest-ə bərabərdir
+        plain = dataclasses.replace(cfg, setup={k: v for k, v in cfg.setup.items() if k != "by_horizon"})
+        ref = simulate(rolls, plain, h, track, track_tf, 72)["stats"]
+        got = summarize(run_variant(points, cfg, h, track, track_tf, 72, {}))
         assert (got["closed"], got["total_r"], got["wins"]) == (ref["closed"], ref["total_r"], ref["wins"])
 
 
@@ -36,9 +46,9 @@ def test_filters_only_remove_ideas_and_cooldown_reduces(setup_data):
     h = next(h for h in cfg.horizons if h.key == "intraday")
     track = frames["M15"]
     points = decision_points(rolls, cfg, h, track)
-    base = run_variant(points, cfg, h, track, "M15", 72, {}, 0)
-    strict = run_variant(points, cfg, h, track, "M15", 72, {"min_score": 45, "min_alignment": 0.75}, 0)
-    paused = run_variant(points, cfg, h, track, "M15", 72, {}, 6)
+    base = run_variant(points, cfg, h, track, "M15", 72, {})
+    strict = run_variant(points, cfg, h, track, "M15", 72, {"min_score": 45, "min_alignment": 0.75})
+    paused = run_variant(points, cfg, h, track, "M15", 72, {"cooldown_bars": 6})
     assert len(strict) <= len(base) and len(paused) <= len(base)
 
 
@@ -47,7 +57,8 @@ def test_variant_grid_codes_unique():
         rows = list(variants(key))
         assert len(rows) == n
         assert len({code for code, *_ in rows}) == n
-        assert rows[0][0] == "—" and rows[0][1] == {} and rows[0][2] == 0
+        assert rows[0][0] == "—" and rows[0][1] == {}
+        assert all(("F" in code.split("+")) == ("cooldown_bars" in o) for code, o, _ in rows)
 
 
 def test_measure_cost_split_and_drawdown():
@@ -103,7 +114,7 @@ def test_run_research_small_synthetic(setup_data, monkeypatch):
     assert [h["key"] for h in res["horizons"]] == ["intraday", "swing"]
     for h in res["horizons"]:
         assert len(h["rows"]) == 2 * 2 * 2 * 2 * 2 * 2
-        assert h["rows"][0]["code"] == "—"
+        assert h["rows"][0]["code"] == "—" and h["current"]["code"] == "config.yaml"
         assert {e["factor"] for e in h["effects"]} <= {"confirm", "trend", "rsi", "strict", "geometry", "cooldown"}
     text = markdown(res)
-    assert "## Intraday" in text and "Hazırkı qaydalar" in text and "Amillərin təsiri" in text
+    assert "## Intraday" in text and "| config.yaml |" in text and "Amillərin təsiri" in text

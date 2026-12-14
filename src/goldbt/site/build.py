@@ -153,8 +153,10 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
         "horizons": ctx.tech.horizons,
         "timeframes": tfs,
         "setups": ctx.setups,
+        "paused": ctx.paused,
         "setup_rules": {"min_score": cfg.setup.get("min_score", 30),
-                        "min_alignment": cfg.setup.get("min_alignment", 0.6)},
+                        "min_alignment": cfg.setup.get("min_alignment", 0.6),
+                        "by_horizon": cfg.setup.get("by_horizon") or {}},
         "pivots": ctx.tech.pivots,
         "fundamental": {
             "score": fund.score,

@@ -74,12 +74,13 @@ def test_setup_checklist_fields():
 
 def _down_setup_inputs():
     cfg = load_config()
+    cfg.setup = {k: v for k, v in cfg.setup.items() if k != "by_horizon"}  # ümumi qaydalardan başla
     frames = {tf: make_trend(n=300, slope=-1.0, seed=i) for i, tf in enumerate(cfg.timeframes)}
     results = {tf: analyze_tf(df, tf) for tf, df in frames.items()}
     return cfg, results, combine(results, cfg, frames), float(frames["H1"]["close"].iloc[-1])
 
 
-def test_horizon_rules_default_off_and_override_only_own_style():
+def test_horizon_rules_override_only_own_style():
     cfg, results, mtf, price = _down_setup_inputs()
     base = build_setups(results, mtf, price, cfg, None)
     cfg.setup = {**cfg.setup, "by_horizon": {"intraday": {"tp1_r": 1.0, "tp2_r": 2.0}}}
@@ -120,3 +121,15 @@ def test_horizon_filters_trend_confirm_rsi():
     cfg.setup = {**cfg.setup, "by_horizon": {"swing": {"avoid_extreme": True}}}
     has = "swing" in {s.horizon_key for s in build_setups(results, mtf, price, cfg, None)}
     assert has == (rsi >= 30)
+
+
+def test_config_horizon_rules_and_cooldowns():
+    from goldbt.technical.setup import cooldowns, horizon_params
+
+    cfg = load_config()
+    sw = horizon_params(cfg, "swing")
+    assert sw["min_score"] == 45 and sw["avoid_extreme"] and "by_horizon" not in sw
+    assert horizon_params(cfg, "position")["min_score"] == cfg.setup["min_score"]  # mövqe dəyişməyib
+    cd = cooldowns(cfg)
+    assert cd["intraday"] == pd.Timedelta(hours=6) and cd["swing"] == pd.Timedelta(hours=24)
+    assert "position" not in cd

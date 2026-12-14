@@ -45,7 +45,7 @@ LEGEND = (
     "Variant kodu: T = giriş TF-i təsdiqləməlidir; D1s/W1s = böyük TF balı istiqamətdə (≥15); "
     "D1n = D1 balı əksinə güclü deyil; D1e/W1e = qiymət böyük TF-in EMA50-sinin ideya tərəfində; "
     "R = RSI həddən artıq zonadadırsa ideya yoxdur; S = sərt hədd (bal ≥45, uyğunluq ≥75%); "
-    "G2 = TP1 1R, TP2 2R (əsas: 1.5R/3R); F = stopdan sonra 6 bar fasilə; — = hazırkı qaydalar."
+    "G2 = TP1 1R, TP2 2R (əsas: 1.5R/3R); F = stopdan sonra 6 bar fasilə; — = ümumi qaydalar (filtrsiz)."
 )
 
 
@@ -131,11 +131,13 @@ def decision_points(rolls: dict[str, pd.Series], cfg: Config, h: Horizon, track:
 
 
 def run_variant(points: list[Point], cfg: Config, h: Horizon, track: pd.DataFrame, track_tf: str,
-                max_hours: float, overrides: dict, cooldown_bars: int = 0) -> list[dict]:
-    """simulate() ilə eyni qaydalar; üstəlik üslubun qaydaları (overrides) və stopdan sonra fasilə."""
+                max_hours: float, overrides: dict) -> list[dict]:
+    """simulate() ilə eyni qaydalar; üslubun config-dəki qaydaları yerinə `overrides` işlənir
+    (cooldown_bars daxil: stopdan sonra fasilə)."""
     setup = {**cfg.setup, "by_horizon": {**(cfg.setup.get("by_horizon") or {}), h.key: overrides}}
     vcfg = dataclasses.replace(cfg, setup=setup)
     period = TF_PERIOD[track_tf]
+    cooldown_bars = int(overrides.get("cooldown_bars") or 0)
     pause = TF_PERIOD[h.setup_tf] * cooldown_bars
     track_ends = bar_ends(track, track_tf)
     entries: list[dict] = []
@@ -213,8 +215,9 @@ def variants(key: str):
             o["tp1_r"], o["tp2_r"] = geo
             code.append("G2")
         if cd:
+            o["cooldown_bars"] = cd
             code.append("F")
-        yield ("+".join(code) or "—"), o, cd, {
+        yield ("+".join(code) or "—"), o, {
             "confirm": confirm, "trend": "+".join(trend) if trend else "yox", "rsi": extreme,
             "strict": strict, "geometry": f"{geo[0]:g}/{geo[1]:g}R", "cooldown": bool(cd)}
 
@@ -230,12 +233,16 @@ def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float) -
     months = (t1 - t0) / pd.Timedelta(days=30.44)
     rows = []
     started = time.monotonic()
-    for code, o, cd, factors in variants(h.key):
-        m = measure(run_variant(points, cfg, h, track, track_tf, max_hours, o, cd), split, months)
-        rows.append({"code": code, "overrides": o, "cooldown": cd, "factors": factors, **m})
+    for code, o, factors in variants(h.key):
+        m = measure(run_variant(points, cfg, h, track, track_tf, max_hours, o), split, months)
+        rows.append({"code": code, "overrides": o, "factors": factors, **m})
+    own = (cfg.setup.get("by_horizon") or {}).get(h.key) or {}
+    current = {"code": "config.yaml", "overrides": own,
+               **measure(run_variant(points, cfg, h, track, track_tf, max_hours, own), split, months)}
     log.info("%s: %d variant, %.0f san", h.name, len(rows), time.monotonic() - started)
     return {"key": h.key, "name": h.name, "tf": h.setup_tf, "from": iso(t0), "to": iso(t1),
-            "split": iso(split), "months": round(months, 1), "points": len(points), "rows": rows}
+            "split": iso(split), "months": round(months, 1), "points": len(points), "rows": rows,
+            "current": current}
 
 
 def factor_effects(rows: list[dict]) -> list[dict]:
@@ -303,7 +310,8 @@ def markdown(res: dict) -> str:
         lines += [f"Dövr: {h['from'][:10]} … {h['to'][:10]} ({h['months']} ay), A/B bölgüsü {h['split'][:10]}, "
                   f"{h['points']} qərar nöqtəsi, {len(h['rows'])} variant.", ""]
         base = next(r for r in h["rows"] if r["code"] == "—")
-        lines += ["Hazırkı qaydalar:", "", cols, sep, row(base), "",
+        lines += ["Ümumi qaydalar (üslub filtri yoxdur) və config.yaml-dakı qaydalar:", "", cols, sep, row(base),
+                  row(h["current"]), "",
                   "A-da ən yaxşı variantlar (sıralama yalnız A ilə; B yoxlamadır):", "", cols, sep]
         lines += [row(r) for r in ranked(h["rows"])]
         lines += ["", "Amillərin təsiri (həmin dəyərli bütün variantların orta xalis R-i):", "",

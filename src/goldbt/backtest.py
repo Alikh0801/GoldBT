@@ -22,7 +22,7 @@ from goldbt.data.twelvedata import TwelveDataClient
 from goldbt.journal import MAX_HOURS, advance, iso, new_entry, summarize
 from goldbt.technical.mtf import HorizonView, MTFResult, _weighted
 from goldbt.technical.scoring import MIN_BARS, analyze_tf, label_for
-from goldbt.technical.setup import build_setups
+from goldbt.technical.setup import build_setups, cooldowns, horizon_params
 
 log = logging.getLogger(__name__)
 
@@ -131,11 +131,15 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
     """Canlı qaydalarla ideyalar yaradır və jurnal qaydası ilə nəticəni ölçür."""
     period = TF_PERIOD[track_tf]
     track_ends = bar_ends(track, track_tf)
+    p = horizon_params(cfg, horizon.key)
+    pause = cooldowns(cfg).get(horizon.key)
+    need = set(horizon.tfs) | ({p["trend_tf"]} if p.get("trend_tf") in rolls else set())
     times = rolls[horizon.setup_tf].index
     t_first = max(rolls[tf].index[0] for tf in horizon.tfs if len(rolls[tf]))
     times = times[(times >= t_first) & (times >= track.index[0])]
     entries: list[dict] = []
     opened: dict[str, dict] = {}
+    blocked: dict[str, pd.Timestamp] = {}   # stopdan sonrakı fasilə (canlı botdakı kimi)
     for t in times:
         upto = track_ends.searchsorted(t, side="right")
         for key, e in list(opened.items()):
@@ -143,8 +147,10 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
             advance(e, track.iloc[i0:upto], period)
             if e["status"] == "closed":
                 del opened[key]
-        results = {tf: asof(rolls[tf], t) for tf in horizon.tfs}
-        if any(r is None or not r.ok for r in results.values()):
+                if pause is not None and e["outcome"] == "sl":
+                    blocked[key] = pd.Timestamp(e["closed_at"]) + pause
+        results = {tf: asof(rolls[tf], t) for tf in need}
+        if any(results[tf] is None or not results[tf].ok for tf in horizon.tfs):
             continue
         score, alignment = _weighted(results, cfg.timeframes, horizon.tfs)
         hv = HorizonView(horizon.key, horizon.name, horizon.tfs, horizon.setup_tf, score, label_for(score), alignment)
@@ -152,7 +158,7 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
         price = results[horizon.setup_tf].close
         for s in build_setups(results, mtf, price, cfg, None):
             key = f"{s.horizon_key}:{s.direction}"
-            if key in opened:
+            if key in opened or (key in blocked and t < blocked[key]):
                 continue
             e = new_entry(s, t, price, max_hours)
             entries.append(e)
@@ -201,7 +207,8 @@ def run_backtest(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
         "calibration": calib,
         "simulation": sims,
         "rules": {"min_score": cfg.setup.get("min_score", 30), "min_alignment": cfg.setup.get("min_alignment", 0.6),
-                  "tp1_r": cfg.setup.get("tp1_r", 1.5), "tp2_r": cfg.setup.get("tp2_r", 3.0)},
+                  "tp1_r": cfg.setup.get("tp1_r", 1.5), "tp2_r": cfg.setup.get("tp2_r", 3.0),
+                  "by_horizon": cfg.setup.get("by_horizon") or {}},
     }
 
 

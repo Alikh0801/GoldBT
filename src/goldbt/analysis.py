@@ -33,6 +33,7 @@ class Context:
     market_open: bool
     commentary: str | None = None
     new_setup_keys: set[str] = field(default_factory=set)
+    paused: list[dict] = field(default_factory=list)   # stopdan sonra fasilədə olan ideyalar
 
 
 def fetch_prices(cfg: Config, offline: bool, now: pd.Timestamp) -> dict[str, pd.DataFrame]:

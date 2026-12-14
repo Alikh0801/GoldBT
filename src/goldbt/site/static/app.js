@@ -25,11 +25,12 @@
   try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
   // "Mənim əməliyyatım": istifadəçinin öz giriş/SL/TP-si, yalnız bu brauzerdə saxlanır.
   const TRADE_KEY = "goldbt.trade";
-  S.trade = { entry: null, sl: null, tp: null };
+  S.trade = { entry: null, sl: null, tp: null, style: null };
   try {
     const t = JSON.parse(localStorage.getItem(TRADE_KEY) || "null");
     if (t && typeof t === "object") {
       for (const k of ["entry", "sl", "tp"]) if (typeof t[k] === "number" && t[k] > 0) S.trade[k] = t[k];
+      if (typeof t.style === "string") S.trade.style = t.style;
     }
     localStorage.removeItem("goldbt.risk"); // köhnə lot hesabının parametrləri
   } catch { /* yaddaş bağlıdır və ya pozulub */ }
@@ -676,6 +677,31 @@
       seg("track__risk", entry, s.stop_loss), seg("track__reward", entry, s.tp2),
       pts.map((p) => h("span", { class: "track__pt", style: `left:${x(p.v)}%` }, h("span", {}, p.k))));
   }
+  // Üslubların öz qaydaları (config.yaml: setup.by_horizon), oxunaqlı mətn kimi.
+  const TREND_MODE = { score: "balı ideya istiqamətində", not_against: "balı əks istiqamətdə güclü deyil", ema: "qiyməti EMA50-nin ideya tərəfində" };
+  function styleRules(rules) {
+    const by = (rules && rules.by_horizon) || {};
+    const hz = Object.fromEntries((S.latest.horizons || []).map((x) => [x.key, x]));
+    return Object.entries(by).map(([k, r]) => {
+      const parts = [];
+      if (isNum(r.min_score) || isNum(r.min_alignment)) {
+        parts.push(`bal ən azı ±${isNum(r.min_score) ? r.min_score : rules.min_score}, uyğunluq ${pct(isNum(r.min_alignment) ? r.min_alignment : rules.min_alignment)}`);
+      }
+      if (r.trend_tf) parts.push(`${r.trend_tf} ${TREND_MODE[r.trend_mode || "score"] || TREND_MODE.score}`);
+      if (r.avoid_extreme) parts.push("giriş TF-in RSI-ı həddən artıq zonada deyil");
+      if (r.cooldown_bars) parts.push(`stopdan sonra ${r.cooldown_bars} ${hz[k] ? hz[k].setup_tf : ""} şamı fasilə`.replace("  ", " "));
+      return parts.length ? `${hz[k] ? hz[k].name : k}: ${parts.join("; ")}.` : null;
+    }).filter(Boolean);
+  }
+  function ideasFooter() {
+    const L = S.latest;
+    const paused = (L.paused || []).map((x) => h("p", {},
+      `${x.horizon_name} ${x.direction === "ALIŞ" ? "alış" : "satış"} ideyası fasilədədir: bu istiqamətdə son ideya stopla bağlanıb. Fasilə ${when(x.until)} bitir.`));
+    const rules = styleRules(L.setup_rules);
+    if (!paused.length && !rules.length) return null;
+    return h("div", { class: "ideas__foot" }, paused,
+      rules.length ? h("p", { class: "note" }, "Üslubların əlavə qaydaları (keçmiş data yoxlaması ilə seçilib): ", rules.join(" ")) : null);
+  }
   function renderIdeas() {
     const L = S.latest;
     if (!L.setups.length) {
@@ -684,7 +710,8 @@
       fill($("ideas"), h("div", { class: "empty" },
         h("p", {}, "Hazırda şərtləri ödəyən ideya yoxdur."),
         h("p", {}, `İdeya üçün üslub qrupunun balı ən azı ±${r.min_score}, uyğunluğu ${pct(r.min_alignment)} olmalıdır. ` +
-          (best ? `Ən yaxın: ${best.name}, bal ${signed(best.score)}, uyğunluq ${pct(best.alignment)}.` : ""))));
+          (best ? `Ən yaxın: ${best.name}, bal ${signed(best.score)}, uyğunluq ${pct(best.alignment)}.` : ""))),
+        ideasFooter());
       return;
     }
     fill($("ideas"), L.setups.map((s) => {
@@ -707,7 +734,7 @@
           h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
           s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null,
           h("div", { class: "idea__help", "data-key": `${s.horizon_key}:${s.direction}` })));
-    }));
+    }), ideasFooter());
     renderIdeasLive();
   }
   // İdeya kartında: qiymətin stop və TP1-ə məsafəsi.
@@ -821,7 +848,7 @@
   const TRADE_BAND = 0.2; // cari qiymətdən ±20%-dən uzaq rəqəm yəqin ki, yazı səhvidir
   const plausible = (v) => isNum(v) && v > 0 && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
   // Qrafikdə göstəriləcək (və miqyasa daxil ediləcək) qiymətlər.
-  const tradePrices = () => Object.values(S.trade).filter(plausible);
+  const tradePrices = () => Object.keys(TRADE_FIELDS).map((k) => S.trade[k]).filter(plausible);
   function tradeCalc() {
     const T = S.trade;
     const filled = Object.keys(TRADE_FIELDS).filter((k) => isNum(T[k]));
@@ -873,10 +900,109 @@
       h("div", { class: "mtbar__labels" },
         h("span", {}, `SL ${px(S.trade.sl)}`), h("span", {}, `TP ${px(S.trade.tp)}`)));
   }
+  // ---------- əməliyyat izləyicisi: son analiz əməliyyatın planını pozurmu ----------
+  // Qərar üslubun giriş TF-inin bağlanmış şamlarına görədir; daha kiçik TF-lərin dönməsi səs-küydür.
+  const TF_ORDER = ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"];
+  const TF_HOURS = { M15: 0.25, M30: 0.5, H1: 1, H4: 4, D1: 24, W1: 168 };
+  const CADENCE = { M15: "15 dəqiqədən bir", H1: "saatda bir", H4: "4 saatda bir", D1: "gündə bir" };
+  const tfOf = (name) => (S.latest.timeframes || []).find((t) => t.tf === name && t.ok) || null;
+  function tradeStyles() { return (S.latest.horizons || []).filter((x) => x && x.key && x.setup_tf); }
+  function tradeStyle(long) {
+    const all = tradeStyles();
+    const saved = all.find((x) => x.key === S.trade.style);
+    if (saved) return saved;
+    // Seçilməyibsə: əməliyyat istiqamətində ideya olan ilk üslub, yoxdursa Intraday.
+    const idea = (S.latest.setups || []).find((x) => (x.direction === "ALIŞ") === long);
+    return all.find((x) => idea && x.key === idea.horizon_key) || all.find((x) => x.key === "intraday") || all[0] || null;
+  }
+  function tradeWatch(c) {
+    const L = S.latest;
+    const hz = tradeStyle(c.long);
+    if (!hz) return null;
+    const s = c.long ? 1 : -1;
+    const dir = c.long ? "alış" : "satış";
+    const tf = hz.setup_tf;
+    const bad = [], warn = [], good = [];
+    if (c.toSL <= 0) bad.push("Qiymət stop səviyyənizi keçib.");
+    else if (c.toSL < 0.3 * c.risk) warn.push(`Qiymət stopa yaxındır: ${px(c.toSL)}$ qalır.`);
+    const ideas = (L.setups || []).filter((x) => x.horizon_key === hz.key);
+    const opp = ideas.find((x) => (x.direction === "ALIŞ") !== c.long);
+    if (opp) bad.push(`Bot ${hz.name} üçün indi əks ideya verir (${c.long ? "satış" : "alış"}): qrup əleyhinə dönüb və razılaşıb.`);
+    else if (ideas.length) good.push(`Bot ${hz.name} üçün də ${dir} ideyası verir.`);
+    if (!opp) {
+      const g = s * hz.score;
+      if (g <= -15) warn.push(`${hz.name} qrupunun balı əleyhinədir (${signed(hz.score)}), amma əks ideya üçün hələ zəifdir.`);
+      else if (g >= 15) good.push(`${hz.name} qrupu ${dir} tərəfdədir (${signed(hz.score)}).`);
+      else good.push(`${hz.name} qrupu neytraldır (${signed(hz.score)}): plan pozulmayıb.`);
+    }
+    const t = tfOf(tf);
+    if (t) {
+      const st = t.structure || {};
+      if (st.bos === (c.long ? "aşağı" : "yuxarı")) {
+        const lvl = c.long ? st.last_low : st.last_high;
+        bad.push(`${tf}-də bağlanmış şam strukturu ${c.long ? "aşağı" : "yuxarı"} qırıb${isNum(lvl) ? ` (son ${c.long ? "dib" : "zirvə"} ${px(lvl)})` : ""}.`);
+      } else if (st.bos === (c.long ? "yuxarı" : "aşağı")) good.push(`${tf} strukturu ${dir} tərəfə qırılıb.`);
+      const sup = t.metrics && t.metrics.supertrend;
+      if (isNum(sup) && isNum(t.close)) {
+        if (s * (t.close - sup) < 0) warn.push(`${tf} bağlanışı (${px(t.close)}) Supertrend-in (${px(sup)}) əks tərəfindədir.`);
+        else good.push(`${tf} bağlanışı Supertrend-in (${px(sup)}) ${dir} tərəfindədir.`);
+      }
+      if (s * t.score <= -15) warn.push(`${tf} balı əleyhinədir (${signed(t.score)}).`);
+    }
+    const rule = ((L.setup_rules || {}).by_horizon || {})[hz.key] || {};
+    const trend = rule.trend_tf ? tfOf(rule.trend_tf) : null;
+    if (trend) {
+      const lim = isNum(rule.trend_min) ? rule.trend_min : 15;
+      const against = rule.trend_mode === "ema"
+        ? isNum(trend.metrics && trend.metrics.ema50) && s * (trend.close - trend.metrics.ema50) < 0
+        : s * trend.score <= -lim;
+      if (against) warn.push(`${rule.trend_tf} trendi əleyhinədir: bu üslubun ideyaları ${rule.trend_tf} trendi ilə süzülür.`);
+    }
+    if (L.fundamental && L.fundamental.event_risk) warn.push(L.fundamental.event_risk);
+    const ageH = (Date.now() - Date.parse(L.generated_utc)) / 3.6e6;
+    const stale = L.market_open && TF_HOURS[tf] && ageH > TF_HOURS[tf];
+    const first = TF_ORDER.indexOf(hz.tfs && hz.tfs.length ? hz.tfs[0] : tf);
+    const noise = (L.timeframes || []).filter((x) => x.ok && TF_ORDER.indexOf(x.tf) < first && s * x.score <= -15).map((x) => `${x.tf} (${signed(x.score)})`);
+    const level = bad.length ? "bad" : warn.length ? "warn" : "ok";
+    return { hz, tf, level, bad, warn, good, noise, stale, ageH };
+  }
+  const WATCH_TITLE = {
+    ok: "Plan qüvvədədir",
+    warn: "Diqqət: plan hələ pozulmayıb",
+    bad: "Plan pozulub: çıxmağı düşünün",
+  };
+  function watchBlock(w) {
+    const items = [...w.bad.map((t) => [false, t]), ...w.warn.map((t) => [null, t]), ...w.good.map((t) => [true, t])];
+    const glyph = { true: ["✓", "is-ok"], false: ["✗", "is-no"], null: ["!", "is-warn"] };
+    return h("div", { class: `mtwatch is-${w.level}` },
+      h("p", { class: "mtwatch__title" }, WATCH_TITLE[w.level],
+        h("small", {}, ` ${w.hz.name}, qərar ${w.tf} şamlarına görə; son analiz ${ago(S.latest.generated_utc)}`)),
+      h("ul", { class: "checklist" }, items.map(([ok, text]) => h("li", {},
+        h("span", { class: "mark " + glyph[ok][1], "aria-hidden": "true" }, glyph[ok][0]), h("span", {}, text)))),
+      w.noise.length
+        ? h("p", { class: "mtwatch__noise" }, `${w.noise.join(", ")} əleyhinə göstərir. Bu, ${w.hz.name} üçün səs-küydür: kiçik taymfreymlərin dönməsi planı dəyişmir.`)
+        : null,
+      h("p", { class: "note" }, w.stale
+        ? `Son analizdən sonra ${w.tf} şamı bağlanıb: vəziyyəti yoxlamaq üçün "Yeni analiz et" düyməsini basın.`
+        : w.level === "bad"
+          ? "Bu, botun qaydalarına görə qiymətləndirmədir. Çıxmaq, stopu yaxınlaşdırmaq və ya saxlamaq qərarı sizindir."
+          : `${w.hz.name} üçün analizi ${CADENCE[w.tf] || "giriş TF-inin hər şamından sonra"} yeniləmək kifayətdir. Aradakı tərpənişlərə görə əməliyyatı bağlamayın: stop sizi qoruyur.`));
+  }
+  function renderStyle() {
+    const sel = $("mt-style");
+    const all = tradeStyles();
+    const c = tradeCalc();
+    const cur = tradeStyle(c.long !== undefined ? c.long : true);
+    if (sel.options.length !== all.length) {
+      fill(sel, all.map((x) => h("option", { value: x.key }, `${x.name} (${x.setup_tf})`)));
+    }
+    if (cur) sel.value = cur.key;
+  }
   function renderTrade() {
     const out = $("mt-out");
     const T = S.trade;
-    $("mt-clear").hidden = !Object.values(T).some(isNum);
+    $("mt-clear").hidden = !Object.keys(TRADE_FIELDS).some((k) => isNum(T[k]));
+    if (S.latest) renderStyle();
     if (!S.latest) return;
     const c = tradeCalc();
     if (c.empty) {
@@ -903,7 +1029,8 @@
         h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: cls }, `${signed(c.move, 2)}$`, h("small", {}, ` ${signed(R, 2)}R`)))),
       tradeBar(c),
       h("p", { class: "mytrade__live" }, `${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(c.p)}: ${state}`),
-      h("p", { class: "note" }, "Məbləğlər 1 unsiya üçündür. R: hazırkı nəticənin mümkün zərərə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur)."));
+      h("p", { class: "note" }, "Məbləğlər 1 unsiya üçündür. R: hazırkı nəticənin mümkün zərərə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur)."),
+      c.toTP > 0 ? (() => { const w = tradeWatch(c); return w ? watchBlock(w) : null; })() : null);
   }
   function bindTrade() {
     const save = () => { try { localStorage.setItem(TRADE_KEY, JSON.stringify(S.trade)); } catch { /* yaddaş bağlıdır */ } };
@@ -918,8 +1045,9 @@
       });
       el.addEventListener("blur", renderTrade);
     }
+    $("mt-style").addEventListener("change", (e) => { S.trade.style = e.target.value; update(); });
     $("mt-clear").addEventListener("click", () => {
-      S.trade = { entry: null, sl: null, tp: null };
+      S.trade = { entry: null, sl: null, tp: null, style: null };
       for (const id of Object.values(TRADE_FIELDS)) $(id).value = "";
       update();
       $("mt-entry").focus();
@@ -1035,6 +1163,7 @@
     fill(box,
       h("h3", {}, "İdeya qaydaları keçmişdə"),
       h("p", { class: "note" }, `Qaydalar canlı botla eynidir: üslub balı ən azı ±${B.rules.min_score}, uyğunluq ${pct(B.rules.min_alignment)}, TP1 ${B.rules.tp1_r}R, TP2 ${B.rules.tp2_r}R. ` +
+        styleRules(B.rules).join(" ") + (styleRules(B.rules).length ? " " : "") +
         "Dövr pulsuz planın verdiyi tarixçə ilə məhdudlaşır. Scalping üçün keçmiş data azdır, ona görə yoxlanmır."),
       sims,
       h("h3", {}, "Bal sonrakı hərəkəti nə qədər göstərir"),

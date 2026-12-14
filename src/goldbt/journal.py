@@ -178,6 +178,20 @@ def update_journal(journal: list[dict], frames: dict[str, pd.DataFrame], setups,
     return entries[-limit:], texts
 
 
+def paused_keys(entries: list[dict], now: pd.Timestamp, pauses: dict[str, pd.Timedelta]) -> dict[str, pd.Timestamp]:
+    """Stopdan sonrakı fasilə: "üslub:istiqamət" -> fasilənin bitdiyi an (yalnız hələ bitməyənlər)."""
+    out: dict[str, pd.Timestamp] = {}
+    for e in entries:
+        pause = pauses.get(e.get("horizon"))
+        if not pause or e.get("status") != "closed" or e.get("outcome") != "sl" or not e.get("closed_at"):
+            continue
+        until = ts(e["closed_at"]) + pause
+        key = entry_key(e)
+        if until > now and (key not in out or until > out[key]):
+            out[key] = until
+    return out
+
+
 def summarize(entries: list[dict]) -> dict:
     closed = [e for e in entries if e.get("status") == "closed" and e.get("result_r") is not None]
     n = len(closed)

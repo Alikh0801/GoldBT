@@ -96,3 +96,20 @@ def test_update_journal_opens_once_tracks_and_reports():
     st = stats(journal, [("intraday", "Intraday"), ("swing", "Swing")])
     assert st["all"]["closed"] == 1 and st["all"]["open"] == 1 and st["all"]["win_rate"] == 1.0
     assert st["all"]["avg_r"] == 2.25 and st["by_horizon"][1]["closed"] == 0
+
+
+def test_paused_keys_after_stop_only():
+    from goldbt.journal import paused_keys
+
+    now = pd.Timestamp("2026-12-14 12:00", tz="UTC")
+    base = {"status": "closed", "direction": "SATIŞ"}
+    entries = [
+        {**base, "horizon": "swing", "outcome": "sl", "closed_at": "2026-12-14T02:00:00Z"},
+        {**base, "horizon": "swing", "outcome": "tp2", "closed_at": "2026-12-14T03:00:00Z", "direction": "ALIŞ"},
+        {**base, "horizon": "intraday", "outcome": "sl", "closed_at": "2026-12-14T02:00:00Z"},   # fasilə bitib
+        {**base, "horizon": "position", "outcome": "sl", "closed_at": "2026-12-14T11:00:00Z"},   # fasiləsiz üslub
+        {"status": "open", "horizon": "swing", "direction": "ALIŞ", "outcome": None, "closed_at": None},
+    ]
+    pauses = {"swing": pd.Timedelta(hours=24), "intraday": pd.Timedelta(hours=6)}
+    got = paused_keys(entries, now, pauses)
+    assert got == {"swing:SATIŞ": pd.Timestamp("2026-12-15 02:00", tz="UTC")}

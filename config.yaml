@@ -46,6 +46,23 @@ setup:
   sl_atr_max: 3.0
   tp1_r: 1.5
   tp2_r: 3.0
+  # Üslubun öz qaydaları. Keçmiş data araşdırması ilə seçilib (python -m goldbt research,
+  # 14 dek 2026: variantlar dövrün birinci yarısında seçilib, ikinci yarıda yoxlanılıb).
+  #   trend_tf/trend_mode — böyük TF trendi ideya istiqamətində olmalıdır (score: balı ≥ trend_min)
+  #   avoid_extreme       — giriş TF-in RSI-ı həddən artıq zonadadırsa (alışda >70, satışda <30) ideya yoxdur
+  #   cooldown_bars       — stopdan sonra eyni istiqamətdə yeni ideyaya qədər giriş TF-in bar sayı
+  by_horizon:
+    intraday:            # üstünlük tapılmadı; filtr itkini azaldır (6.7 ay: −19R əvəzinə +31R, 2-ci yarı ≈0)
+      trend_tf: D1
+      trend_mode: score
+      trend_min: 15
+      avoid_extreme: true
+      cooldown_bars: 6
+    swing:               # 21 ay: hər iki yarıda müsbət (ideya başına +0.60R və +0.16R, xərc çıxılıb)
+      min_score: 45
+      min_alignment: 0.75
+      avoid_extreme: true
+      cooldown_bars: 6
 
 # Bildiriş qaydaları.
 alerts:

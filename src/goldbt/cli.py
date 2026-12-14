@@ -12,7 +12,8 @@ import pandas as pd
 
 from goldbt.analysis import ai_payload, run_analysis
 from goldbt.config import load_config
-from goldbt.journal import update_journal
+from goldbt.journal import paused_keys, update_journal
+from goldbt.technical.setup import cooldowns
 from goldbt.report import telegram_msg as tm
 from goldbt.site.build import (HISTORY_POINTS, append_history, build_site, candles_payload, history_point,
                                journal_payload, latest_payload)
@@ -109,9 +110,21 @@ def cmd_analyze(args: argparse.Namespace) -> int:
 
     # ---------- ideya jurnalı ----------
     record = not args.offline and (ctx.market_open or args.mode == "full")
+    # Əvvəlcə açıq ideyalar yeni şamlarla yoxlanılır; sonra stopdan sonra fasilədə olan
+    # üslub/istiqamət ideyaları çıxarılır (config.yaml: setup.by_horizon.*.cooldown_bars).
     journal, journal_events = update_journal(
-        prev.get("journal", []), ctx.frames, ctx.setups, now, ctx.price,
-        cfg.journal.get("max_hours"), record=record and args.mode != "print")
+        prev.get("journal", []), ctx.frames, [], now, ctx.price, cfg.journal.get("max_hours"), record=False)
+    paused = paused_keys(journal, now, cooldowns(cfg))
+    if paused:
+        names = {h.key: h.name for h in cfg.horizons}
+        ctx.paused = [{"horizon_key": k.split(":")[0], "horizon_name": names.get(k.split(":")[0], k),
+                       "direction": k.split(":")[1], "until": until} for k, until in sorted(paused.items())]
+        dropped = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" in paused]
+        ctx.setups = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" not in paused]
+        for s in dropped:
+            log.info("İdeya fasilədədir (stopdan sonra): %s %s", s.horizon_name, s.direction)
+    journal, _ = update_journal(journal, ctx.frames, ctx.setups, now, ctx.price,
+                                cfg.journal.get("max_hours"), record=record and args.mode != "print")
     if args.offline:  # sintetik data ilə jurnal saxlanmır
         journal, journal_events = [], []
     action, reasons = decide(args.mode, ctx, cfg, prev, journal_events)

@@ -65,3 +65,32 @@ def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
     assert json.loads(state_path.read_text(encoding="utf-8"))["calendar"] == new
     latest = json.loads((tmp_path / "out" / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
     assert latest["fundamental"]["calendar_note"] == "nüsxə göstərilir"
+
+
+def test_idea_paused_after_stop(tmp_path, monkeypatch):
+    """Stopdan sonra fasilə: həmin üslub/istiqamət ideyası saytda göstərilmir, fasilə qeyd olunur."""
+    import json
+
+    import goldbt.cli as cli
+
+    cfg = load_config()
+    cfg.setup = {k: v for k, v in cfg.setup.items() if k != "by_horizon"}  # sintetik datada ideya olsun deyə
+    ctx0 = run_analysis(cfg, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True)
+    paused = [s for s in ctx0.setups if s.horizon_key in ("intraday", "swing")]
+    assert paused, "sintetik datada intraday/swing ideyası olmalıdır"
+    s = paused[0]
+    closed = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    journal = [{"id": "x", "horizon": s.horizon_key, "direction": s.direction, "status": "closed", "outcome": "sl",
+                "closed_at": closed, "risk": 5.0, "opened": closed, "checked": closed, "result_r": -1.0}]
+    state_path = tmp_path / "s.json"
+    state_path.write_text(json.dumps({"journal": journal}), encoding="utf-8")
+    monkeypatch.setattr(cli, "run_analysis", lambda *a, **k: run_analysis(
+        cfg, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True))
+    monkeypatch.setattr(cli, "restore_from_site", lambda prev, url: prev)
+    assert main(["analyze", "--mode", "print", "--no-ai", "--no-send",
+                 "--out", str(tmp_path / "out"), "--state", str(state_path)]) == 0
+    latest = json.loads((tmp_path / "out" / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
+    keys = {f"{x['horizon_key']}:{x['direction']}" for x in latest["setups"]}
+    assert f"{s.horizon_key}:{s.direction}" not in keys
+    assert [(p["horizon_key"], p["direction"]) for p in latest["paused"]] == [(s.horizon_key, s.direction)]
+    assert latest["paused"][0]["until"] > closed
