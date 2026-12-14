@@ -45,12 +45,12 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 Bot özü (cədvəllə) analiz etmir: yeni analiz üçün "Qrafik" bölməsində, qrafikin altındakı **"Yeni analiz et"** düyməsini basın
 (aşağıda: "Analiz düyməsi"). Açıq səhifə 5 dəqiqədən bir yeni datanı da yoxlayır, başqa cihazdan başladılan analiz də görünür.
 
-Səhifə yuxarıda sabit qalan **bölmə tabları** ilə açılır: Ümumi, Qrafik, İdeyalar, Jurnal, Fundamental, Yoxlama.
-Qiymət və ümumi qiymətləndirmə tab zolağında həmişə görünür, İdeyalar tabında hazırkı ideyaların sayı yazılır.
-Qrafik bölməsində qrafikin altında ideyaların qısa siyahısı (giriş, SL, TP) var: sətrə basanda ideyanın taymfreymi açılır.
-İdeya kartındakı "… qrafikində göstər" düyməsi də birbaşa Qrafik bölməsinə keçir.
-Son açılan bölmə brauzerdə yadda qalır. Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/#qrafik`).
-Tablar arasında klaviaturada ← → oxları ilə keçmək olar.
+Səhifənin yuxarısında ümumi qiymətləndirmə və ticarət üslubları var. Onların altında, qrafikin üstündə **bölmə tabları** var: Qrafik, İdeyalar, Jurnal, Fundamental, Yoxlama.
+Tab dəyişəndə yalnız qrafikin yerindəki məzmun dəyişir, yuxarı-aşağı sürüşdürmək lazım olmur. İdeyalar tabında hazırkı ideyaların sayı yazılır.
+Səhifə həmişə Qrafik tabı ilə açılır. Qrafik tabında həmçinin pivotlar, Claude şərhi və son 2 həftənin tarixçəsi var.
+Qrafikin altında ideyaların qısa siyahısı (giriş, SL, TP) göstərilir: sətrə basanda ideyanın taymfreymi açılır.
+İdeya kartındakı "… qrafikində göstər" düyməsi də birbaşa Qrafik tabına keçir.
+Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/#ideyalar`). Tablar arasında klaviaturada ← → oxları ilə keçmək olar.
 
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.

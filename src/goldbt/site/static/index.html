@@ -23,67 +23,45 @@
     </div>
   </header>
 
-  <!-- Bölmələr: səhifə uzun olduğu üçün hər bölmə öz tabındadır; zolaq yuxarıda sabit qalır. -->
-  <div class="sections" id="sections">
-    <div class="wrap sections__row">
+  <main id="main" class="wrap">
+    <p class="load-error" id="load-error" hidden></p>
+
+    <section class="hero" aria-labelledby="verdict">
+      <div class="ingot" aria-hidden="true">
+        <div class="ingot__top"></div>
+        <div class="ingot__face">
+          <span class="ingot__price" id="ingot-price">0000.00</span>
+          <span class="ingot__stamp">XAU/USD</span>
+        </div>
+      </div>
+      <div class="verdict">
+        <p class="verdict__kicker">Ümumi qiymətləndirmə</p>
+        <h1 class="verdict__label" id="verdict">…</h1>
+        <div class="scale scale--lg" id="bias-scale"></div>
+        <dl class="verdict__parts" id="verdict-parts"></dl>
+        <p class="verdict__price"><span class="sr-only">Cari qiymət: </span><span id="price-text"></span></p>
+        <p class="risk" id="event-risk" hidden></p>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="h-horizons">
+      <h2 id="h-horizons">Ticarət üslubu üzrə</h2>
+      <p class="lede">Hər üslub öz taymfreym qrupunun çəkili balıdır. Uyğunluq: qrupdakı taymfreymlərin neçəsi eyni istiqamətdədir.</p>
+      <div class="horizons" id="horizons"></div>
+    </section>
+
+    <!-- Bölmələr qrafikin üstündədir: tab dəyişəndə yalnız bu hissə dəyişir, yuxarıdakı ümumi qiymətləndirmə yerində qalır. -->
+    <div class="sections" id="sections">
       <div class="sections__tabs" role="tablist" aria-label="Bölmələr" id="sec-tabs">
-        <button type="button" class="sectab" role="tab" id="t-umumi" aria-controls="p-umumi" aria-selected="true">Ümumi</button>
-        <button type="button" class="sectab" role="tab" id="t-qrafik" aria-controls="p-qrafik" aria-selected="false" tabindex="-1">Qrafik</button>
+        <button type="button" class="sectab" role="tab" id="t-qrafik" aria-controls="p-qrafik" aria-selected="true">Qrafik</button>
         <button type="button" class="sectab" role="tab" id="t-ideyalar" aria-controls="p-ideyalar" aria-selected="false" tabindex="-1">İdeyalar<span class="sectab__count" id="ideas-count"></span></button>
         <button type="button" class="sectab" role="tab" id="t-jurnal" aria-controls="p-jurnal" aria-selected="false" tabindex="-1">Jurnal</button>
         <button type="button" class="sectab" role="tab" id="t-fundamental" aria-controls="p-fundamental" aria-selected="false" tabindex="-1">Fundamental</button>
         <button type="button" class="sectab" role="tab" id="t-yoxlama" aria-controls="p-yoxlama" aria-selected="false" tabindex="-1">Yoxlama</button>
       </div>
-      <p class="quote" id="quote"><span class="sr-only">Qiymət və ümumi qiymətləndirmə: </span><span class="quote__price" id="quote-price"></span><span class="quote__bias" id="quote-bias"></span></p>
-    </div>
-  </div>
-
-  <main id="main" class="wrap">
-    <p class="load-error" id="load-error" hidden></p>
-
-    <div class="panel" role="tabpanel" id="p-umumi" aria-labelledby="t-umumi" tabindex="0">
-      <section class="hero" aria-labelledby="verdict">
-        <div class="ingot" aria-hidden="true">
-          <div class="ingot__top"></div>
-          <div class="ingot__face">
-            <span class="ingot__price" id="ingot-price">0000.00</span>
-            <span class="ingot__stamp">XAU/USD</span>
-          </div>
-        </div>
-        <div class="verdict">
-          <p class="verdict__kicker">Ümumi qiymətləndirmə</p>
-          <h1 class="verdict__label" id="verdict">…</h1>
-          <div class="scale scale--lg" id="bias-scale"></div>
-          <dl class="verdict__parts" id="verdict-parts"></dl>
-          <p class="verdict__price"><span class="sr-only">Cari qiymət: </span><span id="price-text"></span></p>
-          <p class="risk" id="event-risk" hidden></p>
-        </div>
-      </section>
-
-      <section class="block" aria-labelledby="h-horizons">
-        <h2 id="h-horizons">Ticarət üslubu üzrə</h2>
-        <p class="lede">Hər üslub öz taymfreym qrupunun çəkili balıdır. Uyğunluq: qrupdakı taymfreymlərin neçəsi eyni istiqamətdədir.</p>
-        <div class="horizons" id="horizons"></div>
-      </section>
-
-      <section class="block commentary" aria-labelledby="h-ai">
-        <h2 id="h-ai">Claude şərhi</h2>
-        <div class="commentary__body" id="commentary"></div>
-      </section>
-
-      <section class="block" aria-labelledby="h-history">
-        <h2 id="h-history">Son iki həftə</h2>
-        <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət: analiz olunan hər saat üçün bir nöqtə (son analiz).</p>
-        <div class="chart chart--history" id="history" role="img" aria-label="Bal və qiymət tarixçəsi"></div>
-        <ul class="legend">
-          <li><i style="background:#4DB89A"></i>Bal, alış tərəfi (sağ şkala)</li>
-          <li><i style="background:#D9596B"></i>Bal, satış tərəfi</li>
-          <li><i style="background:#E0B44C"></i>Qiymət (sol şkala)</li>
-        </ul>
-      </section>
     </div>
 
-    <div class="panel" role="tabpanel" id="p-qrafik" aria-labelledby="t-qrafik" tabindex="0" hidden>
+    <div class="panel" role="tabpanel" id="p-qrafik" aria-labelledby="t-qrafik" tabindex="0">
       <section class="block" aria-labelledby="h-chart">
         <div class="block__head">
           <h2 id="h-chart">Qrafik və taymfreymlər</h2>
@@ -142,6 +120,22 @@
       <section class="block" aria-labelledby="h-levels">
         <h2 id="h-levels">Pivot səviyyələri</h2>
         <div class="pivots" id="pivots"></div>
+      </section>
+
+      <section class="block commentary" aria-labelledby="h-ai">
+        <h2 id="h-ai">Claude şərhi</h2>
+        <div class="commentary__body" id="commentary"></div>
+      </section>
+
+      <section class="block" aria-labelledby="h-history">
+        <h2 id="h-history">Son iki həftə</h2>
+        <p class="lede">Ümumi bal (sıfırdan yuxarı alış, aşağı satış) və qiymət: analiz olunan hər saat üçün bir nöqtə (son analiz).</p>
+        <div class="chart chart--history" id="history" role="img" aria-label="Bal və qiymət tarixçəsi"></div>
+        <ul class="legend">
+          <li><i style="background:#4DB89A"></i>Bal, alış tərəfi (sağ şkala)</li>
+          <li><i style="background:#D9596B"></i>Bal, satış tərəfi</li>
+          <li><i style="background:#E0B44C"></i>Qiymət (sol şkala)</li>
+        </ul>
       </section>
     </div>
 

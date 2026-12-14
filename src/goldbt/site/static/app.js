@@ -141,9 +141,6 @@
     v.textContent = L.bias.label;
     v.className = "verdict__label " + tone(L.bias.score);
     fill($("bias-scale"), scaleBar(L.bias.score, { lg: true, labels: true }));
-    const qb = $("quote-bias");
-    qb.className = "quote__bias " + tone(L.bias.score);
-    fill(qb, L.bias.label, h("small", {}, signed(L.bias.score)));
     $("bias-scale").setAttribute("aria-label", `Ümumi bal ${signed(L.bias.score)} (−100 ilə +100 arası)`);
 
     const f = L.fundamental;
@@ -181,7 +178,6 @@
     const L = S.latest;
     const live = livePrice();
     $("ingot-price").textContent = px(curPrice());
-    $("quote-price").textContent = px(curPrice());
     const at = `${px(L.price)} (${when(L.generated_utc)})`;
     if (live !== null) {
       const t = S.liveBars.t[S.liveBars.t.length - 1] + 60;
@@ -1308,14 +1304,13 @@
     S.hist.chart.timeScale().fitContent();
   }
 
-  // ---------- bölmələr: yuxarıdakı tablar ----------
-  const PANELS = ["umumi", "qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"];
-  const TAB_KEY = "goldbt.tab";
+  // ---------- bölmələr: qrafikin üstündəki tablar ----------
+  // Qrafik tabı əsasdır: səhifə həmişə onunla açılır, başqa bölməyə yalnız ünvandakı # ilə (məs. #ideyalar).
+  const PANELS = ["qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"];
+  try { localStorage.removeItem("goldbt.tab"); } catch { /* yaddaş bağlıdır */ }
   function initialPanel() {
     const hash = location.hash.slice(1);
-    if (PANELS.includes(hash)) return hash;
-    try { const v = localStorage.getItem(TAB_KEY); if (PANELS.includes(v)) return v; } catch { /* yaddaş bağlıdır */ }
-    return "umumi";
+    return PANELS.includes(hash) ? hash : "qrafik";
   }
   function setPanel(name, { init = false } = {}) {
     if (!PANELS.includes(name)) return;
@@ -1328,25 +1323,25 @@
       tab.tabIndex = on ? 0 : -1;
       $("p-" + p).hidden = !on;
     }
-    try { localStorage.setItem(TAB_KEY, name); } catch { /* yaddaş bağlıdır */ }
     const url = new URL(location.href);
-    url.hash = name;
+    url.hash = name === "qrafik" ? "" : name;
     history.replaceState(null, "", url);
-    // Aşağıda olanda yeni bölmə başdan, tab zolağının altından görünsün.
-    const top = $("top").offsetTop + $("top").offsetHeight;
-    if (!init && changed && scrollY > top) scrollTo({ top, behavior: "auto" });
+    // Tab zolağı ekrandan yuxarıda qalıbsa, yeni bölmə zolaqdan başlayaraq görünsün.
+    const bar = $("sections");
+    const top = bar.getBoundingClientRect().top;
+    if (!init && changed && top < 0) scrollTo({ top: scrollY + top, behavior: "auto" });
     // Mobildə aktiv tab zolaqda görünən yerə sürüşsün (səhifə yerində qalır).
     const list = $("sec-tabs");
     const lr = list.getBoundingClientRect();
     const tr = $("t-" + name).getBoundingClientRect();
     if (tr.left < lr.left) list.scrollLeft -= lr.left - tr.left + 16;
     else if (tr.right > lr.right) list.scrollLeft += tr.right - lr.right + 16;
-    if (!changed) return;
+    if (!changed || name !== "qrafik") return;
     // Gizli bölmədə qurulmuş qrafiklər görünəndə ölçü alır: son barlara yenidən fokuslanırıq.
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!S.latest) return;
-      if (name === "qrafik" && S.view === "bot" && S.chart) renderChart();
-      if (name === "umumi" && S.hist) S.hist.chart.timeScale().fitContent();
+      if (S.view === "bot" && S.chart) renderChart();
+      if (S.hist) S.hist.chart.timeScale().fitContent();
     }));
   }
   function openTradeForm() {
@@ -1366,7 +1361,7 @@
       setPanel(PANELS[j]);
       $("t-" + PANELS[j]).focus();
     });
-    addEventListener("hashchange", () => { const n = location.hash.slice(1); if (PANELS.includes(n)) setPanel(n); });
+    addEventListener("hashchange", () => setPanel(initialPanel()));
     setPanel(initialPanel(), { init: true });
   }
 

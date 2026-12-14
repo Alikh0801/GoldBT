@@ -54,21 +54,18 @@ button { font: inherit; color: inherit; }
 .status .dot--open { background: var(--buy); }
 .status .dot--late { background: var(--gold); }
 
-/* ---------- bölmələr: yuxarıda sabit tab zolağı ---------- */
-.sections {
-  position: sticky; top: 0; z-index: 20;
-  background: rgba(16, 27, 51, 0.96); border-bottom: 1px solid var(--rule);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-}
-.sections__row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
-.sections__tabs { display: flex; gap: var(--s-1); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* ---------- bölmələr: qrafikin üstündəki tablar ---------- */
+/* Zolaq səhifə axınındadır (sabit deyil): yuxarıdakı ümumi qiymətləndirmə hər tabda yerində qalır. */
+.sections { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-top: var(--s-2); }
+.sections__tabs { display: flex; gap: var(--s-1); overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; }
 .sections__tabs::-webkit-scrollbar { display: none; }
 /* Aktiv bölmə: dəftər səhifəsinin indeks qulağı kimi altdan qızılı xətt. */
 .sectab {
-  flex: none; display: inline-flex; align-items: center; gap: 0.4rem;
+  flex: none; display: inline-flex; align-items: center; gap: 0.45rem;
   border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer;
-  padding: 0.95rem 0.9rem 0.8rem; color: var(--pewter); font: 500 0.9375rem/1.2 var(--sans); white-space: nowrap;
+  padding: 1rem 1.1rem 0.85rem; color: var(--pewter); font: 500 1rem/1.2 var(--sans); white-space: nowrap;
 }
+.sectab:first-child { padding-left: 0.25rem; }
 .sectab:hover { color: var(--parchment); }
 .sectab[aria-selected="true"] { color: var(--parchment); font-weight: 600; border-bottom-color: var(--gold); }
 .sectab:focus-visible { outline-offset: -3px; }
@@ -77,15 +74,11 @@ button { font: inherit; color: inherit; }
   background: var(--gold); color: var(--vault); font-size: 0.75rem; font-weight: 700; line-height: 1.2; text-align: center;
 }
 .sectab__count:empty { display: none; }
-.quote { flex: none; display: flex; align-items: baseline; gap: var(--s-3); white-space: nowrap; }
-.quote__price { font: 650 1.25rem/1 var(--serif); font-variation-settings: "opsz" 72; color: var(--gold); }
-.quote__bias { font-weight: 600; font-size: 0.9375rem; }
-.quote__bias small { font-weight: 500; margin-left: 0.3rem; }
 .panel[hidden] { display: none; }
 .panel:focus-visible { outline-offset: 6px; }
-.panel > .block:first-child { border-top: 0; }
-/* Bölmə daxilinə keçid edəndə hədəf sabit zolağın altında qalmasın. */
-.block, .mytrade, .chartbox { scroll-margin-top: 4.5rem; }
+/* Tab zolağının altındakı ilk bölmə: ayırıcı xətti zolaq özü çəkir. */
+.panel > .block:first-child { border-top: 0; padding-top: var(--s-5); }
+.mytrade { scroll-margin-top: var(--s-4); }
 
 .load-error { margin-top: var(--s-5); padding: var(--s-3) var(--s-4); border-left: 3px solid var(--sell); background: var(--ledger); }
 
@@ -445,14 +438,11 @@ button { font: inherit; color: inherit; }
   .tfdetail { grid-template-columns: 1fr; }
   .chart { height: 360px; }
   .top__row { flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-block: var(--s-2); }
-  /* Mobil: qiymət xətti tabların üstündə, tablar sürüşdürülür. */
-  .sections__row { flex-direction: column-reverse; align-items: stretch; gap: 0; }
-  .sections .wrap { width: 100%; }
+  /* Mobil: tablar ekranın kənarına qədər uzanır və sürüşdürülür. */
+  .sections { margin-inline: -0.75rem; }
   .sections__tabs { padding-inline: 0.75rem; scroll-padding-inline: 0.75rem; }
-  .sectab { padding: 0.75rem 0.65rem 0.65rem; font-size: 0.875rem; }
-  .quote { justify-content: space-between; padding: 0.45rem 0.75rem 0; }
-  .quote__price { font-size: 1.0625rem; }
-  .quote__bias { font-size: 0.875rem; }
+  .sectab { padding: 0.85rem 0.75rem 0.7rem; font-size: 0.9375rem; }
+  .sectab:first-child { padding-left: 0; }
   .chartidea { grid-template-columns: 3.6rem 1fr; }
   .chartidea__lv { grid-column: 1 / -1; }
   .status { text-align: left; }

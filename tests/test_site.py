@@ -33,11 +33,14 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'id="mytrade"' in html and 'id="mt-entry"' in html and 'id="mt-sl"' in html and 'id="mt-tp"' in html
     assert 'id="mt-style"' in html  # izləyici üçün üslub seçimi
     assert 'id="riskcalc"' not in html  # lot hesabı silinib
-    # Bölmələr: yuxarıda tablar, hər tabın öz paneli; Qrafik bölməsində ideyaların qısa siyahısı.
+    # Bölmələr: tablar qrafikin üstündədir (başlıqda yox); ümumi qiymətləndirmə və üslublar tablardan yuxarıda qalır.
     assert 'role="tablist"' in html
-    for name in ("umumi", "qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"):
+    for name in ("qrafik", "ideyalar", "jurnal", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
-    assert 'id="chart-ideas"' in html and 'id="quote-price"' in html and 'id="ideas-count"' in html
+    assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html
+    assert html.index('id="h-horizons"') < html.index('role="tablist"') < html.index('id="h-chart"')
+    assert html.index("<header") < html.index("</header>") < html.index('role="tablist"')
+    assert 'id="chart-ideas"' in html and 'id="ideas-count"' in html
     data = json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
