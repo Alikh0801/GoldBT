@@ -60,10 +60,10 @@
       </div>
       <div class="chartgrid">
         <div class="chartbox">
-          <div class="chart" id="tv"></div>
-          <div class="chart" id="chart" role="img" aria-label="Şam qrafiki" hidden></div>
-          <ul class="legend" id="chart-legend" hidden></ul>
-          <p class="legend" id="tv-note">Canlı qrafik TradingView-dan gəlir (OANDA:XAUUSD), qiymət real vaxtda yenilənir. Dəstək, müqavimət və ideyaların SL/TP xətləri "Analiz xətləri" görünüşündədir. Bu şamlar saatlıq analizlə yenilənir.</p>
+          <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
+          <div class="chart" id="tv" hidden></div>
+          <ul class="legend" id="chart-legend"></ul>
+          <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri və ideyaların SL/TP xətləri "Botun qrafiki" görünüşündədir.</p>
         </div>
         <div class="tftable-wrap">
           <table class="tftable" id="tf-table">
@@ -80,6 +80,13 @@
       <h2 id="h-ideas">Ticarət ideyaları</h2>
       <p class="lede">Avtomatik əməliyyat açılmır. İdeya yalnız üslub qrupu güclü və razılaşmış olanda görünür.</p>
       <div class="ideas" id="ideas"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-journal">
+      <h2 id="h-journal">İdeyaların nəticəsi</h2>
+      <p class="lede">Bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla nəticəsini yoxlayır. Səviyyələr ideya ilk göründüyü andakı kimi saxlanır.</p>
+      <div id="journal"></div>
+      <p class="note">Hesab qaydası: giriş ideyanın verildiyi andakı qiymətdir. TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir). TP1 alınanda yarısı bağlanır, stop girişə çəkilir; qalan yarısı TP2-də və ya girişdə bağlanır. Eyni şamda həm stop, həm TP1 olarsa stop sayılır.</p>
     </section>
 
     <section class="block" aria-labelledby="h-macro">
@@ -119,12 +126,18 @@
         <li><i style="background:#E0B44C"></i>Qiymət (sol şkala)</li>
       </ul>
     </section>
+
+    <section class="block" aria-labelledby="h-backtest">
+      <h2 id="h-backtest">Keçmiş data yoxlaması</h2>
+      <p class="lede">Botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılıb: hər bağlanmış barda yalnız o ana qədərki data ilə. Fundamental bal keçmiş üçün hesablanmır, spred və komissiya nəzərə alınmayıb. Yoxlama həftədə bir dəfə yenilənir.</p>
+      <div id="backtest"></div>
+    </section>
   </main>
 
   <footer class="foot">
     <div class="wrap">
       <p>Bu səhifə avtomatik analizdir, maliyyə məsləhəti deyil. Qərar və risk sizindir.</p>
-      <p>Analiz üçün qiymət datası Twelve Data, makro data FRED və CFTC, təqvim ForexFactory. Canlı qrafik TradingView vidcetidir, analiz qrafiki TradingView Lightweight Charts ilə qurulur.</p>
+      <p>Qiymət datası Twelve Data (canlı qiymət dəqiqədə bir yenilənir), makro data FRED və CFTC, təqvim ForexFactory. Botun qrafiki TradingView Lightweight Charts ilə qurulur, ikinci görünüş TradingView vidcetidir.</p>
     </div>
   </footer>
 

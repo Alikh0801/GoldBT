@@ -72,3 +72,55 @@ def test_full_run_without_telegram_secrets_does_not_fail(tmp_path, monkeypatch):
     assert rc == 0
     assert (tmp_path / "out" / "site" / "data" / "latest.json").exists()
     assert (tmp_path / "out" / "deploy.flag").exists()
+
+
+def test_forming_bars_and_journal_files(tmp_path):
+    from goldbt.site.build import forming_bars, journal_payload
+
+    cfg, ctx = _ctx()
+    forming = forming_bars(ctx.raw, list(cfg.timeframes), ctx.now)
+    candles = candles_payload(ctx.frames, list(cfg.timeframes), ctx.raw, ctx.now)
+    for tf in ("M15", "H1", "H4", "D1"):
+        f = candles[tf]["forming"]
+        assert f is not None and f == forming[tf]
+        assert f["t"] > candles[tf]["t"][-1]  # bağlanmış barlardan sonra
+        assert f["l"] <= min(f["o"], f["c"]) and f["h"] >= max(f["o"], f["c"])
+    latest = latest_payload(ctx, cfg, None, None)
+    site = build_site(tmp_path / "site", latest, candles, [], journal=journal_payload([], cfg),
+                      backtest={"generated_utc": "2026-12-14T08:00:00Z", "calibration": [], "simulation": []})
+    j = json.loads((site / "data" / "journal.json").read_text(encoding="utf-8"))
+    assert j["entries"] == [] and j["stats"]["all"]["closed"] == 0
+    assert json.loads((site / "data" / "backtest.json").read_text(encoding="utf-8"))["simulation"] == []
+    assert (site / "api" / "live.js").exists()
+
+
+def test_restore_from_site(monkeypatch):
+    import requests
+
+    from goldbt.state import restore_from_site
+
+    payloads = {
+        "journal.json": {"entries": [{"id": "x"}]},
+        "history.json": [{"t": "2026-12-14T08:00:00Z"}],
+        "backtest.json": {"generated_utc": "2026-12-14T08:00:00Z"},
+    }
+
+    class Resp:
+        def __init__(self, data):
+            self.status_code, self._data = 200, data
+
+        def json(self):
+            return self._data
+
+    calls = []
+
+    def fake_get(url, timeout):
+        calls.append(url)
+        return Resp(payloads[url.rsplit("/", 1)[1]])
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    out = restore_from_site({"history": []}, "https://goldbt.vercel.app")
+    assert out["journal"] == [{"id": "x"}] and out["backtest"]["generated_utc"]
+    assert out["history"] == []  # mövcud olan üzərinə yazılmır
+    assert len(calls) == 2
+    assert restore_from_site({"x": 1}, None) == {"x": 1}

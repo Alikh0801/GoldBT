@@ -12,6 +12,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from goldbt.config import FETCH_TO_TF, RESAMPLED
+from goldbt.data.candles import TF_PERIOD, merge_weekend_daily, resample_ohlc
+from goldbt.journal import MAX_HOURS, stats
 from goldbt.technical import indicators as ind
 
 STATIC = Path(__file__).parent / "static"
@@ -49,8 +52,31 @@ def _round(values, nd: int = 2) -> list:
     return [None if v is None or not math.isfinite(v) else round(float(v), nd) for v in values]
 
 
-def candles_payload(frames: dict[str, pd.DataFrame], tfs: list[str], bars: int = CANDLE_BARS) -> dict:
-    """Hər TF üçün son barlar + EMA-lar + Supertrend (sütunlu formatda, yığcam)."""
+def forming_bars(raw: dict[str, pd.DataFrame], tfs: list[str], now: pd.Timestamp) -> dict:
+    """Analiz anında hələ bağlanmamış bar (hər TF üçün). Sayt onu canlı qiymətlə davam etdirir."""
+    base = {FETCH_TO_TF[i]: df for i, df in raw.items() if i in FETCH_TO_TF and not df.empty}
+    if "D1" in base:
+        base["D1"] = merge_weekend_daily(base["D1"])
+    out = {}
+    for tf in tfs:
+        if tf in base:
+            df = base[tf]
+        elif tf in RESAMPLED and RESAMPLED[tf][0] in base:
+            df = resample_ohlc(base[RESAMPLED[tf][0]], tf)
+        else:
+            continue
+        if df.empty or df.index[-1] + TF_PERIOD[tf] <= now:
+            continue
+        row = df.iloc[-1]
+        out[tf] = {"t": int(df.index[-1].timestamp()),
+                   **{k: round(float(row[c]), 2) for k, c in (("o", "open"), ("h", "high"), ("l", "low"), ("c", "close"))}}
+    return out
+
+
+def candles_payload(frames: dict[str, pd.DataFrame], tfs: list[str], raw: dict[str, pd.DataFrame] | None = None,
+                    now: pd.Timestamp | None = None, bars: int = CANDLE_BARS) -> dict:
+    """Hər TF üçün son bağlanmış barlar + EMA-lar + Supertrend (sütunlu, yığcam) və formalaşan bar."""
+    forming = forming_bars(raw, tfs, now) if raw is not None and now is not None else {}
     out = {}
     for tf in tfs:
         df = frames.get(tf)
@@ -75,8 +101,20 @@ def candles_payload(frames: dict[str, pd.DataFrame], tfs: list[str], bars: int =
             "ema200": _round(e200.iloc[idx]) if len(df) >= 200 else [None] * len(tail),
             "st_up": _round(np.where(st_dir > 0, st_line, np.nan)),
             "st_dn": _round(np.where(st_dir < 0, st_line, np.nan)),
+            "forming": forming.get(tf),
         }
+        f = forming.get(tf)
+        if f and out[tf]["t"] and f["t"] <= out[tf]["t"][-1]:
+            out[tf]["forming"] = None
     return out
+
+
+def journal_payload(journal: list[dict], cfg) -> dict:
+    return clean({
+        "entries": journal,
+        "stats": stats(journal, [(h.key, h.name) for h in cfg.horizons]),
+        "max_hours": {**MAX_HOURS, **(cfg.journal.get("max_hours") or {})},
+    })
 
 
 def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> dict:
@@ -152,7 +190,8 @@ def append_history(history: list[dict], point: dict, limit: int = HISTORY_POINTS
     return hist[-limit:]
 
 
-def build_site(out_dir: str | Path, latest: dict, candles: dict, history: list[dict]) -> Path:
+def build_site(out_dir: str | Path, latest: dict, candles: dict, history: list[dict],
+               journal: dict | None = None, backtest: dict | None = None) -> Path:
     out = Path(out_dir)
     if out.exists():
         shutil.rmtree(out)
@@ -163,4 +202,7 @@ def build_site(out_dir: str | Path, latest: dict, candles: dict, history: list[d
     (data / "latest.json").write_text(json.dumps(latest, **dump), encoding="utf-8")
     (data / "candles.json").write_text(json.dumps(clean(candles), **dump), encoding="utf-8")
     (data / "history.json").write_text(json.dumps(clean(history), **dump), encoding="utf-8")
+    (data / "journal.json").write_text(json.dumps(clean(journal or {"entries": []}), **dump), encoding="utf-8")
+    if backtest:
+        (data / "backtest.json").write_text(json.dumps(clean(backtest), **dump), encoding="utf-8")
     return out

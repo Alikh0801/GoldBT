@@ -23,7 +23,7 @@ dev = ["pytest>=8"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-goldbt = ["site/static/*", "site/static/vendor/*"]
+goldbt = ["site/static/*", "site/static/vendor/*", "site/static/api/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

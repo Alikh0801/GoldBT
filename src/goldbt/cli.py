@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from pathlib import Path
@@ -11,18 +12,22 @@ import pandas as pd
 
 from goldbt.analysis import ai_payload, run_analysis
 from goldbt.config import load_config
+from goldbt.journal import update_journal
 from goldbt.report import telegram_msg as tm
-from goldbt.site.build import HISTORY_POINTS, append_history, build_site, candles_payload, history_point, latest_payload
-from goldbt.state import alert_reasons, load_state, save_state, setup_keys
+from goldbt.site.build import (HISTORY_POINTS, append_history, build_site, candles_payload, history_point,
+                               journal_payload, latest_payload)
+from goldbt.state import alert_reasons, load_state, restore_from_site, save_state, setup_keys
 
 log = logging.getLogger("goldbt")
 
 
-def decide(mode: str, ctx, cfg, prev: dict) -> tuple[str, list[str]]:
-    """Nə göndərilməli: 'full', 'alert' və ya 'none'."""
+def decide(mode: str, ctx, cfg, prev: dict, extra: list[str] | None = None) -> tuple[str, list[str]]:
+    """Nə göndərilməli: 'full', 'alert' və ya 'none'. extra: jurnal hadisələri."""
     names = {h.key: h.name for h in cfg.horizons}
     reasons, new_keys = alert_reasons(prev, ctx.bias_label, setup_keys(ctx.setups), cfg.alerts, names)
     ctx.new_setup_keys = new_keys
+    if extra and cfg.alerts.get("on_idea_result", True):
+        reasons = reasons + list(extra)
     if mode == "full":
         return "full", reasons
     if mode == "print":
@@ -98,7 +103,17 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     now = pd.Timestamp.now(tz="UTC")
     ctx = run_analysis(cfg, now=now, offline=args.offline, fundamentals=not args.no_fundamentals)
     prev = load_state(args.state)
-    action, reasons = decide(args.mode, ctx, cfg, prev)
+    if not args.offline:
+        prev = restore_from_site(prev, cfg.site_url)
+
+    # ---------- ideya jurnalı ----------
+    record = not args.offline and (ctx.market_open or args.mode == "full")
+    journal, journal_events = update_journal(
+        prev.get("journal", []), ctx.frames, ctx.setups, now, ctx.price,
+        cfg.journal.get("max_hours"), record=record and args.mode != "print")
+    if args.offline:  # sintetik data ilə jurnal saxlanmır
+        journal, journal_events = [], []
+    action, reasons = decide(args.mode, ctx, cfg, prev, journal_events)
     log.info("Bias: %s (%+.1f) | texniki %+.1f | fundamental %s | qərar: %s %s",
              ctx.bias_label, ctx.bias_score, ctx.tech.score, ctx.fund.score, action, reasons)
 
@@ -119,12 +134,12 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     (out / "summary.md").write_text(tm.to_markdown(tm.full_report(ctx)), encoding="utf-8")
 
     # ---------- sayt ----------
-    record = not args.offline and (ctx.market_open or action == "full")
     history = prev.get("history", [])
     if record or args.offline:
         history = append_history(history, history_point(ctx), int(cfg.site.get("history_points", HISTORY_POINTS)))
     build_site(out / "site", latest_payload(ctx, cfg, commentary, cfg.site_url),
-               candles_payload(ctx.frames, list(cfg.timeframes)), history)
+               candles_payload(ctx.frames, list(cfg.timeframes), ctx.raw, ctx.now), history,
+               journal=journal_payload(journal, cfg), backtest=prev.get("backtest"))
     flag = out / "deploy.flag"
     deploy = ctx.market_open or action == "full" or prev.get("market_open") != ctx.market_open
     if deploy:
@@ -138,6 +153,8 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     if not args.offline:
         state = dict(prev)
         state.update(market_open=ctx.market_open, commentary=commentary, history=history)
+        if args.mode != "print":
+            state["journal"] = journal
         # Bias və ideyalar yalnız bazar açıq olanda və ya tam keçiddə yenilənir.
         if record:
             state.update(bias_label=ctx.bias_label, bias_score=ctx.bias_score,
@@ -155,6 +172,42 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_backtest(args: argparse.Namespace) -> int:
+    from goldbt.backtest import fetch_history, is_stale, run_backtest
+    from goldbt.data.candles import synthetic_raw
+
+    cfg = load_config(args.config)
+    now = pd.Timestamp.now(tz="UTC")
+    state = load_state(args.state)
+    if not args.offline:
+        state = restore_from_site(state, cfg.site_url)
+    if not is_stale(state.get("backtest"), now, args.max_age_days):
+        log.info("Backtest təzədir (%s), keçilir", state["backtest"]["generated_utc"])
+        return 0
+    if args.offline:
+        sizes = {"15min": 1500, "1h": 1500, "1day": 2500}
+        cfg.fetch = {k: v for k, v in sizes.items()}
+        raw = synthetic_raw(cfg, now)
+        result = run_backtest(cfg, raw, now, window=300, warmup=200)
+    else:
+        result = run_backtest(cfg, fetch_history(cfg), now)
+    for c in result["calibration"]:
+        s = c["summary"]
+        log.info("%s, %s sonra: alış balından sonra qalxma %s (n=%d), satış balından sonra düşmə %s (n=%d), ümumi qalxma %s",
+                 c["tf"], s["step"], s["buy_up"], s["buy_n"], s["sell_down"], s["sell_n"], s["base_up"])
+    for sim in result["simulation"]:
+        st = sim["stats"]
+        log.info("%s: %d ideya, TP1 payı %s, orta %sR, cəmi %sR", sim["name"], st["closed"], st["win_rate"],
+                 st["avg_r"], st["total_r"])
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    if not args.offline:
+        state["backtest"] = result
+        save_state(args.state, state)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="goldbt", description="XAUUSD texniki + fundamental analiz botu")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -168,10 +221,18 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--no-ai", action="store_true")
     a.add_argument("--no-fundamentals", action="store_true")
     a.add_argument("--no-send", action="store_true", help="Telegram-a göndərmə, ekrana çap et")
+    b = sub.add_parser("backtest", help="keçmiş data üzərində bal və ideya qaydalarını yoxla")
+    b.add_argument("--config", default="config.yaml")
+    b.add_argument("--state", default="state/state.json")
+    b.add_argument("--max-age-days", type=float, default=7, help="son yoxlama bundan təzədirsə keç (0 = həmişə)")
+    b.add_argument("--out", default=None, help="nəticəni bu JSON faylına da yaz")
+    b.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if args.cmd == "analyze":
         return cmd_analyze(args)
+    if args.cmd == "backtest":
+        return cmd_backtest(args)
     return 1
 
 

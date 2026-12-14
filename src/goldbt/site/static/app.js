@@ -9,13 +9,20 @@
     ema20: "#E0B44C", ema50: "#8FA8E8", ema200: "#C49BE0",
   };
   const REFRESH_MS = 5 * 60 * 1000;
+  const LIVE_MS = 60 * 1000;
   const INTRADAY = new Set(["M1", "M5", "M15", "M30", "H1", "H4"]);
+  const PERIOD_S = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
-  const S = { latest: null, candles: null, history: null, tf: null, chart: null, series: null, lines: [], hist: null, view: "live", tvKey: null };
-  // Canlı qrafik: TradingView vidceti (pulsuz, real vaxt). Analiz xətləri isə öz qrafikimizdədir.
+  const S = {
+    latest: null, candles: null, history: null, journal: null, backtest: null,
+    tf: null, chart: null, series: null, lines: [], liveLine: null, lastShown: null, hist: null,
+    view: "bot", tvKey: null,
+    live: null, liveBars: null, liveTimer: null,
+  };
+  // İkinci görünüş: TradingView vidceti (öz alətləri ilə). Botun xətləri öz qrafikimizdədir.
   const TV_SYMBOL = "OANDA:XAUUSD";
   const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
-  try { const v = localStorage.getItem("goldbt.view"); if (v === "live" || v === "analysis") S.view = v; } catch { /* yaddaş bağlıdır */ }
+  try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
 
   // ---------- kiçik köməkçilər ----------
   const $ = (id) => document.getElementById(id);
@@ -118,8 +125,7 @@
   // ---------- hero ----------
   function renderHero() {
     const L = S.latest;
-    $("ingot-price").textContent = px(L.price);
-    $("price-text").textContent = `Analiz anındakı qiymət: ${px(L.price)} (${when(L.generated_utc)}, yerli vaxt). Canlı qiymət qrafikdədir.`;
+    renderPrice();
     const v = $("verdict");
     v.textContent = L.bias.label;
     v.className = "verdict__label " + tone(L.bias.score);
@@ -139,6 +145,65 @@
     const risk = $("event-risk");
     risk.hidden = !f.event_risk;
     risk.textContent = f.event_risk || "";
+  }
+
+  // ---------- canlı qiymət ----------
+  function liveFresh() {
+    const b = S.liveBars;
+    return Boolean(b && b.t.length && Date.now() / 1000 - b.t[b.t.length - 1] < 15 * 60);
+  }
+  const livePrice = () => (liveFresh() ? S.liveBars.c[S.liveBars.c.length - 1] : null);
+  const curPrice = () => livePrice() ?? S.latest.price;
+  function liveNote() {
+    const L = S.latest;
+    if (!L.market_open) return "Bazar bağlıdır.";
+    const r = S.live && !S.live.ok ? S.live.reason : null;
+    if (r === "budget") return "Canlı yenilənmə bu gün üçün dayandırılıb: günlük sorğu limitinin qalanı saatlıq analizə saxlanılır.";
+    if (r === "no_key") return "Canlı qiymət qoşulmayıb.";
+    if (r || S.live === false) return "Canlı qiymət müvəqqəti alınmadı, dəqiqə sonra yenidən yoxlanacaq.";
+    return "";
+  }
+  function renderPrice() {
+    const L = S.latest;
+    const live = livePrice();
+    $("ingot-price").textContent = px(curPrice());
+    const at = `${px(L.price)} (${when(L.generated_utc)})`;
+    if (live !== null) {
+      const t = S.liveBars.t[S.liveBars.t.length - 1] + 60;
+      $("price-text").textContent = `Canlı qiymət, ${fmtDate(new Date(t * 1000)).split(", ")[1]} yerli vaxtla. Analiz anında: ${at}.`;
+    } else {
+      $("price-text").textContent = `Analiz anındakı qiymət: ${at}, yerli vaxtla. ${liveNote()}`.trim();
+    }
+  }
+  function liveR(e, price) {
+    const sign = e.direction === "ALIŞ" ? 1 : -1;
+    const move = (sign * (price - e.entry)) / e.risk;
+    return e.tp1_hit ? 0.5 * ((sign * (e.tp1 - e.entry)) / e.risk) + 0.5 * move : move;
+  }
+  async function pollLive() {
+    if (document.hidden || !S.latest || !S.latest.market_open) return;
+    try {
+      const r = await fetch("api/live");
+      if (!r.ok) throw new Error(`api/live: ${r.status}`);
+      S.live = await r.json();
+      if (S.live.ok && S.live.bars && S.live.bars.t.length) S.liveBars = S.live.bars;
+    } catch (err) {
+      S.live = false;
+      console.warn(err);
+    }
+    applyLive();
+  }
+  function applyLive() {
+    if (!S.latest) return;
+    renderPrice();
+    liveChart();
+    renderIdeasLive();
+    renderJournal();
+  }
+  function startLive() {
+    if (S.liveTimer) return;
+    pollLive();
+    S.liveTimer = setInterval(pollLive, LIVE_MS);
   }
 
   // ---------- horizons ----------
@@ -170,10 +235,10 @@
 
   function setView(view) {
     S.view = view;
-    try { localStorage.setItem("goldbt.view", view); } catch { /* yaddaş bağlıdır */ }
+    try { localStorage.setItem("goldbt.chart", view); } catch { /* yaddaş bağlıdır */ }
     renderView();
     // Gizli ikən qurulmuş qrafik görünəndə ölçüsünü alır; son barlara yenidən fokuslanırıq.
-    if (view === "analysis") requestAnimationFrame(renderChart);
+    if (view === "bot") requestAnimationFrame(renderChart);
   }
   function tvTimezone() {
     let tz = "Etc/UTC";
@@ -201,14 +266,14 @@
     fill(box, wrap);
   }
   function renderView() {
-    const live = S.view === "live";
-    fill($("view-tabs"), [["live", "Canlı"], ["analysis", "Analiz xətləri"]].map(([v, label]) =>
+    const tv = S.view === "tv";
+    fill($("view-tabs"), [["bot", "Botun qrafiki"], ["tv", "TradingView"]].map(([v, label]) =>
       h("button", { type: "button", class: "tab", "aria-pressed": String(S.view === v), onclick: () => setView(v) }, label)));
-    $("tv").hidden = !live;
-    $("chart").hidden = live;
-    $("chart-legend").hidden = live;
-    $("tv-note").hidden = !live;
-    if (live) renderLive();
+    $("tv").hidden = !tv;
+    $("chart").hidden = tv;
+    $("chart-legend").hidden = tv;
+    $("tv-note").hidden = !tv;
+    if (tv) renderLive();
   }
 
   function renderTabs() {
@@ -274,13 +339,57 @@
       st_up: line(C.buy, 2, LC.LineStyle.Dotted), st_dn: line(C.sell, 2, LC.LineStyle.Dotted),
     };
   }
+  // Bazar günü və şənbə dəqiqələri bazar ertəsinin D1 şamına aiddir (serverdəki kimi).
+  function dayBucket(t) {
+    let d = Math.floor(t / 86400) * 86400;
+    const wd = new Date(d * 1000).getUTCDay();
+    if (wd === 6) d += 2 * 86400;
+    else if (wd === 0) d += 86400;
+    return d;
+  }
+  // Bağlanmış şamlar + analiz anında formalaşan şam + ondan sonrakı canlı 1 dəqiqəlik şamlar (UTC).
+  function barsFor(tf) {
+    const d = S.candles[tf];
+    const bars = d.t.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] }));
+    if (d.forming) bars.push({ time: d.forming.t, open: d.forming.o, high: d.forming.h, low: d.forming.l, close: d.forming.c });
+    const L = S.liveBars;
+    if (!L || !bars.length) return bars;
+    const p = PERIOD_S[tf];
+    for (let i = 0; i < L.t.length; i++) {
+      const mt = L.t[i];
+      const last = bars[bars.length - 1];
+      const bt = p ? Math.floor(mt / p) * p : tf === "D1" ? dayBucket(mt) : (mt >= last.time ? last.time : -1);
+      if (bt < last.time) continue;
+      if (bt === last.time) {
+        last.high = Math.max(last.high, L.h[i]);
+        last.low = Math.min(last.low, L.l[i]);
+        last.close = L.c[i];
+      } else {
+        bars.push({ time: bt, open: L.o[i], high: L.h[i], low: L.l[i], close: L.c[i] });
+      }
+    }
+    return bars;
+  }
+  const shown = (b, intraday) => (intraday ? { ...b, time: tzShift(b.time) } : b);
+  function liveChart() {
+    if (!S.chart || S.view !== "bot" || !S.candles || !S.candles[S.tf]) return;
+    const bars = barsFor(S.tf);
+    if (!bars.length) return;
+    const intraday = INTRADAY.has(S.tf);
+    const from = S.lastShown ?? bars[bars.length - 1].time;
+    for (const b of bars) if (b.time >= from) S.series.candles.update(shown(b, intraday));
+    S.lastShown = bars[bars.length - 1].time;
+    if (S.liveLine) S.liveLine.applyOptions({ price: curPrice(), title: livePrice() !== null ? "Canlı" : "Analiz" });
+  }
   function renderChart() {
     ensureChart();
     const d = S.candles[S.tf];
     const intraday = INTRADAY.has(S.tf);
     const T = d.t.map((t) => (intraday ? tzShift(t) : t));
+    const bars = barsFor(S.tf);
     S.chart.applyOptions({ timeScale: { timeVisible: intraday, secondsVisible: false } });
-    S.series.candles.setData(T.map((t, i) => ({ time: t, open: d.o[i], high: d.h[i], low: d.l[i], close: d.c[i] })));
+    S.series.candles.setData(bars.map((b) => shown(b, intraday)));
+    S.lastShown = bars.length ? bars[bars.length - 1].time : null;
     for (const k of ["ema20", "ema50", "ema200", "st_up", "st_dn"]) {
       S.series[k].setData(T.map((t, i) => (isNum(d[k][i]) ? { time: t, value: d[k][i] } : { time: t })));
     }
@@ -300,8 +409,12 @@
       add(s.tp1, C.buy, "TP1", LC.LineStyle.Solid);
       add(s.tp2, C.buy, "TP2", LC.LineStyle.Solid, 2);
     }
-    add(S.latest.price, C.gold, "Canlı", LC.LineStyle.Solid, 2);
-    const n = d.t.length;
+    S.liveLine = S.series.candles.createPriceLine({
+      price: curPrice(), color: C.gold, title: livePrice() !== null ? "Canlı" : "Analiz",
+      lineStyle: LC.LineStyle.Solid, lineWidth: 2, axisLabelVisible: true,
+    });
+    S.lines.push(S.liveLine);
+    const n = bars.length;
     S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - 140), to: n + 6 });
     $("chart").setAttribute("aria-label", `XAUUSD ${S.tf} şam qrafiki, son ${n} bar`);
 
@@ -309,7 +422,7 @@
     const item = (color, text, dash = false) => h("li", {}, h("i", { class: dash ? "dash" : null, style: dash ? `color:${color}` : `background:${color}` }), text);
     fill($("chart-legend"), [
       item(C.ema20, "EMA 20"), item(C.ema50, "EMA 50"), item(C.ema200, "EMA 200"),
-      item(C.buy, "Supertrend", true), item(C.gold, "Canlı qiymət"),
+      item(C.buy, "Supertrend", true), item(C.gold, "Canlı qiymət (dəqiqədə bir)"),
       item(C.sell, "Müqavimət", true), item(C.buy, "Dəstək", true),
       hasSetup ? item(C.buy, `${S.tf} ideyası: SL və TP xətləri`) : null,
     ]);
@@ -405,8 +518,146 @@
             h("div", {}, h("dt", {}, "TP2"), h("dd", { class: "is-buy" }, px(s.tp2))),
             h("div", {}, h("dt", {}, "Risk, $/unsiya"), h("dd", {}, `${px(s.risk)}`, h("span", { class: "muted" }, ` 1:${rr}`)))),
           track(s),
+          h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
           s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null));
     }));
+    renderIdeasLive();
+  }
+  // İdeya kartında: qiymətin stop və TP1-ə məsafəsi, jurnaldakı nəticə.
+  function renderIdeasLive() {
+    if (!S.latest) return;
+    const p = curPrice();
+    const live = livePrice() !== null;
+    const open = (S.journal && S.journal.entries || []).filter((e) => e.status !== "closed");
+    for (const el of document.querySelectorAll(".idea__live")) {
+      const s = S.latest.setups.find((x) => `${x.horizon_key}:${x.direction}` === el.dataset.key);
+      if (!s) continue;
+      const long = s.direction === "ALIŞ";
+      const toSL = long ? p - s.stop_loss : s.stop_loss - p;
+      const toTP = long ? s.tp1 - p : p - s.tp1;
+      const parts = [`${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(p)}: `];
+      if (toSL <= 0) parts.push("stop səviyyəsi keçilib.");
+      else if (toTP <= 0) parts.push("TP1 səviyyəsi keçilib.");
+      else parts.push(`stopa ${px(toSL)}$, TP1-ə ${px(toTP)}$ qalır.`);
+      const e = open.find((x) => `${x.horizon}:${x.direction}` === el.dataset.key);
+      if (e) parts.push(` Jurnalda ${when(e.opened)} açılıb, giriş ${px(e.entry)}, indi ${signed(liveR(e, p), 2)}R.`);
+      el.textContent = parts.join("");
+    }
+  }
+
+  // ---------- jurnal ----------
+  const OUTCOME = { tp2: "TP2", be: "TP1, sonra giriş", sl: "Stop", expired: "Vaxt bitdi" };
+  const r2 = (x) => (isNum(x) ? `${signed(x, 2)}R` : "—");
+  function statBox(label, value, cls, small) {
+    return h("div", {}, h("dt", {}, label), h("dd", { class: cls || null }, value, small ? h("small", {}, small) : null));
+  }
+  function renderJournal() {
+    const box = $("journal");
+    const J = S.journal;
+    if (!J || !J.entries || !J.entries.length) {
+      fill(box, h("div", { class: "empty" },
+        h("p", {}, "Jurnal yenicə başlayıb."),
+        h("p", {}, "Bot ideya verən kimi burada qeyd olunacaq. Nəticə ideya TP1, TP2 və ya stopa çatanda yazılır.")));
+      return;
+    }
+    const all = J.stats.all;
+    const p = curPrice();
+    const summary = all.closed
+      ? h("dl", { class: "stats" },
+        statBox("Bağlanmış ideya", String(all.closed), null, all.open ? `açıq ${all.open}` : null),
+        statBox("TP1-ə stopdan əvvəl çatan", pct(all.win_rate), null, `${all.wins} / ${all.closed}`),
+        statBox("Orta nəticə", r2(all.avg_r), tone(all.avg_r, 0.01)),
+        statBox("Cəmi", r2(all.total_r), tone(all.total_r, 0.01)))
+      : h("p", { class: "muted" }, `Hələ bağlanmış ideya yoxdur. Açıq ideya: ${all.open}.`);
+
+    const groups = J.stats.by_horizon.filter((g) => g.closed || g.open);
+    const byHorizon = all.closed ? h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
+      h("caption", { class: "sr-only" }, "Üslub üzrə nəticələr"),
+      h("thead", {}, h("tr", {}, ["Üslub", "Bağlanıb", "Açıq", "TP1 payı", "Orta", "Cəmi"].map((x) => h("th", { scope: "col" }, x)))),
+      h("tbody", {}, groups.map((g) => h("tr", {},
+        h("td", {}, g.name), h("td", {}, g.closed), h("td", {}, g.open), h("td", {}, pct(g.win_rate)),
+        h("td", { class: tone(g.avg_r, 0.01) }, r2(g.avg_r)), h("td", { class: tone(g.total_r, 0.01) }, r2(g.total_r))))))) : null;
+
+    const recent = [...J.entries].reverse().slice(0, 12);
+    const rows = recent.map((e) => {
+      const long = e.direction === "ALIŞ";
+      let state, result;
+      if (e.status === "closed") {
+        state = `${OUTCOME[e.outcome] || e.outcome}, ${when(e.closed_at)}`;
+        result = h("td", { class: tone(e.result_r, 0.01) }, r2(e.result_r));
+      } else {
+        state = e.status === "tp1" ? "TP1 alınıb, açıq" : "Açıq";
+        result = h("td", { class: "muted" }, `indi ${r2(liveR(e, p))}`);
+      }
+      return h("tr", {},
+        h("td", {}, when(e.opened)), h("td", { class: "l" }, e.horizon_name),
+        h("td", { class: "l " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
+        h("td", {}, px(e.entry)), h("td", {}, px(e.sl)), h("td", {}, px(e.tp1)), h("td", {}, px(e.tp2)),
+        h("td", { class: "l" }, state), result);
+    });
+    const table = h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
+      h("thead", {}, h("tr", {}, ["Açılıb", "Üslub", "İstiqamət", "Giriş", "Stop", "TP1", "TP2", "Vəziyyət", "Nəticə"]
+        .map((x, i) => h("th", { scope: "col", class: [1, 2, 7].includes(i) ? "l" : null }, x)))),
+      h("tbody", {}, rows)));
+    fill(box, summary, byHorizon, h("h3", {}, "Son ideyalar"), table);
+  }
+
+  // ---------- keçmiş data yoxlaması ----------
+  const fmtDay = (iso) => { const d = new Date(iso); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  function edgeText(c) {
+    const s = c.summary;
+    if (!isNum(s.base_up) || !isNum(s.buy_up) || !isNum(s.sell_down)) return null;
+    const buyEdge = s.buy_up - s.base_up;
+    const sellEdge = s.sell_down - (1 - s.base_up);
+    let verdict;
+    if (buyEdge >= 0.03 && sellEdge >= 0.03) verdict = "Bal burada faydalı siqnal verir.";
+    else if (buyEdge < 0.02 && sellEdge < 0.02) verdict = "Bal burada adi haldan yaxşı nəticə vermir.";
+    else verdict = "Nəticə qarışıqdır: üstünlük yalnız bir istiqamətdə var.";
+    return h("p", { class: "bt__verdict" }, h("b", {}, `${c.tf}. `), verdict,
+      ` Alış balından sonra ${s.step} ərzində qiymət ${pct(s.buy_up)} hallarda qalxıb (adi hal ${pct(s.base_up)}), ` +
+      `satış balından sonra ${pct(s.sell_down)} hallarda düşüb (adi hal ${pct(1 - s.base_up)}).`);
+  }
+  function renderBacktest() {
+    const box = $("backtest");
+    const B = S.backtest;
+    if (!B || !B.simulation) {
+      fill(box, h("p", { class: "muted" }, "Yoxlama hələ aparılmayıb. İlk nəticələr həftəlik yoxlamadan sonra görünəcək."));
+      return;
+    }
+    const sims = h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
+      h("caption", { class: "sr-only" }, "İdeya qaydalarının keçmiş nəticəsi"),
+      h("thead", {}, h("tr", {}, ["Üslub", "Dövr", "İdeya", "TP1 payı", "Orta", "Cəmi", "Alış, orta", "Satış, orta"]
+        .map((x, i) => h("th", { scope: "col", class: i === 1 ? "l" : null }, x)))),
+      h("tbody", {}, B.simulation.map((m) => h("tr", {},
+        h("td", {}, `${m.name} (${m.tf})`), h("td", { class: "l" }, m.from ? `${fmtDay(m.from)} – ${fmtDay(m.to)}` : "—"),
+        h("td", {}, m.stats.closed), h("td", {}, pct(m.stats.win_rate)),
+        h("td", { class: tone(m.stats.avg_r, 0.01) }, r2(m.stats.avg_r)),
+        h("td", { class: tone(m.stats.total_r, 0.01) }, r2(m.stats.total_r)),
+        h("td", { class: tone(m.long.avg_r, 0.01) }, m.long.closed ? `${r2(m.long.avg_r)} (${m.long.closed})` : "—"),
+        h("td", { class: tone(m.short.avg_r, 0.01) }, m.short.closed ? `${r2(m.short.avg_r)} (${m.short.closed})` : "—"))))));
+
+    const calib = B.calibration.map((c) => h("div", { class: "bt__tf" },
+      edgeText(c),
+      h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
+        h("caption", { class: "sr-only" }, `${c.tf} balı və sonrakı hərəkət`),
+        h("thead", {}, h("tr", {},
+          h("th", { scope: "col" }, `${c.tf} balı`), h("th", { scope: "col" }, "Hal"),
+          c.steps.map((st) => h("th", { scope: "col" }, `Qalxıb, ${st}`)),
+          h("th", { scope: "col" }, `Orta dəyişmə, ${c.steps[c.steps.length - 1]}`))),
+        h("tbody", {}, c.rows.map((r) => h("tr", { class: r.label === "Hamısı" ? "is-total" : null },
+          h("td", {}, r.label), h("td", {}, r.n),
+          r.up.map((u) => h("td", {}, pct(u))),
+          h("td", { class: tone(r.mean[r.mean.length - 1], 0.05) }, isNum(r.mean[r.mean.length - 1]) ? `${signed(r.mean[r.mean.length - 1], 2)}%` : "—"))))))));
+
+    fill(box,
+      h("h3", {}, "İdeya qaydaları keçmişdə"),
+      h("p", { class: "note" }, `Qaydalar canlı botla eynidir: üslub balı ən azı ±${B.rules.min_score}, uyğunluq ${pct(B.rules.min_alignment)}, TP1 ${B.rules.tp1_r}R, TP2 ${B.rules.tp2_r}R. ` +
+        "Dövr pulsuz planın verdiyi tarixçə ilə məhdudlaşır. Scalping üçün keçmiş data azdır, ona görə yoxlanmır."),
+      sims,
+      h("h3", {}, "Bal sonrakı hərəkəti nə qədər göstərir"),
+      h("p", { class: "note" }, "\"Adi hal\" bütün barlar üzrə qalxma payıdır. Bal ondan nəzərəçarpacaq dərəcədə yaxşı deyilsə, siqnalın üstünlüyü yoxdur."),
+      calib,
+      h("p", { class: "note" }, `Yoxlanıb: ${when(B.generated_utc)}.`));
   }
 
   // ---------- fundamental ----------
@@ -518,6 +769,8 @@
     renderPivots();
     renderCommentary();
     renderHistory();
+    renderJournal();
+    renderBacktest();
     const want = new URL(location.href).searchParams.get("tf");
     const tf = [want, S.tf, S.latest.chart_tf, "H4"].find((x) => x && S.candles[x]) || Object.keys(S.candles)[0];
     setTF(tf);
@@ -527,10 +780,14 @@
     try {
       const latest = await getJSON("data/latest.json");
       if (!initial && S.latest && latest.generated_utc === S.latest.generated_utc) { renderStatus(); return; }
-      const [candles, hist] = await Promise.all([getJSON("data/candles.json"), getJSON("data/history.json").catch(() => [])]);
-      S.latest = latest; S.candles = candles; S.history = hist;
+      const [candles, hist, journal, backtest] = await Promise.all([
+        getJSON("data/candles.json"), getJSON("data/history.json").catch(() => []),
+        getJSON("data/journal.json").catch(() => null), getJSON("data/backtest.json").catch(() => null),
+      ]);
+      S.latest = latest; S.candles = candles; S.history = hist; S.journal = journal; S.backtest = backtest;
       $("load-error").hidden = true;
       renderAll();
+      startLive();
     } catch (err) {
       const e = $("load-error");
       e.hidden = false;
@@ -545,5 +802,5 @@
   load(true);
   setInterval(() => load(false), REFRESH_MS);
   setInterval(renderStatus, 60 * 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(false); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(false); pollLive(); } });
 })();

@@ -1,7 +1,8 @@
 # XAUUSD texniki + fundamental analiz -> Vercel saytı + Telegram bildirişləri.
 # Secret-lər (Settings -> Secrets and variables -> Actions):
 #   TWELVEDATA_API_KEY  — mütləq
-#   VERCEL_TOKEN        — sayt üçün (yoxdursa sayt yerləşdirilmir)
+#   VERCEL_TOKEN        — sayt üçün (yoxdursa sayt yerləşdirilmir). TWELVEDATA_API_KEY saytın canlı
+#                         qiymət funksiyasına da yerləşdirmə zamanı ötürülür (brauzerə düşmür).
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — bildirişlər üçün (istəyə bağlı)
 #   ANTHROPIC_API_KEY   — Claude şərhi üçün (istəyə bağlı)
 name: XAUUSD analiz
@@ -19,6 +20,10 @@ on:
         type: choice
         options: [full, auto]
         default: full
+      backtest:
+        description: "Keçmiş data yoxlamasını indi yenidən et (adətən həftədə bir avtomatik gedir)"
+        type: boolean
+        default: false
 
 concurrency:
   group: goldbt-analyze
@@ -30,7 +35,7 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       # Step şərtlərində secret birbaşa yoxlanıla bilmir, ona görə env-ə köçürülür.
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -53,6 +58,13 @@ jobs:
           key: goldbt-state-${{ github.run_id }}
           restore-keys: goldbt-state-
 
+      - name: Keçmiş data yoxlaması (həftədə bir)
+        continue-on-error: true
+        env:
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          MAX_AGE: ${{ github.event_name == 'workflow_dispatch' && inputs.backtest && '0' || '7' }}
+        run: python -m goldbt backtest --max-age-days "$MAX_AGE"
+
       - name: Analiz, sayt və Telegram
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
@@ -73,7 +85,11 @@ jobs:
           VERCEL_ORG_ID: team_8onmwWF5BCwg7McNStVAu5GG
           VERCEL_PROJECT_ID: prj_CMNVBoTH5wfn8au7LwKiE4HJTVl3
           VERCEL_TELEMETRY_DISABLED: "1"
-        run: npx --yes vercel@69 deploy out/site --prod --yes --token "$VERCEL_TOKEN"
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+        # --env: canlı qiymət funksiyası (api/live) üçün açar; yalnız serverdə qalır.
+        run: >-
+          npx --yes vercel@69 deploy out/site --prod --yes --token "$VERCEL_TOKEN"
+          --env TWELVEDATA_API_KEY="$TWELVEDATA_API_KEY"
 
       - name: Vəziyyəti saxla
         if: always() && hashFiles('state/state.json') != ''

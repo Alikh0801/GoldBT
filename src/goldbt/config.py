@@ -56,6 +56,7 @@ class Config:
     chart_tf: str
     telegram: dict = field(default_factory=dict)
     site: dict = field(default_factory=dict)
+    journal: dict = field(default_factory=dict)
     secrets: dict[str, str | None] = field(default_factory=dict)
 
     @property
@@ -126,5 +127,6 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         chart_tf=raw.get("chart_tf", "H4"),
         telegram=telegram,
         site=raw.get("site") or {},
+        journal=raw.get("journal") or {},
         secrets={name: (os.environ.get(name) or None) for name in SECRET_NAMES},
     )

@@ -241,6 +241,24 @@ button { font: inherit; color: inherit; }
 .news a:hover { color: var(--gold); text-decoration: underline; }
 .news .src { display: block; color: var(--pewter); font-size: 0.8125rem; }
 
+/* ---------- jurnal və keçmiş yoxlama ---------- */
+.idea__live { margin-top: var(--s-4); font-size: 0.9375rem; color: var(--parchment); }
+.idea__live:empty { display: none; }
+.stats { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6); }
+.stats div { min-width: 9rem; }
+.stats dt { color: var(--pewter); font-size: 0.875rem; }
+.stats dd { font: 600 1.5rem/1.2 var(--serif); font-variant-numeric: tabular-nums; }
+.stats dd small { font: 400 0.875rem var(--sans); color: var(--pewter); margin-left: 0.35rem; }
+.datatable-wrap { overflow-x: auto; margin-top: var(--s-4); }
+.datatable { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.datatable th { text-align: right; font-weight: 500; color: var(--pewter); font-size: 0.8125rem; padding: 0 var(--s-3) var(--s-2); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.datatable td { text-align: right; padding: 0.45rem var(--s-3); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.datatable th:first-child, .datatable td:first-child, .datatable .l { text-align: left; }
+.datatable tr.is-total td { color: var(--pewter); border-bottom: 0; }
+.bt__tf { margin-top: var(--s-5); max-width: 52rem; }
+.bt__verdict { max-width: 46rem; }
+.bt__verdict b { font-weight: 600; }
+
 /* ---------- pivots ---------- */
 .pivots { overflow-x: auto; }
 .pivots table { border-collapse: collapse; min-width: 32rem; width: 100%; max-width: 48rem; margin-top: var(--s-4); }

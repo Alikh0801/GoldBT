@@ -46,13 +46,33 @@ Sayt hər saat (bazar açıq olanda) yenilənir və açıq səhifədə özü də
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
 - Qrafik iki görünüşdədir:
-  - **Canlı:** TradingView qrafiki (OANDA:XAUUSD), qiymət real vaxtda hərəkət edir.
-  - **Analiz xətləri:** botun öz qrafiki (M1…MN): EMA 20/50/200, Supertrend, dəstək/müqavimət, ideyanın SL/TP xətləri. Saatlıq analizlə yenilənir.
+  - **Botun qrafiki** (əsas): M1…MN şamları, EMA 20/50/200, Supertrend, dəstək/müqavimət və ideyanın SL/TP xətləri. Qiymət **dəqiqədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər saatlıq analizlə yenilənir.
+  - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
+- Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır" və jurnaldakı nəticə.
+- **İdeyaların nəticəsi (jurnal):** bot verdiyi hər ideyanı qeyd edir və sonrakı şamlarla izləyir: TP1, TP2, stop, vaxtın bitməsi. Uğur payı, orta və cəmi nəticə (R ilə), üslub üzrə cədvəl.
+- **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
 - Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
 - Claude şərhi (gündə 4 dəfə yenilənir) və son 2 həftənin bal tarixçəsi.
 
 Vaxtlar brauzerin yerli saatı ilə göstərilir.
+
+### Canlı qiymət necə işləyir
+
+Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saatın 1 dəqiqəlik şamlarını alır. Açar yalnız serverdə qalır, brauzerə düşmür; yerləşdirmə zamanı GitHub Secrets-dən ötürülür, sizdən əlavə heç nə tələb olunmur.
+
+- Cavab Vercel-in CDN-ində 1 dəqiqə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya dəqiqədə ən çox 1 sorğu gedir.
+- Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur.
+- **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günün qalan saatlarının analizinə lazım olan sorğu ehtiyatı qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Saatlıq analiz heç vaxt sorğusuz qalmır.
+
+### İdeya jurnalının hesab qaydası
+
+- Giriş ideyanın verildiyi andakı qiymətdir; səviyyələr ideya ilk göründüyü andakı kimi saxlanır.
+- TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir).
+- TP1 alınanda yarısı bağlanır, stop girişə çəkilir; qalan yarısı TP2-də (+3R) və ya girişdə bağlanır.
+- Eyni şamda həm stop, həm TP1 olarsa stop sayılır.
+- Hər üslubun ən uzun gözləmə müddəti var (`journal.max_hours`): Scalping 24 saat, Intraday 3 gün, Swing 10 gün, Mövqe 40 gün. Sonra açıq hissə o andakı qiymətlə bağlanır.
+- İdeya TP1, TP2, stopa çatanda və ya vaxtı bitəndə Telegram-a qısa bildiriş gəlir (`alerts.on_idea_result`).
 
 ## Telegram-a nə vaxt yazır
 
@@ -60,7 +80,8 @@ Vaxtlar brauzerin yerli saatı ilə göstərilir.
 
 - `alerts` (standart): yalnız **qısa bildiriş** və sayta link. Hər saat yoxlanılır, yalnız dəyişiklik olanda gəlir:
   - ümumi bias dəyişəndə (məs. Neytral → Alış);
-  - yeni ticarət ideyası yarananda.
+  - yeni ticarət ideyası yarananda;
+  - jurnaldakı ideya TP1, TP2, stopa çatanda və ya vaxtı bitəndə.
 - `full`: köhnə rejim. Gündə 4 dəfə (00, 07, 12, 16 UTC) qrafikli tam hesabat da gəlir.
 - `off`: Telegram-a heç nə getmir, yalnız sayt.
 
@@ -93,7 +114,7 @@ Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
 
 ## Limitlər və xərc
 
-- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Bot hər keçiddə 5 sorğu edir (gündə təxminən 120).
+- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Bot hər keçiddə 5 sorğu edir (gündə təxminən 120). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt açıq olduğu hər dəqiqə 1 sorğu edir; bu, gündə təxminən 10 saat canlı izləməyə çatır, sonra limit qoruyucusu canlı yenilənməni dayandırır.
 - **Vercel Hobby:** pulsuzdur. Sayt gündə ən çox 24 dəfə yerləşdirilir (limit 100).
 - **GitHub Actions:** açıq (public) repoda pulsuzdur. Açıq repoda 60 gün heç bir dəyişiklik olmasa, GitHub cədvəli avtomatik dayandırır. Belə olsa, Actions-da yenidən "Enable" etmək kifayətdir.
 - **Claude API:** hər şərh təxminən $0.05–0.10 tutur (model `claude-opus-5-5`). Gündə 4 hesabatla ayda təxminən $5–10 edir. Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin, yaxud `full_report_hours_utc` siyahısını qısaldın.
@@ -109,12 +130,14 @@ Cədvəl (cron) yalnız repo-nun **default branch**-ində işləyir.
 - `telegram.mode`: `alerts`, `full` və ya `off`.
 - `site`: saytın ünvanı (bildirişdəki link) və tarixçənin uzunluğu.
 - `ai`: model, `effort`, şərhin açıq/bağlı olması.
+- `journal.max_hours`: ideya nəticəsinin ən uzun gözləmə müddəti, üslub üzrə.
 
 ## Claude Code sessiyasında istifadə
 
 ```bash
 python -m goldbt analyze --mode print            # canlı analiz, ekrana çap (Telegram-a getmir)
 python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkəsiz sınaq
+python -m goldbt backtest --max-age-days 0 --out bt.json   # keçmiş data yoxlaması (3 sorğu, 3–5 dəqiqə)
 python -m http.server -d out/site 8000           # qurulmuş saytı lokal açmaq
 python -m pytest -q                              # testlər
 ```
@@ -130,6 +153,8 @@ python -m pytest -q                              # testlər
 | "Saytı Vercel-ə yerləşdir" addımı atlanıb (skipped) | `VERCEL_TOKEN` secret-i yoxdur, yaxud bazar bağlıdır və dəyişiklik yoxdur. |
 | Vercel addımında `The specified token is not valid` | Token səhvdir və ya müddəti bitib. Vercel-də yenisini yaradıb secret-i yeniləyin. |
 | Sayt Vercel giriş səhifəsi göstərir | `goldbt.vercel.app` ünvanını açın. `goldbt-xxxx.vercel.app` kimi ayrıca yerləşdirmə linkləri qorunur, əsas ünvan açıqdır. |
+| Saytda "Canlı qiymət müvəqqəti alınmadı" | Twelve Data dəqiqəlik limiti və ya qısa fasilə; sayt dəqiqə sonra özü yenidən yoxlayır. |
+| Saytda "Canlı yenilənmə bu gün üçün dayandırılıb" | Günlük 800 sorğunun qalanı saatlıq analizə saxlanılır. Növbəti UTC günü canlı yenilənmə özü bərpa olunur. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; növbəti keçiddə özü düzələcək. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |
 
@@ -143,9 +168,11 @@ src/goldbt/
   ai/            commentary.py (Claude şərhi)
   report/        telegram_msg.py (mesaj), chart.py (qrafik)
   notify/        telegram.py
-  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, qrafik kitabxanası)
+  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, qrafik kitabxanası)
+  journal.py     ideya jurnalı (nəticənin izlənməsi)
+  backtest.py    keçmiş data yoxlaması
   analysis.py, state.py, cli.py
-.github/workflows/analyze.yml   cədvəl, analiz, Vercel-ə yerləşdirmə
+.github/workflows/analyze.yml   cədvəl, həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
 .github/workflows/ci.yml        testlər
 ```
 

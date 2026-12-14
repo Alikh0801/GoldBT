@@ -54,6 +54,13 @@ alerts:
   # Ümumi bias etiketi dəyişəndə və ya yeni ticarət ideyası yarananda qısa bildiriş.
   on_bias_change: true
   on_new_setup: true
+  # Jurnaldakı ideya TP1, TP2, SL-ə çatanda və ya vaxtı bitəndə qısa bildiriş.
+  on_idea_result: true
+
+# İdeya jurnalı: hər ideyanın nəticəsi izlənir (saytda "İdeyaların nəticəsi").
+# max_hours: nəticə gözlənilən ən uzun müddət, saatla. Sonra açıq hissə o andakı qiymətlə bağlanır.
+journal:
+  max_hours: {scalp: 24, intraday: 72, swing: 240, position: 960}
 
 # Telegram:
 #   alerts — yalnız qısa bildiriş + sayta link (tövsiyə olunur)
