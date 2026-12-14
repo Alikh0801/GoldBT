@@ -34,8 +34,11 @@ async function gh(path, token, init = {}) {
     },
   });
   if (!r.ok) {
+    let detail = "";
+    try { detail = String((await r.json()).message || "").slice(0, 200); } catch { /* JSON deyil */ }
     const err = new Error(`GitHub ${r.status}`);
     err.status = r.status;
+    err.detail = detail;
     throw err;
   }
   return r.status === 204 ? null : r.json();
@@ -79,13 +82,20 @@ function config() {
 
 const tokenProblem = (err) => [401, 403, 404].includes(err.status);
 
+// Xəta cavabı: səbəb + GitHub-ın status kodu və mesajı (tokenin özü heç vaxt yazılmır).
+function failure(err, where) {
+  const status = Number(err.status) || 0;
+  console.error(`api/analyze ${where}: GitHub ${status || "?"} ${err.detail || err.message || ""}`.trim());
+  return { ok: false, reason: tokenProblem(err) ? "token" : "github", gh_status: status, gh_message: err.detail || "" };
+}
+
 async function status(cfg, now) {
   if (!cfg.ok) return json(200, { ok: true, configured: false }, 60);
   try {
     const s = summarize(await recentRuns(cfg), now);
     return json(200, { ok: true, configured: true, running: Boolean(s.active), run: brief(s.active || s.last) }, 10);
   } catch (err) {
-    return json(200, { ok: false, configured: true, reason: tokenProblem(err) ? "token" : "github" }, 10);
+    return json(200, { ...failure(err, "status"), configured: true }, 10);
   }
 }
 
@@ -110,7 +120,7 @@ async function start(request, cfg, now) {
     });
     return json(202, { ok: true, started: now.toISOString() });
   } catch (err) {
-    return json(502, { ok: false, reason: tokenProblem(err) ? "token" : "github" });
+    return json(502, failure(err, "dispatch"));
   }
 }
 

@@ -293,6 +293,19 @@
       runNote("Analiz gözləniləndən uzun çəkir. Bir neçə dəqiqə sonra səhifəni yeniləyin.");
     }
   }
+  // GitHub-ın status koduna görə tokendə nəyin düzəldilməli olduğu.
+  function tokenMessage(code) {
+    if (code === 403) {
+      return "GitHub tokeninin analizi başlatmağa icazəsi yoxdur (403). Token ayarlarında Repository permissions → Actions: Read and write seçib yadda saxlayın, sonra yenidən basın.";
+    }
+    if (code === 404) {
+      return "GitHub tokeni GoldBT repozitoriyasını görmür (404). Token ayarlarında Repository access → Only select repositories → GoldBT seçin və Actions: Read and write verin, sonra yenidən basın.";
+    }
+    if (code === 401) {
+      return "GitHub tokeni etibarsızdır və ya müddəti bitib (401). Yeni token yaradıb GH_DISPATCH_TOKEN secret-ini yeniləyin.";
+    }
+    return "GitHub tokeni işləmir: müddəti bitib və ya icazəsi çatmır. GH_DISPATCH_TOKEN secret-ini yeniləyin.";
+  }
   async function startRun(code) {
     S.run = { phase: "sending" };
     renderRun();
@@ -329,7 +342,7 @@
         S.runConfigured = false;
         return runNote(NOT_CONFIGURED);
       case "token":
-        return runNote("GitHub tokeni işləmir: müddəti bitib və ya icazəsi çatmır. GH_DISPATCH_TOKEN secret-ini yeniləyin.");
+        return runNote(tokenMessage(b.gh_status));
       default:
         return runNote("Analiz başladılmadı: GitHub cavab vermədi. Bir az sonra yenidən basın.");
     }
@@ -340,7 +353,7 @@
       S.runConfigured = st.configured !== false;
       if (st.ok && st.running && st.run && S.run.phase === "idle") return watchRun(Date.parse(st.run.created) || Date.now());
       if (!st.ok && st.reason === "token" && S.run.phase === "idle") {
-        return runNote("GitHub tokeni işləmir: müddəti bitib və ya icazəsi çatmır. GH_DISPATCH_TOKEN secret-ini yeniləyin.");
+        return runNote(tokenMessage(st.gh_status));
       }
     } catch { /* funksiya yoxdur (məs. lokal baxış) */ }
     renderRun();

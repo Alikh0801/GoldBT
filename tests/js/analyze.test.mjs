@@ -1,11 +1,11 @@
 // api/analyze.js: kod yoxlaması, qoruma qaydaları və GitHub-a gedən sorğu.
-// İşə salmaq: node --test tests/js/
+// İşə salmaq: node --test tests/js/*.test.mjs
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
 const { default: handler } = await import("../../src/goldbt/site/static/api/analyze.js");
 
-const ENV = { GH_DISPATCH_TOKEN: "tok", GH_REPO: "me/repo", GH_REF: "main", ANALYZE_CODE: "gizli-kod-123" };
+const ENV = { GH_DISPATCH_TOKEN: "ghp_test_9f3a7c", GH_REPO: "me/repo", GH_REF: "main", ANALYZE_CODE: "gizli-kod-123" };
 let calls;
 let runs;
 let dispatchStatus;
@@ -17,7 +17,10 @@ beforeEach(() => {
   dispatchStatus = 204;
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url, init });
-    if (url.endsWith("/dispatches")) return new Response(null, { status: dispatchStatus });
+    if (url.endsWith("/dispatches")) {
+      if (dispatchStatus === 204) return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ message: "Resource not accessible by personal access token" }), { status: dispatchStatus });
+    }
     return new Response(JSON.stringify({ workflow_runs: runs }), { status: 200 });
   };
 });
@@ -37,7 +40,7 @@ test("düz kod: workflow full rejimində başladılır", async () => {
   assert.ok(d, "dispatch sorğusu getməlidir");
   assert.equal(d.url, "https://api.github.com/repos/me/repo/actions/workflows/analyze.yml/dispatches");
   assert.deepEqual(JSON.parse(d.init.body), { ref: "main", inputs: { mode: "full" } });
-  assert.equal(d.init.headers.Authorization, "Bearer tok");
+  assert.equal(d.init.headers.Authorization, `Bearer ${ENV.GH_DISPATCH_TOKEN}`);
   assert.equal(r.headers.get("Cache-Control"), "no-store");
 });
 
@@ -91,11 +94,36 @@ test("günlük limit", async () => {
   assert.equal(b.reason, "daily_limit");
 });
 
-test("işləməyən token ayrıca bildirilir", async () => {
+test("işləməyən token ayrıca bildirilir, GitHub-ın kodu və mesajı ilə", async (t) => {
+  const logged = [];
+  t.mock.method(console, "error", (msg) => logged.push(msg));
   dispatchStatus = 403;
   const r = await post({ code: ENV.ANALYZE_CODE });
   assert.equal(r.status, 502);
-  assert.equal((await r.json()).reason, "token");
+  const b = await r.json();
+  assert.equal(b.reason, "token");
+  assert.equal(b.gh_status, 403);
+  assert.equal(b.gh_message, "Resource not accessible by personal access token");
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /dispatch: GitHub 403/);
+  assert.ok(!logged[0].includes(ENV.GH_DISPATCH_TOKEN), "token loga düşməməlidir");
+  assert.ok(!JSON.stringify(b).includes(ENV.GH_DISPATCH_TOKEN), "token cavaba düşməməlidir");
+});
+
+test("repozitoriyanı görməyən token 404 ilə bildirilir", async (t) => {
+  t.mock.method(console, "error", () => {});
+  dispatchStatus = 404;
+  const b = await (await post({ code: ENV.ANALYZE_CODE })).json();
+  assert.equal(b.reason, "token");
+  assert.equal(b.gh_status, 404);
+});
+
+test("səhv budaq (422) token problemi sayılmır", async (t) => {
+  t.mock.method(console, "error", () => {});
+  dispatchStatus = 422;
+  const b = await (await post({ code: ENV.ANALYZE_CODE })).json();
+  assert.equal(b.reason, "github");
+  assert.equal(b.gh_status, 422);
 });
 
 test("vəziyyət: gedən iş göstərilir", async () => {

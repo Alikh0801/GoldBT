@@ -194,7 +194,9 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | Saytda "Canlı qiymət müvəqqəti alınmadı" | Twelve Data dəqiqəlik limiti və ya qısa fasilə; sayt dəqiqə sonra özü yenidən yoxlayır. |
 | Saytda "Canlı yenilənmə bu gün üçün dayandırılıb" | Günlük 800 sorğunun son 150-si analizlərə saxlanılır. Növbəti UTC günü canlı yenilənmə özü bərpa olunur. |
 | Düymənin yanında "Düymə hələ qoşulmayıb" | `GH_DISPATCH_TOKEN` və `ANALYZE_CODE` secret-ləri yoxdur və ya əlavə olunandan sonra analiz bir dəfə də işləməyib. "Analiz düyməsi" bölməsinə baxın. |
-| "GitHub tokeni işləmir" | Tokenin müddəti bitib, silinib və ya "Actions: Read and write" icazəsi yoxdur. Yeni token yaradıb secret-i yeniləyin, sonra Run workflow. |
+| "…icazəsi yoxdur (403)" | Tokenə Actions icazəsi verilməyib. GitHub → Settings → Developer settings → Fine-grained tokens → tokeni açın → Edit → Repository permissions → **Actions: Read and write** → Update. Mövcud tokenin icazəsini dəyişmək kifayətdir, secret-i yeniləmək lazım deyil. |
+| "…repozitoriyasını görmür (404)" | Tokenin Repository access hissəsində GoldBT seçilməyib (məsələn, "Public repositories" seçilib). Edit → **Only select repositories** → GoldBT → Update. |
+| "…etibarsızdır və ya müddəti bitib (401)" | Token silinib və ya müddəti bitib. Yeni token yaradıb `GH_DISPATCH_TOKEN`-i yeniləyin, sonra Run workflow. |
 | "Kod yanlışdır" | `ANALYZE_CODE` secret-indəki kodu yazın. Secret-i dəyişmisinizsə, Run workflow ilə saytı yeniləyin. |
 | "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
