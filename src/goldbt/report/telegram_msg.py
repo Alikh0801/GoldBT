@@ -1,0 +1,206 @@
+"""Telegram üçün HTML mesajlar (limit: 4096 simvol)."""
+
+from __future__ import annotations
+
+import html
+import re
+
+import pandas as pd
+
+from goldbt.fundamental.macro import FundamentalResult
+from goldbt.technical.mtf import MTFResult
+from goldbt.technical.scoring import TFAnalysis
+from goldbt.technical.setup import Setup
+
+TG_LIMIT = 4096
+EMOJI = {"Güclü alış": "🟢🟢", "Alış": "🟢", "Neytral": "⚪", "Satış": "🔴", "Güclü satış": "🔴🔴", "Data yoxdur": "❔"}
+DISCLAIMER = "<i>Bu, avtomatik analizdir, maliyyə məsləhəti deyil. Qərar və risk sizindir.</i>"
+
+
+def e(text: object) -> str:
+    return html.escape(str(text), quote=False)
+
+
+def fmt(x: float | None, nd: int = 2) -> str:
+    return "—" if x is None or pd.isna(x) else f"{x:.{nd}f}"
+
+
+def header(price: float, now: pd.Timestamp, bias_label: str, bias_score: float, tech: MTFResult,
+           fund: FundamentalResult) -> str:
+    fund_txt = "—" if fund.score is None else f"{fund.score:+.0f}"
+    lines = [
+        "🟡 <b>XAUUSD — analiz</b>",
+        f"🕐 {now.strftime('%d.%m.%Y %H:%M')} UTC | Qiymət: <b>{price:.2f}</b>",
+        "",
+        f"<b>Ümumi bias:</b> {EMOJI.get(bias_label, '')} <b>{e(bias_label)}</b> ({bias_score:+.0f})",
+        f"Texniki: {tech.score:+.0f} (TF uyğunluğu {tech.alignment:.0%}) | Fundamental: {fund_txt}",
+    ]
+    if fund.event_risk:
+        lines.append(f"⚠️ {e(fund.event_risk)}")
+    return "\n".join(lines)
+
+
+def horizons_block(tech: MTFResult) -> str:
+    lines = ["<b>Ticarət üslubları üzrə</b>"]
+    for h in tech.horizons:
+        lines.append(f"{EMOJI.get(h.label, '')} {e(h.name)} ({'/'.join(h.tfs)}): "
+                     f"<b>{e(h.label)}</b> {h.score:+.0f} · uyğunluq {h.alignment:.0%}")
+    return "\n".join(lines)
+
+
+def tf_table(results: dict[str, TFAnalysis]) -> str:
+    rows = ["TF   Bal  Siqnal       RSI ADX"]
+    for tf, r in results.items():
+        if not r.ok:
+            rows.append(f"{tf:<4} —    data azdır")
+            continue
+        adx = "—" if r.metrics.get("adx") is None else f"{r.metrics['adx']:.0f}"
+        rows.append(f"{tf:<4} {r.score:+4.0f} {r.label:<12} {r.metrics['rsi']:3.0f} {adx:>3}")
+    return "<b>Taymfreymlər</b>\n<pre>" + e("\n".join(rows)) + "</pre>"
+
+
+def setups_block(setups: list[Setup]) -> str:
+    if not setups:
+        return "<b>Ticarət ideyaları</b>\nHazırda şərtlərə uyğun güclü ideya yoxdur (konfluens zəifdir)."
+    lines = ["<b>Ticarət ideyaları</b>"]
+    for s in setups:
+        icon = "🟢" if s.is_long else "🔴"
+        lines += [
+            f"{icon} <b>{e(s.horizon_name)} · {s.tf} · {s.direction}</b> (etibar: {s.confidence})",
+            f"Giriş: {s.entry_low:.2f}–{s.entry_high:.2f}",
+            f"SL: {s.stop_loss:.2f} | TP1: {s.tp1:.2f} | TP2: {s.tp2:.2f}",
+        ]
+        lines += [f"• {e(n)}" for n in s.notes]
+    return "\n".join(lines)
+
+
+def levels_block(results: dict[str, TFAnalysis], tech: MTFResult, tfs: tuple[str, ...] = ("H1", "H4", "D1", "W1")) -> str:
+    lines = ["<b>Açar səviyyələr</b>"]
+    for tf in tfs:
+        r = results.get(tf)
+        if r is None or not r.ok:
+            continue
+        res = ", ".join(f"{lv['price']:.2f}" for lv in r.levels.get("resistance", [])) or "—"
+        sup = ", ".join(f"{lv['price']:.2f}" for lv in r.levels.get("support", [])) or "—"
+        lines.append(f"{tf}: müqavimət {res} | dəstək {sup}")
+    for name, p in tech.pivots.items():
+        lines.append(f"{name} pivot: P {p['P']:.2f} · R1 {p['R1']:.2f} · S1 {p['S1']:.2f} · R2 {p['R2']:.2f} · S2 {p['S2']:.2f}")
+    fib_tf = results.get("D1")
+    if fib_tf and fib_tf.ok and fib_tf.fib:
+        f = fib_tf.fib
+        lv = " · ".join(f"{k[:5]}: {v:.2f}" for k, v in f["levels"].items())
+        lines.append(f"D1 Fibonacci ({e(f['direction'])} {f['swing_low']:.2f}–{f['swing_high']:.2f}): {lv}")
+    return "\n".join(lines)
+
+
+def warnings_block(results: dict[str, TFAnalysis]) -> str | None:
+    items = []
+    for tf, r in results.items():
+        if r.ok:
+            items += [f"{tf}: {w}" for w in r.warnings]
+            if r.divergence.get("type"):
+                items.append(f"{tf}: {r.divergence['type']} RSI divergensiyası")
+    if not items:
+        return None
+    return "<b>Diqqət</b>\n" + "\n".join(f"• {e(x)}" for x in items[:10])
+
+
+def fundamental_block(fund: FundamentalResult) -> str:
+    title = "—" if fund.score is None else f"{EMOJI.get(fund.label, '')} {e(fund.label)} ({fund.score:+.0f})"
+    lines = [f"🏦 <b>Fundamental fon</b>: {title}"]
+    for c in fund.components:
+        icon = "🟢" if c.score >= 0.25 else "🔴" if c.score <= -0.25 else "⚪"
+        lines.append(f"{icon} <b>{e(c.name)}</b>: {e(c.value)}\n   ↳ {e(c.note)}")
+    if fund.errors:
+        lines.append("<i>" + e("; ".join(fund.errors)) + "</i>")
+    return "\n".join(lines)
+
+
+def _event_line(ev: dict) -> str:
+    t = pd.Timestamp(ev["time"]).tz_convert("UTC").strftime("%d.%m %H:%M")
+    extra = []
+    for key, name in (("actual", "faktiki"), ("forecast", "proqnoz"), ("previous", "əvvəlki")):
+        if ev.get(key):
+            extra.append(f"{name} {ev[key]}")
+    return f"• {t} — {e(ev['title'])}" + (f" ({e(', '.join(extra))})" if extra else "")
+
+
+def calendar_block(fund: FundamentalResult) -> str | None:
+    if not fund.upcoming and not fund.recent:
+        return "📅 Yaxın 48 saatda yüksək təsirli USD xəbəri yoxdur."
+    lines = []
+    if fund.upcoming:
+        lines.append("📅 <b>Yaxın 48 saat (USD, yüksək təsir)</b>")
+        lines += [_event_line(ev) for ev in fund.upcoming[:8]]
+    if fund.recent:
+        lines.append("🗞 <b>Son 24 saat</b>")
+        lines += [_event_line(ev) for ev in fund.recent[:6]]
+    return "\n".join(lines)
+
+
+def split_message(text: str, limit: int = TG_LIMIT) -> list[str]:
+    """Bölmələr (boş sətir) üzrə bölür ki, HTML teqləri qırılmasın."""
+    parts, cur = [], ""
+    for block in text.split("\n\n"):
+        cand = block if not cur else cur + "\n\n" + block
+        if len(cand) <= limit:
+            cur = cand
+            continue
+        if cur:
+            parts.append(cur)
+        while len(block) > limit:  # tək bölmə çox uzundursa, sətirlərə görə kəs
+            cut = block.rfind("\n", 0, limit)
+            cut = cut if cut > 0 else limit
+            parts.append(block[:cut])
+            block = block[cut:].lstrip("\n")
+        cur = block
+    if cur:
+        parts.append(cur)
+    return parts
+
+
+def full_report(ctx) -> list[str]:
+    tech_part = "\n\n".join(x for x in [
+        header(ctx.price, ctx.now, ctx.bias_label, ctx.bias_score, ctx.tech, ctx.fund),
+        horizons_block(ctx.tech),
+        tf_table(ctx.results),
+        setups_block(ctx.setups),
+        levels_block(ctx.results, ctx.tech),
+        warnings_block(ctx.results),
+    ] if x)
+    fund_part = "\n\n".join(x for x in [
+        fundamental_block(ctx.fund),
+        calendar_block(ctx.fund),
+        ("🤖 <b>AI şərhi</b>\n" + e(ctx.commentary)) if ctx.commentary else None,
+        DISCLAIMER,
+    ] if x)
+    return split_message(tech_part) + split_message(fund_part)
+
+
+def alert_message(ctx, reasons: list[str]) -> list[str]:
+    lines = [
+        "🔔 <b>XAUUSD — siqnal yeniləməsi</b>",
+        f"Qiymət: <b>{ctx.price:.2f}</b> | {ctx.now.strftime('%d.%m %H:%M')} UTC",
+        "",
+    ]
+    lines += [f"• {e(r)}" for r in reasons]
+    body = "\n".join(lines) + "\n\n" + horizons_block(ctx.tech)
+    new = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" in ctx.new_setup_keys]
+    if new:
+        body += "\n\n" + setups_block(new)
+    if ctx.fund.event_risk:
+        body += f"\n\n⚠️ {e(ctx.fund.event_risk)}"
+    body += "\n\n" + DISCLAIMER
+    return split_message(body)
+
+
+def to_markdown(messages: list[str]) -> str:
+    """GitHub Actions 'Job summary' üçün sadə markdown versiya."""
+    out = []
+    for m in messages:
+        m = m.replace("<pre>", "\n```\n").replace("</pre>", "\n```\n")
+        m = re.sub(r"</?b>", "**", m)
+        m = re.sub(r"</?i>", "_", m)
+        m = re.sub(r"<[^>]+>", "", m)
+        out.append(html.unescape(m))
+    return "\n\n---\n\n".join(out).replace("\n", "  \n")

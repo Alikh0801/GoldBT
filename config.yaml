@@ -1,0 +1,66 @@
+# GoldBT — XAUUSD analiz botunun parametrləri.
+# Bu faylı GitHub-da birbaşa redaktə edə bilərsiniz; növbəti keçiddə tətbiq olunur.
+
+symbol: "XAU/USD"
+
+# Twelve Data-dan çəkilən əsas intervallar və bar sayı.
+# Qalan taymfreymlər bunlardan yığılır: M30 <- M15, H4 <- H1, W1/MN <- D1.
+fetch:
+  "1min": 600
+  "5min": 600
+  "15min": 1200
+  "1h": 2400
+  "1day": 5000
+# Pulsuz plan: dəqiqədə 8 sorğu. Sorğular arası gözləmə (saniyə).
+request_interval_sec: 8
+
+# Analiz olunan taymfreymlər və onların ümumi baldakı çəkisi.
+timeframes:
+  M1: 0.5
+  M5: 0.75
+  M15: 1.0
+  M30: 1.25
+  H1: 1.5
+  H4: 2.0
+  D1: 2.5
+  W1: 2.0
+  MN: 1.5
+
+# Ticarət üslubu qrupları: hansı TF-lər birlikdə qiymətləndirilir və ideya hansı TF-də qurulur.
+horizons:
+  scalp:    {name: "Scalping",  tfs: [M1, M5, M15],  setup_tf: M15}
+  intraday: {name: "Intraday",  tfs: [M15, M30, H1, H4], setup_tf: H1}
+  swing:    {name: "Swing",     tfs: [H4, D1, W1],   setup_tf: H4}
+  position: {name: "Mövqe",     tfs: [D1, W1, MN],   setup_tf: D1}
+
+# Texniki və fundamental balın ümumi biasdakı payı.
+blend:
+  technical: 0.65
+  fundamental: 0.35
+
+# Ticarət ideyası yalnız bu şərtlər ödənəndə göstərilir.
+setup:
+  min_score: 30          # qrupun |balı|
+  min_alignment: 0.6     # qrupdakı TF-lərin eyni istiqamətdə olma payı
+  sl_atr_min: 1.0
+  sl_atr_max: 3.0
+  tp1_r: 1.5
+  tp2_r: 3.0
+
+# Telegram bildirişləri.
+alerts:
+  # Tam hesabat (qrafik + AI şərhi) bu UTC saatlarında göndərilir.
+  full_report_hours_utc: [0, 7, 12, 16]
+  # Ümumi bias etiketi dəyişəndə və ya yeni ticarət ideyası yarananda qısa bildiriş.
+  on_bias_change: true
+  on_new_setup: true
+
+# Claude şərhi (ANTHROPIC_API_KEY yoxdursa avtomatik atlanır).
+ai:
+  enabled: true
+  model: "claude-opus-5-5"
+  effort: "medium"
+  language: "az"
+
+# Chart üçün taymfreym.
+chart_tf: H4

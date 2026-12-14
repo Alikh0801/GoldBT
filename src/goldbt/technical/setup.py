@@ -1,0 +1,105 @@
+"""Ticarət ideyaları: giriş zonası, SL, TP və etibarlılıq (avtomatik icra yoxdur)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from goldbt.config import Config
+from goldbt.technical.mtf import MTFResult
+from goldbt.technical.scoring import TFAnalysis
+
+
+@dataclass
+class Setup:
+    horizon_key: str
+    horizon_name: str
+    tf: str
+    direction: str            # "ALIŞ" / "SATIŞ"
+    entry_low: float
+    entry_high: float
+    stop_loss: float
+    tp1: float
+    tp2: float
+    risk: float
+    confidence: str
+    confidence_value: float
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def is_long(self) -> bool:
+        return self.direction == "ALIŞ"
+
+
+def _confidence(score: float, alignment: float, fund_score: float | None, long: bool) -> tuple[str, float]:
+    if fund_score is None or abs(fund_score) < 15:
+        fund = 0.5
+    else:
+        fund = 1.0 if (fund_score > 0) == long else 0.0
+    value = 0.5 * min(1.0, abs(score) / 70) + 0.3 * alignment + 0.2 * fund
+    label = "Yüksək" if value >= 0.7 else "Orta" if value >= 0.5 else "Aşağı"
+    return label, round(value, 2)
+
+
+def build_setups(
+    results: dict[str, TFAnalysis],
+    mtf: MTFResult,
+    price: float,
+    cfg: Config,
+    fund_score: float | None,
+) -> list[Setup]:
+    p = cfg.setup
+    out: list[Setup] = []
+    for h in mtf.horizons:
+        if abs(h.score) < p.get("min_score", 30) or h.alignment < p.get("min_alignment", 0.6):
+            continue
+        tfa = results.get(h.setup_tf)
+        if tfa is None or not tfa.ok:
+            continue
+        long = h.score > 0
+        notes: list[str] = []
+        if (tfa.score > 0) != long or abs(tfa.score) < 10:
+            # Qrup istiqaməti var, amma giriş TF-i hələ təsdiqləmir.
+            notes.append(f"{h.setup_tf} hələ təsdiqləmir ({tfa.score:+.0f}) — geri çəkilmə/təsdiq gözləyin")
+
+        atr = float(tfa.metrics["atr"])
+        if not np.isfinite(atr) or atr <= 0:
+            continue
+        sl_min, sl_max = p.get("sl_atr_min", 1.0) * atr, p.get("sl_atr_max", 3.0) * atr
+
+        if long:
+            supports = [lv["price"] for lv in tfa.levels.get("support", [])]
+            ref = max([s for s in supports if s < price], default=price - 1.5 * atr)
+            dist = float(np.clip(price - (ref - 0.25 * atr), sl_min, sl_max))
+            sl = price - dist
+            entry_low, entry_high = price - 0.3 * atr, price
+            tp1, tp2 = price + p.get("tp1_r", 1.5) * dist, price + p.get("tp2_r", 3.0) * dist
+            blockers = [lv["price"] for lv in tfa.levels.get("resistance", []) if price < lv["price"] < tp1]
+            if blockers:
+                notes.append(f"TP1-dən əvvəl müqavimət: {min(blockers):.2f}")
+        else:
+            resist = [lv["price"] for lv in tfa.levels.get("resistance", [])]
+            ref = min([r for r in resist if r > price], default=price + 1.5 * atr)
+            dist = float(np.clip((ref + 0.25 * atr) - price, sl_min, sl_max))
+            sl = price + dist
+            entry_low, entry_high = price, price + 0.3 * atr
+            tp1, tp2 = price - p.get("tp1_r", 1.5) * dist, price - p.get("tp2_r", 3.0) * dist
+            blockers = [lv["price"] for lv in tfa.levels.get("support", []) if tp1 < lv["price"] < price]
+            if blockers:
+                notes.append(f"TP1-dən əvvəl dəstək: {max(blockers):.2f}")
+
+        if any("həddən artıq" in w for w in tfa.warnings):
+            notes.append(f"{h.setup_tf}: " + "; ".join(w for w in tfa.warnings if "həddən artıq" in w))
+        if fund_score is not None and abs(fund_score) >= 15 and (fund_score > 0) != long:
+            notes.append("fundamental fon əks istiqamətdədir")
+
+        conf, conf_v = _confidence(h.score, h.alignment, fund_score, long)
+        out.append(Setup(
+            horizon_key=h.key, horizon_name=h.name, tf=h.setup_tf,
+            direction="ALIŞ" if long else "SATIŞ",
+            entry_low=round(entry_low, 2), entry_high=round(entry_high, 2),
+            stop_loss=round(sl, 2), tp1=round(tp1, 2), tp2=round(tp2, 2),
+            risk=round(dist, 2), confidence=conf, confidence_value=conf_v, notes=notes,
+        ))
+    return out
