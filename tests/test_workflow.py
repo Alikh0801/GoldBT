@@ -21,3 +21,14 @@ def test_deploy_passes_button_settings_to_site():
         assert f'--env {name}="${name}"' in deploy["run"]
     assert '--env GH_REPO="$GITHUB_REPOSITORY"' in deploy["run"]
     assert '--env GH_REF="$GITHUB_REF_NAME"' in deploy["run"]
+
+
+def test_research_workflow_manual_and_read_only():
+    wf = yaml.safe_load((WF.parent / "research.yml").read_text(encoding="utf-8"))
+    on = wf.get("on", wf.get(True))
+    assert set(on) == {"workflow_dispatch"}
+    assert wf["permissions"] == {"contents": "read"}
+    steps = wf["jobs"]["research"]["steps"]
+    run = next(s for s in steps if s.get("name") == "Araşdırma")
+    assert run["env"] == {"TWELVEDATA_API_KEY": "${{ secrets.TWELVEDATA_API_KEY }}"}
+    assert not any("vercel" in str(s).lower() for s in steps)

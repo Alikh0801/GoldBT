@@ -211,6 +211,25 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_research(args: argparse.Namespace) -> int:
+    from goldbt.data.candles import synthetic_raw
+    from goldbt.research import load_raw, markdown, run_research
+
+    cfg = load_config(args.config)
+    now = pd.Timestamp.now(tz="UTC")
+    if args.offline:
+        cfg.fetch = {"15min": 2500, "1h": 2500, "1day": 2500}
+        result = run_research(cfg, synthetic_raw(cfg, now), now, window=300, warmup=200)
+    else:
+        result = run_research(cfg, load_raw(cfg, Path(args.cache) if args.cache else None), now)
+    text = markdown(result)
+    print(text)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(text, encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="goldbt", description="XAUUSD texniki + fundamental analiz botu")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -230,12 +249,19 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--max-age-days", type=float, default=7, help="son yoxlama bundan təzədirsə keç (0 = həmişə)")
     b.add_argument("--out", default=None, help="nəticəni bu JSON faylına da yaz")
     b.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
+    r = sub.add_parser("research", help="Intraday/Swing ideya qaydalarının variantlarını keçmiş datada müqayisə et")
+    r.add_argument("--config", default="config.yaml")
+    r.add_argument("--cache", default=None, help="xam datanı bu faylda saxla/oradan götür (72 saatdan təzədirsə)")
+    r.add_argument("--out", default=None, help="hesabatı bu markdown faylına da yaz")
+    r.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if args.cmd == "analyze":
         return cmd_analyze(args)
     if args.cmd == "backtest":
         return cmd_backtest(args)
+    if args.cmd == "research":
+        return cmd_research(args)
     return 1
 
 

@@ -46,6 +46,39 @@ def _confidence(score: float, alignment: float, fund_score: float | None, long: 
     return label, round(value, 2)
 
 
+def horizon_params(cfg: Config, key: str) -> dict:
+    """Ümumi ideya qaydaları + üslubun öz qaydaları (config.yaml: setup.by_horizon)."""
+    own = (cfg.setup.get("by_horizon") or {}).get(key) or {}
+    return {**{k: v for k, v in cfg.setup.items() if k != "by_horizon"}, **own}
+
+
+def trend_agrees(results: dict[str, TFAnalysis], p: dict, long: bool) -> bool | None:
+    """Böyük TF trendi ideya istiqamətinə uyğundurmu. None: filtr yoxdur və ya data yoxdur.
+
+    trend_mode:
+      score       — trend TF-in balı ideya istiqamətində və ən azı trend_min (15);
+      not_against — trend TF-in balı əks istiqamətdə trend_min-dən güclü deyil;
+      ema         — trend TF-in son bağlanışı EMA50-nin ideya tərəfindədir.
+    """
+    tf = p.get("trend_tf")
+    if not tf:
+        return None
+    r = results.get(tf)
+    if r is None or not r.ok:
+        return None
+    sign = 1 if long else -1
+    mode = p.get("trend_mode", "score")
+    lim = float(p.get("trend_min", 15))
+    if mode == "not_against":
+        return sign * r.score > -lim
+    if mode == "ema":
+        ema = r.metrics.get("ema50")
+        if ema is None or not np.isfinite(ema):
+            return None
+        return sign * (r.close - ema) > 0
+    return sign * r.score >= lim
+
+
 def build_setups(
     results: dict[str, TFAnalysis],
     mtf: MTFResult,
@@ -53,9 +86,9 @@ def build_setups(
     cfg: Config,
     fund_score: float | None,
 ) -> list[Setup]:
-    p = cfg.setup
     out: list[Setup] = []
     for h in mtf.horizons:
+        p = horizon_params(cfg, h.key)
         if abs(h.score) < p.get("min_score", 30) or h.alignment < p.get("min_alignment", 0.6):
             continue
         tfa = results.get(h.setup_tf)
@@ -64,6 +97,14 @@ def build_setups(
         long = h.score > 0
         notes: list[str] = []
         tf_confirms = (tfa.score > 0) == long and abs(tfa.score) >= 10
+        # Üslubun öz filtrləri (config.yaml: setup.by_horizon); keçmiş data yoxlaması ilə seçilir.
+        if p.get("require_confirm") and not tf_confirms:
+            continue
+        if trend_agrees(results, p, long) is False:
+            continue
+        rsi = tfa.metrics.get("rsi")
+        if p.get("avoid_extreme") and rsi is not None and np.isfinite(rsi) and (rsi > 70 if long else rsi < 30):
+            continue
         if not tf_confirms:
             # Qrup istiqaməti var, amma giriş TF-i hələ təsdiqləmir.
             notes.append(f"{h.setup_tf} hələ təsdiqləmir ({tfa.score:+.0f}) — geri çəkilmə/təsdiq gözləyin")

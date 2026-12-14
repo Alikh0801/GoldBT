@@ -70,3 +70,53 @@ def test_setup_checklist_fields():
         # Güclü eniş trendində giriş TF-i də satışı təsdiqləyir; qeydlə sahə bir-birinə uyğundur.
         assert s.tf_confirms is (results[s.tf].score <= -10)
         assert s.tf_confirms == (not any("təsdiqləmir" in n for n in s.notes))
+
+
+def _down_setup_inputs():
+    cfg = load_config()
+    frames = {tf: make_trend(n=300, slope=-1.0, seed=i) for i, tf in enumerate(cfg.timeframes)}
+    results = {tf: analyze_tf(df, tf) for tf, df in frames.items()}
+    return cfg, results, combine(results, cfg, frames), float(frames["H1"]["close"].iloc[-1])
+
+
+def test_horizon_rules_default_off_and_override_only_own_style():
+    cfg, results, mtf, price = _down_setup_inputs()
+    base = build_setups(results, mtf, price, cfg, None)
+    cfg.setup = {**cfg.setup, "by_horizon": {"intraday": {"tp1_r": 1.0, "tp2_r": 2.0}}}
+    tuned = build_setups(results, mtf, price, cfg, None)
+    assert [s.horizon_key for s in base] == [s.horizon_key for s in tuned]
+    for a, b in zip(base, tuned):
+        if a.horizon_key == "intraday":
+            assert b.tp1 == round(price - 1.0 * b.risk, 2) or abs(b.tp1 - (price - b.risk)) < 0.02
+        else:
+            assert (a.tp1, a.tp2, a.stop_loss) == (b.tp1, b.tp2, b.stop_loss)
+
+
+def test_horizon_filters_trend_confirm_rsi():
+    from goldbt.technical.setup import trend_agrees
+
+    cfg, results, mtf, price = _down_setup_inputs()
+    keys = {s.horizon_key for s in build_setups(results, mtf, price, cfg, None)}
+    assert "swing" in keys
+    # Eniş trendində D1 satışla razıdır: filtr ideyanı saxlayır.
+    cfg.setup = {**cfg.setup, "by_horizon": {"swing": {"trend_tf": "D1", "trend_mode": "score"}}}
+    assert "swing" in {s.horizon_key for s in build_setups(results, mtf, price, cfg, None)}
+    # D1 alış göstərsə, swing satışı düşür, digər üslublar qalır.
+    flipped = dict(results)
+    flipped["D1"] = analyze_tf(make_trend(n=300, slope=1.0, seed=9), "D1")
+    got = {s.horizon_key for s in build_setups(flipped, mtf, price, cfg, None)}
+    assert "swing" not in got and got == keys - {"swing"}
+    for mode in ("score", "not_against", "ema"):
+        assert trend_agrees(flipped, {"trend_tf": "D1", "trend_mode": mode}, long=False) is False
+        assert trend_agrees(flipped, {"trend_tf": "D1", "trend_mode": mode}, long=True) is True
+    assert trend_agrees(flipped, {}, long=True) is None
+    # Giriş TF-i təsdiqləmirsə require_confirm ideyanı keçir.
+    weak = dict(results)
+    weak["H4"] = analyze_tf(make_trend(n=300, slope=1.0, seed=3), "H4")
+    cfg.setup = {**cfg.setup, "by_horizon": {"swing": {"require_confirm": True}}}
+    assert "swing" not in {s.horizon_key for s in build_setups(weak, mtf, price, cfg, None)}
+    # RSI həddən aşağıdırsa (satış üçün <30) avoid_extreme satışı keçir.
+    rsi = results["H4"].metrics["rsi"]
+    cfg.setup = {**cfg.setup, "by_horizon": {"swing": {"avoid_extreme": True}}}
+    has = "swing" in {s.horizon_key for s in build_setups(results, mtf, price, cfg, None)}
+    assert has == (rsi >= 30)

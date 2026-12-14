@@ -31,7 +31,7 @@ class TwelveDataClient:
             time.sleep(wait)
         self._last_request = time.monotonic()
 
-    def time_series(self, symbol: str, interval: str, outputsize: int) -> pd.DataFrame:
+    def time_series(self, symbol: str, interval: str, outputsize: int, end_date: str | None = None) -> pd.DataFrame:
         params = {
             "symbol": symbol,
             "interval": interval,
@@ -39,6 +39,8 @@ class TwelveDataClient:
             "timezone": "UTC",
             "order": "ASC",
         }
+        if end_date:  # daha köhnə səhifə: bu vaxta qədərki barlar ("YYYY-MM-DD HH:MM:SS", UTC)
+            params["end_date"] = end_date
         for attempt in range(3):
             self._throttle()
             resp = self.session.get(f"{BASE_URL}/time_series", params=params, timeout=30)
