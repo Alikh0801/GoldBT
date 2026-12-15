@@ -52,6 +52,13 @@ def _round(values, nd: int = 2) -> list:
     return [None if v is None or not math.isfinite(v) else round(float(v), nd) for v in values]
 
 
+def _rsi_state(gain: float, loss: float) -> list | None:
+    """[orta qazanc, orta itki] və ya None (RSI üçün bar azdır)."""
+    if not (math.isfinite(gain) and math.isfinite(loss)):
+        return None
+    return [round(float(gain), 4), round(float(loss), 4)]
+
+
 def forming_bars(raw: dict[str, pd.DataFrame], tfs: list[str], now: pd.Timestamp) -> dict:
     """Analiz anında hələ bağlanmamış bar (hər TF üçün). Sayt onu canlı qiymətlə davam etdirir."""
     base = {FETCH_TO_TF[i]: df for i, df in raw.items() if i in FETCH_TO_TF and not df.empty}
@@ -75,7 +82,7 @@ def forming_bars(raw: dict[str, pd.DataFrame], tfs: list[str], now: pd.Timestamp
 
 def candles_payload(frames: dict[str, pd.DataFrame], tfs: list[str], raw: dict[str, pd.DataFrame] | None = None,
                     now: pd.Timestamp | None = None, bars: int = CANDLE_BARS) -> dict:
-    """Hər TF üçün son bağlanmış barlar + EMA-lar + Supertrend (sütunlu, yığcam) və formalaşan bar."""
+    """Hər TF üçün son bağlanmış barlar + EMA-lar + Supertrend + RSI (sütunlu, yığcam) və formalaşan bar."""
     forming = forming_bars(raw, tfs, now) if raw is not None and now is not None else {}
     out = {}
     for tf in tfs:
@@ -85,6 +92,7 @@ def candles_payload(frames: dict[str, pd.DataFrame], tfs: list[str], raw: dict[s
         close = df["close"]
         e20, e50, e200 = ind.ema(close, 20), ind.ema(close, 50), ind.ema(close, 200)
         stt = ind.supertrend(df)
+        gain, loss = ind.rsi_averages(close)
         tail = df.iloc[-bars:]
         idx = slice(len(df) - len(tail), len(df))
         st_line = stt["line"].iloc[idx].to_numpy()
@@ -101,6 +109,9 @@ def candles_payload(frames: dict[str, pd.DataFrame], tfs: list[str], raw: dict[s
             "ema200": _round(e200.iloc[idx]) if len(df) >= 200 else [None] * len(tail),
             "st_up": _round(np.where(st_dir > 0, st_line, np.nan)),
             "st_dn": _round(np.where(st_dir < 0, st_line, np.nan)),
+            "rsi": _round(ind.rsi(close).iloc[idx], 1),
+            # Son bağlanmış barda Wilder ortalamaları: sayt formalaşan və canlı şamların RSI-ını bunlardan hesablayır.
+            "rsi_avg": _rsi_state(gain.iloc[-1], loss.iloc[-1]),
             "forming": forming.get(tf),
         }
         f = forming.get(tf)

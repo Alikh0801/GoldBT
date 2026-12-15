@@ -122,13 +122,13 @@ test("pozulmuş və ya artıq sahələr atılır", () => {
       "salam",
     ],
     gone: [{ id: "x1234", upd: "dünən" }],
-    prefs: { layers: { st: "bəli", idea: false, nope: true }, view: "3d" },
+    prefs: { layers: { st: "bəli", idea: false, rsi: false, nope: true }, view: "3d" },
   });
   assert.deepEqual(d.trades.map((t) => t.id), ["ok001"]);
   assert.equal(d.trades[0].style, null);
   assert.equal("evil" in d.trades[0], false);
   assert.deepEqual(d.gone, []);
-  assert.deepEqual(d.prefs, { layers: { idea: false }, view: null, upd: null });
+  assert.deepEqual(d.prefs, { layers: { idea: false, rsi: false }, view: null, upd: null });
 });
 
 test("eyni anda iki cihaz yazanda heç biri itmir", async () => {

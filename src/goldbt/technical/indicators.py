@@ -18,10 +18,14 @@ def _wilder(s: pd.Series, n: int) -> pd.Series:
     return s.ewm(alpha=1.0 / n, adjust=False, min_periods=n).mean()
 
 
-def rsi(close: pd.Series, n: int = 14) -> pd.Series:
+def rsi_averages(close: pd.Series, n: int = 14) -> tuple[pd.Series, pd.Series]:
+    """RSI-ın Wilder ortalamaları (orta qazanc, orta itki): sayt formalaşan şamın RSI-ını bunlardan davam etdirir."""
     delta = close.diff()
-    gain = _wilder(delta.clip(lower=0), n)
-    loss = _wilder((-delta).clip(lower=0), n)
+    return _wilder(delta.clip(lower=0), n), _wilder((-delta).clip(lower=0), n)
+
+
+def rsi(close: pd.Series, n: int = 14) -> pd.Series:
+    gain, loss = rsi_averages(close, n)
     rs = gain / loss.replace(0, np.nan)
     out = 100 - 100 / (1 + rs)
     # Heç itki yoxdursa RSI = 100, heç qazanc yoxdursa 0.

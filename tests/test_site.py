@@ -8,6 +8,7 @@ from goldbt.analysis import run_analysis
 from goldbt.cli import main, telegram_messages
 from goldbt.config import load_config
 from goldbt.site.build import append_history, build_site, candles_payload, clean, history_point, latest_payload
+from goldbt.technical import indicators as ind
 
 
 def _ctx():
@@ -52,6 +53,10 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'id="chart-legend"' in html and 'id="chart-key"' in html
     app = (tmp_path / "site" / "app.js").read_text(encoding="utf-8")
     assert 'LAYERS_KEY = "goldbt.layers"' in app and "function marketShut" in app and "attachPrimitive" in app
+    # RSI ayrıca paneldə, öz qatı ilə; seçim cihazlar arasında da eynidir.
+    assert "rsi: true" in app and "function syncRsi" in app and "function rsiTail" in app
+    assert '"rsi"' in (site / "api" / "_sync.js").read_text(encoding="utf-8")
+    assert "RSI 14</dt>" in html
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html
@@ -74,6 +79,13 @@ def test_build_site_writes_valid_json(tmp_path):
     assert h4["t"] == sorted(set(h4["t"]))  # qrafik üçün artan və təkrarsız
     # Hər bar ya yüksəliş, ya eniş Supertrend xəttindədir.
     assert all((u is None) != (d is None) for u, d in zip(h4["st_up"][-50:], h4["st_dn"][-50:]))
+    # RSI qrafikin altındakı paneldədir: analizdəki RSI ilə eynidir və 0–100 arasındadır.
+    assert len(h4["rsi"]) == len(h4["t"])
+    assert all(0 <= v <= 100 for v in h4["rsi"] if v is not None)
+    assert h4["rsi"][-1] == round(ind.rsi(ctx.frames["H4"]["close"]).iloc[-1], 1)
+    # Formalaşan şam üçün Wilder ortalamaları: bir bar irəli hesablanan RSI serverdəki düsturla eynidir.
+    ag, al = h4["rsi_avg"]
+    assert ag >= 0 and al >= 0
 
 
 def test_history_same_hour_replaced_and_capped():

@@ -8,6 +8,8 @@
     pewter: "#94A0BA", buy: "#4DB89A", sell: "#D9596B", neutral: "#B9BFCC",
     // Qızılı yalnız qiymətindir; ortalamalar ondan və alış/satış rənglərindən fərqlənir.
     ema20: "#6FB7E9", ema50: "#B794E6", ema200: "#ECE6D6",
+    // RSI ayrıca paneldədir; mis rəngi qiymətin qızılısından və ortalamalardan seçilir.
+    rsi: "#E8956A",
   };
   const REFRESH_MS = 5 * 60 * 1000;
   const LIVE_MS = 45 * 1000; // canlı qiymət 45 saniyədə bir (sayt ekranda açıq olanda saatda ~80 kredit)
@@ -469,7 +471,7 @@
   // ---------- qrafik ----------
   // Qatlar: göstəricilər və botun çizgiləri ayrıca açılıb-bağlanır, seçim bu brauzerdə yadda qalır.
   const LAYERS_KEY = "goldbt.layers";
-  const LAYER_DEFAULT = { ema20: true, ema50: true, ema200: true, st: false, levels: true, idea: true };
+  const LAYER_DEFAULT = { ema20: true, ema50: true, ema200: true, st: false, rsi: true, levels: true, idea: true };
   S.layers = { ...LAYER_DEFAULT };
   try {
     const saved = JSON.parse(localStorage.getItem(LAYERS_KEY) || "{}");
@@ -650,6 +652,8 @@
   function ensureChart() {
     if (S.chart) return;
     S.chart = chartBase($("chart"), {}, { session: true });
+    // RSI paneli şamlardan nazik xəttlə ayrılır; ölçü sabitdir (barmaqla sürüşdürəndə təsadüfən dəyişməsin).
+    S.chart.applyOptions({ layout: { panes: { separatorColor: C.rule, separatorHoverColor: alpha(C.pewter, 0.15), enableResize: false } } });
     const line = (color, width, extra = {}) => S.chart.addSeries(LC.LineSeries, {
       color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
       autoscaleInfoProvider: () => null, // miqyas şamlara görə qurulur
@@ -679,9 +683,10 @@
     S.overlay = new Overlay();
     S.series.candles.attachPrimitive(S.overlay);
     S.chart.subscribeCrosshairMove((p) => {
-      if (p.time === undefined || !p.seriesData) { legendValues(S.lastVals); return; }
-      const v = (k) => { const x = p.seriesData.get(S.series[k]); return x && isNum(x.value) ? x.value : null; };
-      legendValues({ ema20: v("ema20"), ema50: v("ema50"), ema200: v("ema200"), st: v("st_up") ?? v("st_dn"), stUp: v("st_up") !== null });
+      S.hover = p.time !== undefined && !!p.seriesData;
+      if (!S.hover) { legendValues(S.lastVals); return; }
+      const v = (k) => { const x = S.series[k] && p.seriesData.get(S.series[k]); return x && isNum(x.value) ? x.value : null; };
+      legendValues({ ema20: v("ema20"), ema50: v("ema50"), ema200: v("ema200"), st: v("st_up") ?? v("st_dn"), stUp: v("st_up") !== null, rsi: v("rsi") });
     });
   }
   function chartPrices() {
@@ -692,6 +697,7 @@
   function applyLayers() {
     if (!S.series) return;
     for (const k of IND) S.series[k].applyOptions({ visible: S.layers[LAYER_OF[k]] });
+    syncRsi(false);
     S.overlay.redraw();
     // Miqyas yenidən hesablansın (ideyanın xətləri miqyasa daxildir).
     S.chart.priceScale("right").applyOptions({ autoScale: true });
@@ -701,8 +707,74 @@
     try { localStorage.setItem(LAYERS_KEY, JSON.stringify(S.layers)); } catch { /* yaddaş bağlıdır */ }
     prefsChanged();
     applyLayers();
+    // RSI paneli yenicə yaradılıbsa, son dəyəri indi bəllidir.
+    if (!S.hover) legendValues(S.lastVals);
     const b = $("chart-legend").querySelector(`[data-k="${k}"]`);
     if (b) b.setAttribute("aria-pressed", String(S.layers[k]));
+  }
+
+  // RSI 14 şamların altında ayrıca paneldədir (0–100). Qat bağlananda panel də silinir və şamlar yenə bütün yeri tutur.
+  const RSI_N = 14;
+  const rsiOf = (ag, al) => (al === 0 ? (ag === 0 ? 50 : 100) : 100 - 100 / (1 + ag / al));
+  const hasRsi = (d) => !!(d && Array.isArray(d.rsi));
+  // Formalaşan və canlı şamların RSI-ı son bağlanmış barın Wilder ortalamalarından davam etdirilir (serverdəki düsturla).
+  function rsiTail(d, bars) {
+    const out = [];
+    if (!d.rsi_avg || !d.t.length) return out;
+    let [ag, al] = d.rsi_avg;
+    let prev = d.c[d.c.length - 1];
+    const lastT = d.t[d.t.length - 1];
+    for (const b of bars) {
+      if (b.time <= lastT) continue;
+      const ch = b.close - prev;
+      ag = (ag * (RSI_N - 1) + Math.max(ch, 0)) / RSI_N;
+      al = (al * (RSI_N - 1) + Math.max(-ch, 0)) / RSI_N;
+      prev = b.close;
+      out.push({ time: b.time, value: Math.round(rsiOf(ag, al) * 10) / 10 });
+    }
+    return out;
+  }
+  function syncRsi(fresh) {
+    const d = S.candles && S.candles[S.tf];
+    const want = S.layers.rsi && hasRsi(d);
+    let made = false;
+    if (want && !S.series.rsi) {
+      const s = S.chart.addSeries(LC.LineSeries, {
+        color: C.rsi, lineWidth: 2, priceLineVisible: false, lastValueVisible: true,
+        crosshairMarkerRadius: 3, crosshairMarkerBorderColor: C.ledger, crosshairMarkerBackgroundColor: C.rsi,
+        priceFormat: { type: "price", precision: 0, minMove: 1 },
+        autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
+      }, 1);
+      // Şkalanın öz rəqəmləri (20, 40, 80…) gizlidir: dar paneldə 70/30 yazıları ilə üst-üstə düşürdü.
+      // Şkalada yalnız 70, 30 və RSI-ın son dəyəri qalır.
+      s.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.08 }, borderVisible: false, textColor: "rgba(0,0,0,0)" });
+      // 70 və 30 həddləri şkalada öz rəngində yazılır, 50 orta xəttdir.
+      const lvl = (price, color, style, label) => s.createPriceLine({
+        price, color, lineWidth: 1, lineStyle: style, title: "",
+        axisLabelVisible: label, axisLabelColor: C.ledger, axisLabelTextColor: color,
+      });
+      lvl(70, alpha(C.sell, 0.75), LC.LineStyle.Dashed, true);
+      lvl(50, alpha(C.pewter, 0.3), LC.LineStyle.Dotted, false);
+      lvl(30, alpha(C.buy, 0.75), LC.LineStyle.Dashed, true);
+      // Panellərin nisbəti 3:1 — RSI qrafikin təxminən dörddə biridir (kitabxananın standartı onu çox sıxırdı).
+      const panes = S.chart.panes();
+      if (panes.length > 1) { panes[0].setStretchFactor(3); panes[1].setStretchFactor(1); }
+      S.series.rsi = s;
+      made = true;
+    } else if (!want && S.series.rsi) {
+      S.chart.removeSeries(S.series.rsi);
+      S.series.rsi = null;
+    }
+    $("chart").classList.toggle("chart--rsi", !!S.series.rsi);
+    if (!S.series.rsi || !(made || fresh)) return;
+    const intraday = INTRADAY.has(S.tf);
+    const tm = (t) => (intraday ? tzShift(t) : t);
+    const pts = [];
+    d.t.forEach((t, i) => { if (!marketShut(S.tf, t)) pts.push(isNum(d.rsi[i]) ? { time: tm(t), value: d.rsi[i] } : { time: tm(t) }); });
+    for (const p of rsiTail(d, barsFor(S.tf))) pts.push({ time: tm(p.time), value: p.value });
+    S.series.rsi.setData(pts);
+    const last = pts.length ? pts[pts.length - 1] : null;
+    S.lastVals.rsi = last && isNum(last.value) ? last.value : null;
   }
 
   // Twelve Data həftə sonu da qiymət verir, amma bazar bağlıdır: barlar düz xətt kimi qrafikin yarısını tuturdu.
@@ -770,6 +842,14 @@
     const intraday = INTRADAY.has(S.tf);
     const from = S.lastShown ?? bars[bars.length - 1].time;
     for (const b of bars) if (b.time >= from) S.series.candles.update(shown(b, intraday));
+    if (S.series.rsi) {
+      const tail = rsiTail(S.candles[S.tf], bars);
+      for (const p of tail) if (p.time >= from) S.series.rsi.update(shown(p, intraday));
+      if (tail.length) {
+        S.lastVals.rsi = tail[tail.length - 1].value;
+        if (!S.hover) legendValues(S.lastVals);
+      }
+    }
     S.lastShown = bars[bars.length - 1].time;
     if (S.liveLine) S.liveLine.applyOptions({ price: curPrice() });
     legendPrice();
@@ -796,6 +876,7 @@
     }
     S.lastVals.st = S.lastVals.st_up ?? S.lastVals.st_dn;
     S.lastVals.stUp = S.lastVals.st_up !== null;
+    syncRsi(true);
 
     for (const pl of S.lines) S.series.candles.removePriceLine(pl);
     S.liveLine = S.series.candles.createPriceLine({
@@ -826,7 +907,7 @@
     const margin = Math.min(150, w * 0.18);
     const right = (margin * vis) / Math.max(1, w - margin);
     S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - vis), to: n - 1 + right });
-    $("chart").setAttribute("aria-label", `XAUUSD ${S.tf} şam qrafiki, son ${n} bar`);
+    $("chart").setAttribute("aria-label", `XAUUSD ${S.tf} şam qrafiki, son ${n} bar${S.series.rsi ? ", altında RSI 14" : ""}`);
 
     drawTrade();
   }
@@ -837,6 +918,12 @@
     if (!box || !v) return;
     for (const el of box.querySelectorAll("[data-v]")) {
       const k = el.dataset.v;
+      if (k === "rsi") {
+        el.textContent = isNum(v.rsi) ? v.rsi.toFixed(1) : "";
+        // 70-dən yuxarı həddən artıq alınıb, 30-dan aşağı həddən artıq satılıb.
+        el.dataset.zone = !isNum(v.rsi) ? "" : v.rsi >= 70 ? "hi" : v.rsi <= 30 ? "lo" : "";
+        continue;
+      }
       el.textContent = isNum(v[k]) ? px(v[k]) : "";
       if (k === "st") el.dataset.dir = isNum(v.st) ? (v.stUp ? "up" : "down") : "";
     }
@@ -859,6 +946,7 @@
       layer("ema50", "line", C.ema50, "EMA 50", "ema50"),
       layer("ema200", "thick", alpha(C.ema200, 0.7), "EMA 200", "ema200"),
       layer("st", "step", null, "Supertrend", "st"),
+      hasRsi(S.candles && S.candles[S.tf]) ? layer("rsi", "line", C.rsi, "RSI 14", "rsi") : null,
       layer("levels", "zone", null, "Səviyyələr"),
       hasIdea ? layer("idea", "box", null, `${S.tf} ideyası`) : null,
       S.tradeLines.length ? h("span", { class: "layer layer--static" }, sw("dash", C.parchment),
