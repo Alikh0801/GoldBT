@@ -1,0 +1,152 @@
+// "Mənim əməliyyatlarım"ın cihazlar arası eyniləşdirilməsi: yoxlama, birləşdirmə və sorğu emalı.
+// Yaddaş (Vercel Blob) api/sync.js-də qoşulur; burada yalnız təmiz məntiq var ki, testlərdə yoxlanılsın.
+//
+// Sənəd: { v: 2, trades: [...], gone: [{ id, upd }], prefs: { layers, view, upd } }
+//   trades — açıq və bağlanmış əməliyyatlar; gone — silinmiş əməliyyatların izi (başqa cihaz geri qaytarmasın);
+//   prefs  — qrafikin qatları və görünüşü.
+// Birləşdirmə: hər əməliyyat üçün ən son dəyişdirilmiş variant qalır (upd vaxtı), silinmə də dəyişiklikdir.
+
+import { BAD_CODE_DELAY_MS, locked, noteFail, sameCode, sleep } from "./_code.js";
+
+export const PATH = "goldbt/sync.json";
+export const HIST_MAX = 300;  // saytdakı kimi: tarixçədə ən çox 300 bağlanmış əməliyyat
+const OPEN_MAX = 200;
+const GONE_MAX = 1000;
+const MAX_BODY = 300_000;
+const TRIES = 3;
+const LAYER_KEYS = ["ema20", "ema50", "ema200", "st", "levels", "idea"];
+const VIEWS = new Set(["bot", "tv"]);
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const ID_RE = /^[a-z0-9]{4,40}$/;
+const STYLE_RE = /^[a-z_]{1,24}$/;
+
+const price = (x) => typeof x === "number" && Number.isFinite(x) && x > 0 && x < 1e7;
+const iso = (x) => (typeof x === "string" && ISO_RE.test(x) ? x : null);
+const stamp = (r) => r.upd || r.closed || r.added || "";
+
+export function cleanTrade(t) {
+  if (!t || typeof t !== "object" || typeof t.id !== "string" || !ID_RE.test(t.id)) return null;
+  if (!price(t.entry) || !price(t.sl) || !price(t.tp) || t.tp === t.entry) return null;
+  const out = {
+    id: t.id, entry: t.entry, sl: t.sl, tp: t.tp,
+    style: typeof t.style === "string" && STYLE_RE.test(t.style) ? t.style : null,
+    risk0: price(t.risk0) ? t.risk0 : null,
+    added: iso(t.added),
+    upd: iso(t.upd),
+  };
+  if (iso(t.closed) && price(t.exit)) { out.closed = t.closed; out.exit = t.exit; }
+  return out;
+}
+
+function cleanGone(g) {
+  if (!g || typeof g !== "object" || typeof g.id !== "string" || !ID_RE.test(g.id) || !iso(g.upd)) return null;
+  return { id: g.id, upd: g.upd };
+}
+
+export function cleanPrefs(p) {
+  if (!p || typeof p !== "object") return null;
+  const layers = {};
+  if (p.layers && typeof p.layers === "object") {
+    for (const k of LAYER_KEYS) if (typeof p.layers[k] === "boolean") layers[k] = p.layers[k];
+  }
+  const view = VIEWS.has(p.view) ? p.view : null;
+  if (!Object.keys(layers).length && !view) return null;
+  return { layers, view, upd: iso(p.upd) };
+}
+
+export function cleanDoc(d) {
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const src = d && typeof d === "object" ? d : {};
+  return {
+    v: 2,
+    trades: list(src.trades).slice(0, OPEN_MAX + HIST_MAX + 100).map(cleanTrade).filter(Boolean),
+    gone: list(src.gone).slice(0, GONE_MAX * 2).map(cleanGone).filter(Boolean),
+    prefs: cleanPrefs(src.prefs),
+  };
+}
+
+export const emptyDoc = () => ({ v: 2, trades: [], gone: [], prefs: null });
+
+// x y-dən yenidirmi? Vaxt bərabərdirsə: silinmə qalib gəlir, sonra sabit sıra (hər iki tərəf eyni nəticəyə gəlsin).
+function newer(x, y) {
+  const sx = stamp(x);
+  const sy = stamp(y);
+  if (sx !== sy) return sx > sy;
+  if (Boolean(x.del) !== Boolean(y.del)) return Boolean(x.del);
+  return JSON.stringify(x) > JSON.stringify(y);
+}
+
+const byTime = (k) => (a, b) => (a[k] || "").localeCompare(b[k] || "") || a.id.localeCompare(b.id);
+
+export function mergeDocs(a, b) {
+  const best = new Map();
+  const consider = (r) => {
+    const cur = best.get(r.id);
+    if (!cur || newer(r, cur)) best.set(r.id, r);
+  };
+  for (const d of [a, b]) {
+    for (const t of d.trades) consider(t);
+    for (const g of d.gone) consider({ ...g, del: true });
+  }
+  const all = [...best.values()];
+  const open = all.filter((r) => !r.del && !r.closed).sort(byTime("added")).slice(-OPEN_MAX);
+  const closed = all.filter((r) => !r.del && r.closed).sort(byTime("closed")).slice(-HIST_MAX);
+  const keep = new Set([...open, ...closed].map((r) => r.id));
+  const trades = all.filter((r) => keep.has(r.id)).sort(byTime("added"));
+  const gone = all.filter((r) => r.del).map(({ id, upd }) => ({ id, upd })).sort(byTime("upd")).slice(-GONE_MAX);
+  let prefs = a.prefs || b.prefs;
+  if (a.prefs && b.prefs) prefs = newer({ ...b.prefs, id: "p" }, { ...a.prefs, id: "p" }) ? b.prefs : a.prefs;
+  return { v: 2, trades, gone, prefs: prefs || null };
+}
+
+export const sameDoc = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function json(status, body) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+// store: { ready(), read() → { doc, etag } | null, write(doc, etag), conflict(err) }
+export function makeHandler(store) {
+  return {
+    async fetch(request) {
+      if (request.method !== "POST") return json(405, { ok: false, reason: "method" });
+      const expected = (process.env.ANALYZE_CODE || "").trim();
+      if (!expected || !store.ready()) return json(503, { ok: false, reason: "not_configured" });
+      const text = await request.text();
+      if (text.length > MAX_BODY) return json(413, { ok: false, reason: "too_large" });
+      let body;
+      try { body = JSON.parse(text); } catch { return json(400, { ok: false, reason: "bad_json" }); }
+      const code = body && typeof body.code === "string" ? body.code.trim() : "";
+      if (locked()) return json(429, { ok: false, reason: "locked" });
+      if (!code || !sameCode(code, expected)) {
+        noteFail();
+        await sleep(BAD_CODE_DELAY_MS);
+        return json(401, { ok: false, reason: "bad_code" });
+      }
+      const incoming = cleanDoc(body.doc);
+      try {
+        for (let i = 0; i < TRIES; i++) {
+          const cur = await store.read();
+          const base = cur ? cleanDoc(cur.doc) : emptyDoc();
+          const merged = mergeDocs(base, incoming);
+          // Yeni heç nə yoxdursa yazılmır (yazma pulsuz limitdən sayılır).
+          if (cur && sameDoc(merged, base)) return json(200, { ok: true, doc: merged });
+          try {
+            await store.write(merged, cur ? cur.etag : null);
+            return json(200, { ok: true, doc: merged });
+          } catch (err) {
+            if (!store.conflict(err)) throw err;
+            // Başqa cihaz eyni anda yazıb: yenidən oxuyub birləşdiririk.
+          }
+        }
+        return json(409, { ok: false, reason: "busy" });
+      } catch (err) {
+        console.error(`api/sync: ${err && err.name ? err.name : "Error"}: ${String(err && err.message || "").slice(0, 200)}`);
+        return json(502, { ok: false, reason: "storage" });
+      }
+    },
+  };
+}

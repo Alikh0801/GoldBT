@@ -28,6 +28,7 @@ def test_build_site_writes_valid_json(tmp_path):
     site = build_site(tmp_path / "site", latest, candles, [history_point(ctx)])
 
     for name in ("index.html", "style.css", "app.js", "vercel.json", "api/live.js", "api/analyze.js",
+                 "api/sync.js", "api/_sync.js", "api/_code.js", "package.json", "package-lock.json",
                  "vendor/lightweight-charts.standalone.production.js"):
         assert (site / name).exists(), name
     html = (site / "index.html").read_text(encoding="utf-8")
@@ -36,6 +37,12 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'id="mt-style"' in html  # izləyici üçün üslub seçimi
     # Bir neçə əməliyyat: "Əməliyyat əlavə et" düyməsi, açıq əməliyyatlar siyahısı və bağlanmışların tarixçəsi.
     assert 'id="mt-add"' in html and 'id="mt-open"' in html and 'id="mt-history"' in html
+    # Cihazlar arası eyniləşdirmə: vəziyyət sətri və kod forması; server funksiyası Blob SDK ilə.
+    assert 'id="mt-sync"' in html and 'id="mt-sync-form"' in html and 'id="mt-sync-code"' in html
+    assert "heç yerə göndərilmir" not in html
+    assert not (site / "node_modules").exists()
+    pkg = json.loads((site / "package.json").read_text(encoding="utf-8"))
+    assert "@vercel/blob" in pkg["dependencies"]
     assert 'id="mt-clear"' not in html
     assert 'id="riskcalc"' not in html  # lot hesabı silinib
     # Bölmələr: tablar qrafikin üstündədir (başlıqda yox); ümumi qiymətləndirmə və üslublar tablardan yuxarıda qalır.
@@ -171,4 +178,6 @@ def test_trades_kept_in_browser_and_old_trade_migrated():
     # Əməliyyatlar siyahı kimi saxlanır; köhnə formada yazılmış tək əməliyyat itmir, siyahıya köçürülür.
     assert 'const TRADES_KEY = "goldbt.trades";' in app
     assert 'const OLD_TRADE_KEY = "goldbt.trade";' in app and "migrateOldTrade();" in app
-    assert "fetch(" not in app.split("// ---------- mənim əməliyyatlarım")[1].split("// ---------- ümumi köməkçilər")[0]
+    # Əməliyyatlar yalnız saytın öz serverinə (api/sync, kodla) gedir, başqa heç yerə.
+    section = app.split("// ---------- mənim əməliyyatlarım")[1].split("// ---------- ümumi köməkçilər")[0]
+    assert re.findall(r"fetch\(([^,]+),", section) == ['"api/sync"']

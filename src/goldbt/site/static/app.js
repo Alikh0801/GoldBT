@@ -25,7 +25,7 @@
   const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
   try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
   // "Mənim əməliyyatlarım": istifadəçinin öz əməliyyatları (bindTrade yaddaşdan oxuyur).
-  Object.assign(S, { trades: [], selTrade: null, draft: null, draftSeed: null, closing: null, histAll: false });
+  Object.assign(S, { trades: [], gone: [], selTrade: null, draft: null, draftSeed: null, closing: null, histAll: false });
 
   // ---------- kiçik köməkçilər ----------
   const $ = (id) => document.getElementById(id);
@@ -215,6 +215,7 @@
   S.run = { phase: "idle" }; // idle | asking | sending | running
   S.runConfigured = null;    // null: hələ bilinmir
   S.runTimers = [];
+  const LOCKED = "Çox sayda yanlış kod yazılıb. 10 dəqiqə sonra yenidən cəhd edin.";
   const getCode = () => { try { return localStorage.getItem(CODE_KEY) || ""; } catch { return ""; } };
   const setCode = (c) => { try { if (c) localStorage.setItem(CODE_KEY, c); else localStorage.removeItem(CODE_KEY); } catch { /* yaddaş bağlıdır */ } };
   function elapsed(ms) {
@@ -310,17 +311,21 @@
     }
     if (b.ok) {
       setCode(code);
+      syncSoon();
       return watchRun(Date.now());
     }
     if (b.reason === "bad_code") {
       setCode("");
+      renderSync();
       S.run = { phase: "asking", msg: "Kod yanlışdır. Yenidən yazın.", bad: true };
       renderRun();
       $("run-code-input").select();
       return;
     }
-    if (b.reason !== "not_configured") setCode(code); // kod düzdür, səbəb başqadır
+    if (b.reason !== "not_configured" && b.reason !== "locked") { setCode(code); syncSoon(); } // kod düzdür, səbəb başqadır
     switch (b.reason) {
+      case "locked":
+        return runNote(LOCKED);
       case "running":
         return watchRun(Date.parse(b.started) || Date.now());
       case "cooldown":
@@ -398,6 +403,7 @@
   function setView(view) {
     S.view = view;
     try { localStorage.setItem("goldbt.chart", view); } catch { /* yaddaş bağlıdır */ }
+    prefsChanged();
     renderView();
     // Gizli ikən qurulmuş qrafik görünəndə ölçüsünü alır; son barlara yenidən fokuslanırıq.
     if (view === "bot") requestAnimationFrame(renderChart);
@@ -693,6 +699,7 @@
   function toggleLayer(k) {
     S.layers[k] = !S.layers[k];
     try { localStorage.setItem(LAYERS_KEY, JSON.stringify(S.layers)); } catch { /* yaddaş bağlıdır */ }
+    prefsChanged();
     applyLayers();
     const b = $("chart-legend").querySelector(`[data-k="${k}"]`);
     if (b) b.setAttribute("aria-pressed", String(S.layers[k]));
@@ -1118,7 +1125,8 @@
     ];
   }
   // ---------- mənim əməliyyatlarım: istifadəçinin öz əməliyyatları ----------
-  // Yalnız bu brauzerin yaddaşında (localStorage) saxlanır, heç yerə göndərilmir.
+  // Brauzerin yaddaşında (localStorage) saxlanır; analiz kodu yazılıbsa, saytın serveri (api/sync) vasitəsilə
+  // bütün cihazlarda eyniləşdirilir (aşağıda "cihazlar arası eyniləşdirmə").
   const TRADES_KEY = "goldbt.trades";
   const OLD_TRADE_KEY = "goldbt.trade"; // köhnə forma: bir əməliyyat
   const HIST_MAX = 300; // tarixçədə saxlanan bağlanmış əməliyyatların sayı
@@ -1130,6 +1138,8 @@
   const posNum = (x) => isNum(x) && x > 0;
   const plausible = (v) => posNum(v) && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const nowIso = () => new Date().toISOString();
+  const isoOr = (x) => (typeof x === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? x : null);
   const resCls = (x) => (x > CENT ? "is-buy" : x < -CENT ? "is-sell" : null);
   // İstiqamət TP-dən bilinir: stop sonradan girişə və ya mənfəətə çəkilə bilər, TP isə həmişə mənfəət tərəfindədir.
   const isLong = (T) => T.tp > T.entry;
@@ -1146,21 +1156,32 @@
       style: typeof t.style === "string" ? t.style : null,
       risk0: posNum(t.risk0) ? t.risk0 : lossRisk(t),
       added: typeof t.added === "string" ? t.added : null,
+      upd: isoOr(t.upd), // son dəyişiklik: cihazlar arasında hansı variantın daha yeni olduğu
     };
     if (typeof t.closed === "string" && posNum(t.exit)) { out.closed = t.closed; out.exit = t.exit; }
     return out;
   }
+  // Silinmiş əməliyyatların izi: başqa cihaz köhnə nüsxəsini göndərəndə silinən əməliyyat geri qayıtmasın.
+  const cleanGone = (list) => (Array.isArray(list) ? list : [])
+    .filter((g) => g && typeof g.id === "string" && isoOr(g.upd)).map((g) => ({ id: g.id, upd: g.upd }));
   function loadTrades() {
     try {
       const raw = JSON.parse(localStorage.getItem(TRADES_KEY) || "null");
       S.trades = raw && Array.isArray(raw.trades) ? raw.trades.map(cleanTrade).filter(Boolean) : [];
-    } catch { S.trades = []; }
+      S.gone = cleanGone(raw && raw.gone);
+    } catch { S.trades = []; S.gone = []; }
   }
+  function storeTrades() {
+    try { localStorage.setItem(TRADES_KEY, JSON.stringify({ v: 2, trades: S.trades, gone: S.gone })); return true; } catch { return false; }
+  }
+  // İstifadəçinin dəyişikliyi: yaddaşa yazılır və digər cihazlara göndərilir.
   function saveTrades() {
     const closed = S.trades.filter((t) => t.closed).sort((a, b) => a.closed.localeCompare(b.closed));
     const drop = new Set(closed.slice(0, Math.max(0, closed.length - HIST_MAX)).map((t) => t.id));
     if (drop.size) S.trades = S.trades.filter((t) => !drop.has(t.id));
-    try { localStorage.setItem(TRADES_KEY, JSON.stringify({ v: 1, trades: S.trades })); return true; } catch { return false; }
+    const ok = storeTrades();
+    localChanged();
+    return ok;
   }
   // Köhnə formada yazılmış əməliyyat siyahıya köçür; yarımçıqdırsa, "Əlavə et" formasına doldurulur.
   function migrateOldTrade() {
@@ -1459,12 +1480,13 @@
     const style = $("mt-style").value || null;
     let t = D.id ? findTrade(D.id) : null;
     if (t) {
-      Object.assign(t, { entry: D.entry, sl: D.sl, tp: D.tp, style });
+      Object.assign(t, { entry: D.entry, sl: D.sl, tp: D.tp, style, upd: nowIso() });
       // Stop zərər tərəfindədirsə R onun məsafəsi ilə ölçülür; girişə/mənfəətə çəkiləndə əvvəlki risk qalır.
       const r = lossRisk(t);
       if (r) t.risk0 = r;
     } else {
-      t = { id: newId(), entry: D.entry, sl: D.sl, tp: D.tp, style, risk0: lossRisk(D), added: new Date().toISOString() };
+      const at = nowIso();
+      t = { id: newId(), entry: D.entry, sl: D.sl, tp: D.tp, style, risk0: lossRisk(D), added: at, upd: at };
       S.trades.push(t);
     }
     S.selTrade = t.id;
@@ -1509,8 +1531,9 @@
       input.focus();
       return;
     }
-    t.closed = new Date().toISOString();
+    t.closed = nowIso();
     t.exit = v;
+    t.upd = t.closed;
     S.closing = null;
     if (S.selTrade === id) S.selTrade = newestOpenId();
     const ok = saveTrades();
@@ -1528,6 +1551,7 @@
       : "Bu əməliyyat silinsin? Tarixçəyə düşməyəcək. Brokerdə bağlanıbsa, \"Bağlandı\" düyməsini basın.";
     if (!confirm(q)) return;
     S.trades = S.trades.filter((x) => x.id !== id);
+    S.gone.push({ id, upd: nowIso() });
     if (S.closing && S.closing.id === id) S.closing = null;
     if (S.selTrade === id) S.selTrade = newestOpenId();
     const ok = saveTrades();
@@ -1701,15 +1725,176 @@
     addEventListener("storage", (e) => {
       if (e.key !== TRADES_KEY) return;
       loadTrades();
-      const t = findTrade(S.selTrade);
-      if (!t || t.closed) S.selTrade = newestOpenId();
-      if (S.closing && !openTrades().some((x) => x.id === S.closing.id)) S.closing = null;
-      drawTrade();
-      renderTrades({ force: true });
-      renderTradeLog();
+      refreshTrades(true);
     });
     renderTradeLog();
     renderTrade();
+  }
+  // Əməliyyatlar kənardan (başqa vərəq və ya başqa cihaz) dəyişəndə.
+  function refreshTrades(force) {
+    const t = findTrade(S.selTrade);
+    if (!t || t.closed) S.selTrade = newestOpenId();
+    if (S.closing && !openTrades().some((x) => x.id === S.closing.id)) S.closing = null;
+    drawTrade();
+    renderTrades({ force }); // xanaya yazı yazılırsa, siyahı sonra yenilənir
+    renderTradeLog();
+  }
+
+  // ---------- cihazlar arası eyniləşdirmə ----------
+  // Analiz kodu bu cihazda yazılıbsa: əməliyyatlar, tarixçə, qrafikin qatları və görünüşü saytın serverinə
+  // (api/sync) göndərilir, server digər cihazların dəyişiklikləri ilə birləşdirib qaytarır.
+  // Kod olmadan server heç nə vermir; kod yalnız saytın öz serverinə gedir.
+  const SYNC_KEY = "goldbt.prefsUpd";
+  const SYNC_DELAY_MS = 1500;          // ardıcıl dəyişikliklər bir sorğuda getsin
+  const SYNC_EVERY_MS = 5 * 60 * 1000; // səhifə açıq qalanda
+  S.sync = { rev: 0, busy: false, again: false, timer: null, state: null, at: null, asking: false };
+  S.prefsUpd = null;
+  try { S.prefsUpd = isoOr(localStorage.getItem(SYNC_KEY)); } catch { /* yaddaş bağlıdır */ }
+  function localChanged() {
+    S.sync.rev += 1;
+    syncSoon();
+  }
+  function prefsChanged() {
+    S.prefsUpd = nowIso();
+    try { localStorage.setItem(SYNC_KEY, S.prefsUpd); } catch { /* yaddaş bağlıdır */ }
+    localChanged();
+  }
+  function syncSoon() {
+    if (!getCode()) return;
+    clearTimeout(S.sync.timer);
+    S.sync.timer = setTimeout(() => syncNow(), SYNC_DELAY_MS);
+  }
+  const localDoc = () => ({
+    v: 2, trades: S.trades, gone: S.gone,
+    prefs: { layers: S.layers, view: S.view, upd: S.prefsUpd },
+  });
+  async function syncNow(tryCode = "") {
+    const code = tryCode || getCode();
+    if (!code) return renderSync();
+    if (S.sync.busy) { S.sync.again = true; return; }
+    clearTimeout(S.sync.timer);
+    S.sync.busy = true;
+    renderSync();
+    const rev = S.sync.rev;
+    let b = null;
+    try {
+      const r = await fetch("api/sync", {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, doc: localDoc() }),
+      });
+      b = await r.json();
+    } catch { /* şəbəkə yoxdur və ya funksiya yoxdur */ }
+    S.sync.busy = false;
+    const Y = S.sync;
+    if (b && b.ok) {
+      if (tryCode) setCode(tryCode);
+      Object.assign(Y, { state: "ok", at: Date.now(), asking: false });
+      // Sorğu gedəndə burada yeni dəyişiklik olubsa, cavab köhnədir: yenisi göndərilir, cavabı o gətirəcək.
+      if (rev === Y.rev) applyRemote(b.doc); else Y.again = true;
+    } else if (b && b.reason === "bad_code") {
+      if (!tryCode) setCode(""); // yadda saxlanan kod artıq keçmir (GitHub-da dəyişdirilib)
+      Object.assign(Y, { state: "bad_code", asking: true });
+    } else if (b && b.reason === "locked") {
+      Object.assign(Y, { state: "locked", asking: false });
+    } else if (b && b.reason === "not_configured") {
+      Y.state = "unconfigured";
+    } else {
+      Y.state = "error";
+    }
+    renderSync();
+    if (tryCode && Y.state === "bad_code") { const el = $("mt-sync-code"); el.focus(); el.select(); }
+    if (Y.again) { Y.again = false; syncSoon(); }
+  }
+  // Serverin cavabı bu cihazda göndərdiyimiz hər şeyi də ehtiva edir (birləşdirilmiş nəticədir).
+  function applyRemote(doc) {
+    if (!doc) return;
+    const trades = (Array.isArray(doc.trades) ? doc.trades : []).map(cleanTrade).filter(Boolean);
+    const gone = cleanGone(doc.gone);
+    // Serverin qəbul etmədiyi (və silinməmiş) əməliyyat bu cihazda itməsin.
+    const known = new Set([...trades, ...gone].map((x) => x.id));
+    trades.push(...S.trades.filter((t) => !known.has(t.id)));
+    if (JSON.stringify([trades, gone]) !== JSON.stringify([S.trades, S.gone])) {
+      S.trades = trades;
+      S.gone = gone;
+      storeTrades();
+      refreshTrades(false);
+    }
+    applyPrefs(doc.prefs);
+  }
+  function applyPrefs(p) {
+    if (!p || typeof p !== "object") return;
+    const layers = p.layers && typeof p.layers === "object" ? p.layers : {};
+    let changed = false;
+    for (const k of Object.keys(LAYER_DEFAULT)) {
+      if (typeof layers[k] === "boolean" && layers[k] !== S.layers[k]) { S.layers[k] = layers[k]; changed = true; }
+    }
+    if (changed) {
+      try { localStorage.setItem(LAYERS_KEY, JSON.stringify(S.layers)); } catch { /* yaddaş bağlıdır */ }
+      applyLayers();
+      if (S.latest) renderLegend();
+    }
+    if ((p.view === "bot" || p.view === "tv") && p.view !== S.view) {
+      S.view = p.view;
+      try { localStorage.setItem("goldbt.chart", S.view); } catch { /* yaddaş bağlıdır */ }
+      if (S.latest) {
+        renderView();
+        if (S.view === "bot") requestAnimationFrame(renderChart);
+      }
+    }
+    S.prefsUpd = isoOr(p.upd);
+    try { if (S.prefsUpd) localStorage.setItem(SYNC_KEY, S.prefsUpd); } catch { /* yaddaş bağlıdır */ }
+  }
+  const clock = (ms) => new Date(ms).toLocaleTimeString("az-AZ", { hour: "2-digit", minute: "2-digit", hour12: false });
+  function renderSync() {
+    const Y = S.sync;
+    const has = Boolean(getCode());
+    let text;
+    let btn = null;
+    let bad = false;
+    if (Y.state === "locked") {
+      text = LOCKED; bad = true;
+    } else if (Y.state === "unconfigured") {
+      text = "Cihazlar arası eyniləşdirmə serverdə hələ qurulmayıb: əməliyyatlar yalnız bu cihazda saxlanır.";
+    } else if (!has) {
+      text = "Əməliyyatlar hələ yalnız bu cihazdadır. Telefonda və kompüterdə eyni görmək üçün hər cihazda bir dəfə analiz kodunu yazın.";
+      if (!Y.asking) btn = "Kodu yaz";
+    } else if (Y.state === "error") {
+      text = "Serverə qoşulmaq alınmadı. Dəyişikliklər bu cihazda saxlanıb, əlaqə bərpa olanda göndəriləcək.";
+      btn = "Yenidən cəhd et"; bad = true;
+    } else if (Y.at) {
+      text = `Bütün cihazlarınızda eynidir. Son eyniləşdirmə: ${clock(Y.at)}.`;
+    } else {
+      text = "Digər cihazlarla eyniləşdirilir…";
+    }
+    const el = $("mt-sync-text");
+    el.textContent = text;
+    el.classList.toggle("is-bad", bad);
+    const b = $("mt-sync-btn");
+    b.hidden = !btn;
+    if (btn) b.textContent = btn;
+    $("mt-sync-form").hidden = !Y.asking;
+    $("mt-sync-err").hidden = Y.state !== "bad_code";
+  }
+  function bindSync() {
+    $("mt-sync-btn").addEventListener("click", () => {
+      if (getCode()) return syncNow();
+      S.sync.asking = true;
+      renderSync();
+      $("mt-sync-code").focus();
+    });
+    $("mt-sync-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const code = $("mt-sync-code").value.trim();
+      if (code) syncNow(code);
+    });
+    $("mt-sync-cancel").addEventListener("click", () => {
+      Object.assign(S.sync, { asking: false, state: S.sync.state === "bad_code" ? null : S.sync.state });
+      renderSync();
+      $("mt-sync-btn").focus();
+    });
+    setInterval(() => { if (!document.hidden && getCode()) syncNow(); }, SYNC_EVERY_MS);
+    renderSync();
+    if (getCode()) syncNow();
   }
 
   // ---------- ümumi köməkçilər: R və göstərici qutusu ----------
@@ -1984,8 +2169,11 @@
   bindPanels();
   bindTrade();
   bindRun();
+  bindSync();
   load(true).then(refreshRunState);
   setInterval(() => load(false), REFRESH_MS);
   setInterval(() => { renderStatus(); renderRun(); }, 60 * 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(false); pollLive(); } });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { load(false); pollLive(); if (getCode()) syncNow(); }
+  });
 })();

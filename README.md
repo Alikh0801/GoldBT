@@ -57,7 +57,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
 - 4 ticarət üslubu üzrə bal və uyğunluq.
 - Qrafik iki görünüşdədir:
   - **Botun qrafiki** (əsas): M1…MN şamları. Qiymət **45 saniyədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
-    - **Qatlar:** qrafikin altındakı düymələr həm izah, həm açar-söndürəndir. Bunlar EMA 20, EMA 50, EMA 200, Supertrend (əvvəlcə bağlıdır), Səviyyələr və həmin taymfreymin ideyasıdır. Seçim brauzerdə yadda qalır. EMA və Supertrend düymələrində kursorun altındakı şamın dəyəri yazılır. "Xətlər nəyi göstərir" bölməsi hər xətti sadə dillə izah edir.
+    - **Qatlar:** qrafikin altındakı düymələr həm izah, həm açar-söndürəndir. Bunlar EMA 20, EMA 50, EMA 200, Supertrend (əvvəlcə bağlıdır), Səviyyələr və həmin taymfreymin ideyasıdır. Seçim yadda qalır; analiz kodu yazılıbsa, bütün cihazlarda eynidir. EMA və Supertrend düymələrində kursorun altındakı şamın dəyəri yazılır. "Xətlər nəyi göstərir" bölməsi hər xətti sadə dillə izah edir.
     - **Səviyyələr** nazik zona kimi çəkilir, adı və qiyməti solda yazılır. Hər tərəfdən ən yaxın ikisi göstərilir.
     - **İdeya** analiz anından başlayan qutudur: boz zolaq giriş aralığı, qırmızı sahə risk (SL-ə qədər), yaşıl sahə hədəf (TP1 qırıq, TP2 bərk xətt). SL/TP yazıları qutunun sağındadır. Ekrandan kənarda qalan səviyyə ox ilə (↑/↓) göstərilir.
     - **Sağdakı qiymət şkalasında** yalnız cari qiymət (qızılı) və sizin əməliyyatınızın giriş/SL/TP rəqəmləri var. Etiketlər artıq bir-birinin üstünə yığılmır.
@@ -86,7 +86,12 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 - **Düzəlt:** stopu girişə (zərərsiz) və ya mənfəətə çəkəndə, TP-ni dəyişəndə. Stop zərər tərəfindən çıxanda R əvvəlki stop məsafəsi ilə ölçülməyə davam edir.
 - **Bağlandı:** brokerdə bağlanan əməliyyatın çıxış qiyməti yazılır (SL və TP düymələri qiyməti bir toxunuşla doldurur), əməliyyat tarixçəyə keçir.
 - **Tarixçə:** bağlanmış əməliyyatlar, ən yenisi yuxarıda: tarix, istiqamət, giriş → çıxış (TP-də, stopda və ya əl ilə), nəticə ($ və R). Yuxarıda cəmi: say, mənfəətli/zərərli, cəmi nəticə. Səhv yazılanı "Sil" ilə silmək olar.
-- Əməliyyatlar yalnız brauzerdə (`localStorage`) saxlanır, heç yerə göndərilmir: telefonda yazdıqlarınız kompüterdə görünmür. Köhnə formada yazılmış əməliyyat avtomatik siyahıya köçürülür.
+- **Bütün cihazlarda eyni:** hər cihazda (noutbuk, telefon, başqa brauzer) bir dəfə analiz kodunu yazın: "Mənim əməliyyatlarım" başlığının altında **"Kodu yaz"**. Kod "Yeni analiz et" düyməsinin kodudur (`ANALYZE_CODE`); düymə ilə artıq analiz başlatmısınızsa, həmin cihazda kod yadda saxlanıb və heç nə yazmaq lazım deyil. Bundan sonra açıq əməliyyatlar, tarixçə, qrafikin qatları və görünüşü (botun qrafiki və ya TradingView) bütün cihazlarda eynidir. Başlığın altında "Bütün cihazlarınızda eynidir. Son eyniləşdirmə: …" yazılır.
+  - Dəyişiklik 1–2 saniyəyə serverə gedir. Digər cihaz onu səhifəni açanda, başqa tabdan və ya proqramdan səhifəyə qayıdanda və səhifə açıq qalanda 5 dəqiqədə bir alır.
+  - İki cihazda eyni əməliyyat dəyişdirilibsə, sonra dəyişdirilən qalır. Silinən əməliyyat başqa cihazdan geri qayıtmır.
+  - İnternet yoxdursa və ya server cavab vermirsə, dəyişiklik cihazda saxlanır və "Yenidən cəhd et" ilə və ya növbəti yoxlamada göndərilir.
+  - Harada saxlanır: saytın serverində (`api/sync`) Vercel Blob-un **özəl** yaddaşında. Oxumaq da, yazmaq da yalnız kodla mümkündür; yaddaşın açarı (`BLOB_READ_WRITE_TOKEN`) Vercel-də layihəyə avtomatik əlavə olunub və brauzerə düşmür. Kod yazılmayan cihazda əməliyyatlar əvvəlki kimi yalnız həmin brauzerdə (`localStorage`) qalır.
+  - Köhnə formada yazılmış əməliyyat avtomatik siyahıya köçürülür.
 
 **İzləyici.** Yeni analiz açıq əməliyyatın əleyhinə görünəndə bu, hər dəfə çıxmaq lazımdır demək deyil. "Üslub" seçimi əməliyyatı nə qədər saxlayacağınızdır (Intraday H1, Swing H4, Mövqe D1). Son analiz yalnız həmin üslubun taymfreymlərinə görə yoxlanılır:
 
@@ -111,7 +116,7 @@ Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saat
 
 Qrafikin altında **"Yeni analiz et"** düyməsi var. Basanda saytın kiçik server funksiyası (`api/analyze`) GitHub-da "XAUUSD analiz" işini başladır. İş 2–3 dəqiqə çəkir: yeni qiymətlər alınır, analiz edilir, sayt yenidən yerləşdirilir və açıq səhifə özü yenilənir. Düymənin yanında keçən vaxt və nəticə yazılır.
 
-- **Kod:** düyməni yalnız kodu bilən başlada bilər. İlk dəfə sayt kodu soruşur, düz olanda brauzer onu yadda saxlayır (`localStorage`) və bir daha soruşmur. Kod yanlışdırsa, yadda saxlanmır.
+- **Kod:** düyməni yalnız kodu bilən başlada bilər. İlk dəfə sayt kodu soruşur, düz olanda brauzer onu yadda saxlayır (`localStorage`) və bir daha soruşmur. Kod yanlışdırsa, yadda saxlanmır. Eyni kod "Mənim əməliyyatlarım"ı cihazlar arasında eyniləşdirir. 10 dəqiqədə 20 yanlış kod yazılsa, server kodu 10 dəqiqəlik qəbul etmir (təxminə qarşı); kod nə qədər uzundursa, bir o qədər etibarlıdır.
 - **Qoruma:** eyni anda bir analiz gedir; iki analiz arasında ən azı 5 dəqiqə olmalıdır; gündə (UTC) ən çox 25 analiz.
 - **Gizlilik:** GitHub tokeni və kod yalnız serverdədir, brauzerə düşmür. Yerləşdirmə zamanı GitHub Secrets-dən ötürülür.
 - Analizi GitHub-da **Actions → XAUUSD analiz → Run workflow** ilə də başlatmaq olar.
@@ -253,6 +258,9 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | "…repozitoriyasını görmür (404)" | Tokenin Repository access hissəsində GoldBT seçilməyib (məsələn, "Public repositories" seçilib). Edit → **Only select repositories** → GoldBT → Update. |
 | "…etibarsızdır və ya müddəti bitib (401)" | Token silinib və ya müddəti bitib. Yeni token yaradıb `GH_DISPATCH_TOKEN`-i yeniləyin, sonra Run workflow. |
 | "Kod yanlışdır" | `ANALYZE_CODE` secret-indəki kodu yazın. Secret-i dəyişmisinizsə, Run workflow ilə saytı yeniləyin. |
+| "Mənim əməliyyatlarım"da "Serverə qoşulmaq alınmadı" | İnternet yoxdur və ya sayt serveri müvəqqəti cavab vermir. Dəyişikliklər cihazda saxlanıb; "Yenidən cəhd et" basın və ya səhifəyə qayıdanda özü göndəriləcək. Təkrarlansa, Vercel → goldbt → Logs-da `api/sync` sətirlərinə baxın. |
+| "Cihazlar arası eyniləşdirmə serverdə hələ qurulmayıb" | Vercel-də layihəyə Blob yaddaşı qoşulmayıb (`BLOB_READ_WRITE_TOKEN` yoxdur) və ya `ANALYZE_CODE` yoxdur. Vercel → goldbt → Storage → Blob (Private) yaradıb layihəyə qoşun, sonra Run workflow. |
+| "Çox sayda yanlış kod yazılıb" | Son 10 dəqiqədə çox yanlış kod yazılıb. 10 dəqiqə gözləyib düz kodu yazın. |
 | "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
 | Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi 50 dəqiqədə ən çox bir dəfə soruşur. |
@@ -268,7 +276,7 @@ src/goldbt/
   ai/            commentary.py (Claude şərhi)
   report/        telegram_msg.py (mesaj), chart.py (qrafik)
   notify/        telegram.py
-  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, qrafik kitabxanası)
+  site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, api/sync.js, qrafik kitabxanası)
   journal.py     ideya jurnalı (nəticənin izlənməsi)
   backtest.py    keçmiş data yoxlaması
   research.py    üslub qaydalarının variantlarla araşdırması

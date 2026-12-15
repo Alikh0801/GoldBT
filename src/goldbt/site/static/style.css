@@ -285,6 +285,10 @@ button { font: inherit; color: inherit; }
 .mytrades { display: grid; gap: var(--s-3); margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--rule); }
 .mytrades__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); min-height: 2.1rem; }
 .mytrades__title { font: 600 1.125rem/1.2 var(--serif); }
+.mtsync { display: grid; gap: var(--s-2); }
+.mtsync__text { font-size: 0.875rem; color: var(--pewter); }
+.mtsync__text .is-bad { color: var(--sell); }
+.mtsync__text .linkbtn { font-size: inherit; white-space: nowrap; }
 .mytrades__status { font-size: 0.875rem; color: var(--buy); }
 .mytrades__status:empty { display: none; }
 .mtbtn {

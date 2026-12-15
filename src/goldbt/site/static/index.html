@@ -113,6 +113,20 @@
                 <h3 class="mytrades__title" id="h-mytrades">Mənim əməliyyatlarım</h3>
                 <button type="button" class="mtbtn" id="mt-add" aria-controls="mytrade">Əməliyyat əlavə et</button>
               </div>
+              <div class="mtsync" id="mt-sync">
+                <p class="mtsync__text"><span id="mt-sync-text" role="status" aria-live="polite"></span> <button type="button" class="linkbtn" id="mt-sync-btn" aria-controls="mt-sync-form" hidden>Kodu yaz</button></p>
+                <form class="runbar__code" id="mt-sync-form" hidden>
+                  <input type="text" name="username" autocomplete="username" value="goldbt" hidden>
+                  <label for="mt-sync-code">Analiz kodu</label>
+                  <div class="runbar__row">
+                    <input type="password" id="mt-sync-code" name="password" autocomplete="current-password" required aria-describedby="mt-sync-err mt-sync-note">
+                    <button type="submit" class="runbar__btn">Qoş</button>
+                    <button type="button" class="runbar__ghost" id="mt-sync-cancel">Ləğv et</button>
+                  </div>
+                  <p class="mytrade__error" id="mt-sync-err" role="alert" hidden>Kod yanlışdır. Yenidən yazın.</p>
+                  <p class="runbar__note" id="mt-sync-note">"Yeni analiz et" düyməsinin kodudur (GitHub-da ANALYZE_CODE). Bu cihaz onu yadda saxlayacaq, yenidən soruşulmayacaq.</p>
+                </form>
+              </div>
               <p class="mytrades__status" id="mt-status" role="status" aria-live="polite"></p>
               <form class="mytrade" id="mytrade" novalidate hidden aria-labelledby="mt-form-title">
                 <h4 class="mytrade__formtitle" id="mt-form-title">Yeni əməliyyat</h4>
@@ -134,7 +148,7 @@
                 <summary id="mt-hist-sum">Tarixçə</summary>
                 <div class="mthist__body" id="mt-hist-body"></div>
               </details>
-              <p class="mytrade__note">Məbləğlər 1 unsiya, yəni 0.01 lot üçündür. R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Əməliyyatlar yalnız bu brauzerdə saxlanır, heç yerə göndərilmir: telefonda yazdıqlarınız kompüterdə görünmür.</p>
+              <p class="mytrade__note">Məbləğlər 1 unsiya, yəni 0.01 lot üçündür. R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Analiz kodu yazılmış bütün cihazlarda əməliyyatlar, tarixçə və qrafik seçimləri eynidir: saytın serverində kodla qorunan özəl yaddaşda saxlanır. Kod yazılmayıbsa, yalnız bu brauzerdə qalır.</p>
             </section>
           </div>
           <div class="tftable-wrap">

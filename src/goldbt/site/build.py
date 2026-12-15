@@ -198,7 +198,7 @@ def build_site(out_dir: str | Path, latest: dict, candles: dict, history: list[d
     out = Path(out_dir)
     if out.exists():
         shutil.rmtree(out)
-    shutil.copytree(STATIC, out)
+    shutil.copytree(STATIC, out, ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
     data = out / "data"
     data.mkdir(parents=True, exist_ok=True)
     dump = {"ensure_ascii": False, "separators": (",", ":"), "allow_nan": False}

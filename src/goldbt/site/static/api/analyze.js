@@ -4,13 +4,12 @@
 // GitHub tokeni (GH_DISPATCH_TOKEN) və düymə kodu (ANALYZE_CODE) yalnız serverdədir, brauzerə düşmür.
 // Qoruma: kod, eyni anda bir iş, işlər arası 5 dəqiqə, gündə ən çox DAILY_LIMIT iş.
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { BAD_CODE_DELAY_MS, locked, noteFail, sameCode, sleep } from "./_code.js";
 
 const GH = "https://api.github.com";
 const WORKFLOW = "analyze.yml";
 const COOLDOWN_S = 5 * 60;
 const DAILY_LIMIT = 25;          // 25 analiz × ~5 Twelve Data sorğusu: api/live ehtiyatına sığır
-const BAD_CODE_DELAY_MS = 800;
 const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pending"]);
 
 function json(status, body, cdnSeconds = 0) {
@@ -43,14 +42,6 @@ async function gh(path, token, init = {}) {
   }
   return r.status === 204 ? null : r.json();
 }
-
-// Uzunluğundan asılı olmayan sabit vaxtlı müqayisə.
-function sameCode(given, expected) {
-  const h = (s) => createHash("sha256").update(String(s)).digest();
-  return timingSafeEqual(h(given), h(expected));
-}
-
-const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function recentRuns(cfg) {
   const d = await gh(`/repos/${cfg.repo}/actions/workflows/${WORKFLOW}/runs?per_page=30`, cfg.token);
@@ -104,7 +95,9 @@ async function start(request, cfg, now) {
   let body = {};
   try { body = await request.json(); } catch { /* boş və ya JSON olmayan gövdə */ }
   const code = body && typeof body.code === "string" ? body.code.trim() : "";
+  if (locked()) return json(429, { ok: false, reason: "locked" });
   if (!code || !sameCode(code, cfg.code)) {
+    noteFail();
     await sleep(BAD_CODE_DELAY_MS);
     return json(401, { ok: false, reason: "bad_code" });
   }
