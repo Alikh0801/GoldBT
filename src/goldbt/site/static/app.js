@@ -2143,7 +2143,7 @@
     const c = S.latest.commentary;
     const box = $("commentary");
     if (!c || !c.text) {
-      fill(box, h("p", { class: "muted" }, "Şərh hələ yoxdur. Claude şərhi gündə dörd dəfə yenilənir."));
+      fill(box, h("p", { class: "muted" }, "Şərh yoxdur. Claude şərhi yalnız GitHub Secrets-də ANTHROPIC_API_KEY olanda yazılır və hər analizdə yenilənir."));
       return;
     }
     const paras = c.text.replace(/<[^>]+>/g, "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
