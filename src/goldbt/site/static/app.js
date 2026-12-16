@@ -2139,13 +2139,13 @@
   }
 
   // ---------- AI şərhi ----------
+  // Bölmə yalnız şərh olanda görünür (ANTHROPIC_API_KEY GitHub Secrets-də olanda); yoxdursa gizlidir.
   function renderCommentary() {
     const c = S.latest.commentary;
     const box = $("commentary");
-    if (!c || !c.text) {
-      fill(box, h("p", { class: "muted" }, "Şərh yoxdur. Claude şərhi yalnız GitHub Secrets-də ANTHROPIC_API_KEY olanda yazılır və hər analizdə yenilənir."));
-      return;
-    }
+    const has = Boolean(c && c.text);
+    $("ai-block").hidden = !has;
+    if (!has) { fill(box); return; }
     const paras = c.text.replace(/<[^>]+>/g, "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     fill(box, paras.map((p) => h("p", { style: "white-space:pre-line" }, p)),
       h("p", { class: "commentary__meta" }, `Yazıldı ${when(c.generated_utc)} (${ago(c.generated_utc)}). Rəqəmlər o anın analizinə aiddir.`));

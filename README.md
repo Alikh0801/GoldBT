@@ -48,7 +48,7 @@ Bot özü (cədvəllə) analiz etmir: yeni analiz üçün "Qrafik" bölməsində
 
 Səhifənin yuxarısında ümumi qiymətləndirmə və ticarət üslubları var. Onların altında, qrafikin üstündə **bölmə tabları** var: Qrafik, İdeyalar, Fundamental, Yoxlama.
 Tab dəyişəndə yalnız qrafikin yerindəki məzmun dəyişir, yuxarı-aşağı sürüşdürmək lazım olmur. İdeyalar tabında hazırkı ideyaların sayı yazılır.
-Səhifə həmişə Qrafik tabı ilə açılır. Qrafik tabında həmçinin pivotlar, Claude şərhi və son 2 həftənin tarixçəsi var.
+Səhifə həmişə Qrafik tabı ilə açılır. Qrafik tabında həmçinin pivotlar və son 2 həftənin tarixçəsi var. Claude şərhi yalnız açar olanda görünür.
 Qrafikin altında ideyaların qısa siyahısı (giriş, SL, TP) göstərilir: sətrə basanda ideyanın taymfreymi açılır.
 İdeya kartındakı "… qrafikində göstər" düyməsi də birbaşa Qrafik tabına keçir.
 Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/#ideyalar`). Tablar arasında klaviaturada ← → oxları ilə keçmək olar.
@@ -69,7 +69,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
 - Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
-- Claude şərhi (açar varsa, hər analizdə yenilənir) və son 2 həftənin bal tarixçəsi.
+- Son 2 həftənin bal tarixçəsi. Claude şərhi bölməsi yalnız açar varsa görünür və hər analizdə yenilənir; açar yoxdursa gizlidir.
 
 Vaxtlar brauzerin yerli saatı ilə göstərilir.
 
@@ -193,7 +193,7 @@ Bazar bağlı olanda (həftəsonu) sayt son analizi "Bazar bağlıdır" qeydi il
    - Yeni botunuza `/start` yazın.
    - Brauzerdə `https://api.telegram.org/bot<TOKEN>/getUpdates` ünvanını açın və `"chat":{"id": ...}` rəqəmini götürün. Bu, **chat ID**-dir. Alternativ olaraq `@userinfobot` sizin ID-nizi göstərir.
    - Kanal və ya qrupa göndərmək üçün botu ora admin kimi əlavə edin və həmin söhbətin ID-sini götürün.
-3. **Claude API açarı (istəyə bağlı, AI şərhi üçün):** [Claude Console](https://console.anthropic.com) → API Keys. Açar yoxdursa, saytda "Claude şərhi" bölməsi boş qalır.
+3. **Claude API açarı (istəyə bağlı, AI şərhi üçün):** [Claude Console](https://console.anthropic.com) → API Keys. Açar yoxdursa, saytda "Claude şərhi" bölməsi göstərilmir.
 4. **Vercel tokeni (sayt üçün):** [vercel.com/account/settings/tokens](https://vercel.com/account/settings/tokens) → **Create Token**.
    - Ad: `goldbt-github`. Scope: komandanız (**Ali's projects**). Müddət: istədiyiniz kimi (məs. 1 il).
    - Token yalnız bir dəfə göstərilir, dərhal kopyalayın.
@@ -248,7 +248,7 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | Logda `Twelve Data ... 401 apikey parameter is incorrect` | `TWELVEDATA_API_KEY` səhvdir. Yalnız açarın özünü yapışdırın, boşluq və "apikey" sözü olmadan. |
 | `sendMessage: 400 chat not found` | Bota əvvəlcə `/start` yazın. Kanal üçün botu admin edin, ID `-100...` ilə başlamalıdır. |
 | `sendMessage: 401 Unauthorized` | `TELEGRAM_BOT_TOKEN` səhvdir. BotFather-dən yenidən götürün. |
-| Saytda "Claude şərhi" boşdur | `ANTHROPIC_API_KEY` yoxdur və ya etibarsızdır; logda səbəb yazılır. |
+| Saytda "Claude şərhi" bölməsi görünmür | Bu normaldır: bölmə yalnız şərh olanda görünür. Açar əlavə etmisinizsə, `ANTHROPIC_API_KEY` etibarsız ola bilər; logda səbəb yazılır. |
 | "Saytı Vercel-ə yerləşdir" addımı atlanıb (skipped) | `VERCEL_TOKEN` secret-i yoxdur. |
 | Vercel addımında `The specified token is not valid` | Token səhvdir və ya müddəti bitib. Vercel-də yenisini yaradıb secret-i yeniləyin. |
 | Sayt Vercel giriş səhifəsi göstərir | `goldbt.vercel.app` ünvanını açın. `goldbt-xxxx.vercel.app` kimi ayrıca yerləşdirmə linkləri qorunur, əsas ünvan açıqdır. |
