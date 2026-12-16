@@ -11,10 +11,11 @@ const CODE = "gizli-kod-123";
 let blob; // { doc, etag } | null
 let writes;
 let raceOnce;
+let weak; // böyük faylda Blob oxunan etag-i "W/..." kimi qaytarır
 
 const store = {
   ready: () => true,
-  async read() { return blob ? { doc: JSON.parse(JSON.stringify(blob.doc)), etag: blob.etag } : null; },
+  async read() { return blob ? { doc: JSON.parse(JSON.stringify(blob.doc)), etag: weak ? `W/${blob.etag}` : blob.etag } : null; },
   async write(doc, etag) {
     if (raceOnce) { // başqa cihaz bizdən qabaq yazır
       const other = raceOnce; raceOnce = null;
@@ -33,6 +34,7 @@ beforeEach(() => {
   blob = null;
   writes = 0;
   raceOnce = null;
+  weak = false;
   resetFails();
 });
 
@@ -138,6 +140,16 @@ test("eyni anda iki cihaz yazanda heç biri itmir", async () => {
   assert.equal(r.ok, true);
   assert.deepEqual(r.doc.trades.map((t) => t.id).sort(), ["first", "mine1", "other"]);
   assert.deepEqual(blob.doc.trades.map((t) => t.id).sort(), ["first", "mine1", "other"]);
+});
+
+test("böyük fayl: zəif etag (W/) yazmanı bloklamır", async () => {
+  await post({ code: CODE, doc: { trades: [T("first")] } });
+  weak = true;
+  const r = await post({ code: CODE, doc: { trades: [T("second", { added: "2026-12-14T12:00:00.000Z" })] } });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).ok, true);
+  assert.deepEqual(blob.doc.trades.map((t) => t.id).sort(), ["first", "second"]);
+  assert.equal(writes, 2);
 });
 
 test("birləşdirmə sıradan asılı deyil", () => {

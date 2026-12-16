@@ -101,6 +101,11 @@ export function mergeDocs(a, b) {
 
 export const sameDoc = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+// Fayl ~1 KB-dan böyüyəndə CDN onu sıxır və oxunan etag "zəif" olur: W/"abc".
+// Şərtli yazma (ifMatch) isə yalnız "güclü" formanı qəbul edir: "abc". W/ ilə göndərilsə, yazma
+// həmişə "ETag mismatch" ilə rədd olunur. Ona görə W/ prefiksi atılır (dəyər eynidir).
+export const strongEtag = (e) => (typeof e === "string" ? e.replace(/^W\//, "") : e);
+
 function json(status, body) {
   return new Response(JSON.stringify(body), {
     status,
@@ -135,7 +140,7 @@ export function makeHandler(store) {
           // Yeni heç nə yoxdursa yazılmır (yazma pulsuz limitdən sayılır).
           if (cur && sameDoc(merged, base)) return json(200, { ok: true, doc: merged });
           try {
-            await store.write(merged, cur ? cur.etag : null);
+            await store.write(merged, cur ? strongEtag(cur.etag) : null);
             return json(200, { ok: true, doc: merged });
           } catch (err) {
             if (!store.conflict(err)) throw err;
