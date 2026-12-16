@@ -55,6 +55,8 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'LAYERS_KEY = "goldbt.layers"' in app and "function marketShut" in app and "attachPrimitive" in app
     # RSI ayrıca paneldə, öz qatı ilə; seçim cihazlar arasında da eynidir.
     assert "rsi: true" in app and "function syncRsi" in app and "function rsiTail" in app
+    # Əlaqə bir anlıq itəndə sayt özü yenidən cəhd edir və internet qayıdanda dərhal göndərir.
+    assert "SYNC_RETRY_MS" in app and 'addEventListener("online"' in app and "function syncWhy" in app
     assert '"rsi"' in (site / "api" / "_sync.js").read_text(encoding="utf-8")
     assert "RSI 14</dt>" in html
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):

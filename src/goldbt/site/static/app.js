@@ -1835,7 +1835,11 @@
   const SYNC_KEY = "goldbt.prefsUpd";
   const SYNC_DELAY_MS = 1500;          // ardıcıl dəyişikliklər bir sorğuda getsin
   const SYNC_EVERY_MS = 5 * 60 * 1000; // səhifə açıq qalanda
-  S.sync = { rev: 0, busy: false, again: false, timer: null, state: null, at: null, asking: false };
+  const SYNC_TIMEOUT_MS = 20 * 1000;    // telefonda asılı qalan sorğu növbəti cəhdləri bağlamasın
+  // Əlaqə alınmayanda özü yenidən cəhd edir: telefon arxa fondan qayıdanda və ya internet bir anlıq itəndə
+  // ilk sorğu tez-tez alınmır. Xəta yalnız ardıcıl iki cəhd alınmayanda göstərilir.
+  const SYNC_RETRY_MS = [3000, 10000, 30000, 60000, 120000];
+  S.sync = { rev: 0, busy: false, again: false, timer: null, state: null, at: null, asking: false, fails: 0, retry: null, retryCode: "", why: "" };
   S.prefsUpd = null;
   try { S.prefsUpd = isoOr(localStorage.getItem(SYNC_KEY)); } catch { /* yaddaş bağlıdır */ }
   function localChanged() {
@@ -1865,15 +1869,25 @@
     renderSync();
     const rev = S.sync.rev;
     let b = null;
+    let status = 0;
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const stop = ctl ? setTimeout(() => ctl.abort(), SYNC_TIMEOUT_MS) : null;
     try {
       const r = await fetch("api/sync", {
-        method: "POST", cache: "no-store",
+        method: "POST", cache: "no-store", signal: ctl ? ctl.signal : undefined,
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, doc: localDoc() }),
       });
+      status = r.status;
       b = await r.json();
-    } catch { /* şəbəkə yoxdur və ya funksiya yoxdur */ }
+    } catch (err) {
+      console.warn("api/sync:", status || (err && err.name) || err); // şəbəkə yoxdur, vaxt bitdi və ya cavab JSON deyil
+    }
+    clearTimeout(stop);
     S.sync.busy = false;
     const Y = S.sync;
+    clearTimeout(Y.retry);
+    const failed = !b || !(b.ok || ["bad_code", "locked", "not_configured"].includes(b.reason));
+    if (!failed) Object.assign(Y, { fails: 0, retryCode: "" });
     if (b && b.ok) {
       if (tryCode) setCode(tryCode);
       Object.assign(Y, { state: "ok", at: Date.now(), asking: false });
@@ -1887,7 +1901,11 @@
     } else if (b && b.reason === "not_configured") {
       Y.state = "unconfigured";
     } else {
-      Y.state = "error";
+      Y.fails += 1;
+      Y.why = syncWhy(b, status);
+      Y.state = Y.fails >= 2 ? "error" : "retry";
+      Y.retryCode = tryCode; // yazılmış, hələ yoxlanılmamış kod da yenidən yoxlanılsın
+      Y.retry = setTimeout(() => syncNow(Y.retryCode), SYNC_RETRY_MS[Math.min(Y.fails, SYNC_RETRY_MS.length) - 1]);
     }
     renderSync();
     if (tryCode && Y.state === "bad_code") { const el = $("mt-sync-code"); el.focus(); el.select(); }
@@ -1933,9 +1951,15 @@
     try { if (S.prefsUpd) localStorage.setItem(SYNC_KEY, S.prefsUpd); } catch { /* yaddaş bağlıdır */ }
   }
   const clock = (ms) => new Date(ms).toLocaleTimeString("az-AZ", { hour: "2-digit", minute: "2-digit", hour12: false });
+  // Xətanın səbəbi qısa və sadə dildə: istifadəçi nə baş verdiyini bilsin.
+  function syncWhy(b, status) {
+    if (!b && !status) return navigator.onLine === false ? "internet bağlantısı yoxdur" : "server vaxtında cavab vermədi";
+    const why = { storage: "serverin yaddaşı cavab vermədi", busy: "eyni anda başqa cihaz yazırdı", too_large: "data çox böyükdür" };
+    return (b && why[b.reason]) || `serverin cavabı ${status || "boşdur"}`;
+  }
   function renderSync() {
     const Y = S.sync;
-    const has = Boolean(getCode());
+    const has = Boolean(getCode() || Y.retryCode);
     let text;
     let btn = null;
     let bad = false;
@@ -1947,8 +1971,10 @@
       text = "Əməliyyatlar hələ yalnız bu cihazdadır. Telefonda və kompüterdə eyni görmək üçün hər cihazda bir dəfə analiz kodunu yazın.";
       if (!Y.asking) btn = "Kodu yaz";
     } else if (Y.state === "error") {
-      text = "Serverə qoşulmaq alınmadı. Dəyişikliklər bu cihazda saxlanıb, əlaqə bərpa olanda göndəriləcək.";
+      text = `Serverə qoşulmaq alınmadı: ${Y.why}. Dəyişikliklər bu cihazda saxlanıb, əlaqə bərpa olanda özü göndəriləcək.`;
       btn = "Yenidən cəhd et"; bad = true;
+    } else if (Y.state === "retry") {
+      text = "Serverə yenidən qoşulur…";
     } else if (Y.at) {
       text = `Bütün cihazlarınızda eynidir. Son eyniləşdirmə: ${clock(Y.at)}.`;
     } else {
@@ -1981,6 +2007,8 @@
       $("mt-sync-btn").focus();
     });
     setInterval(() => { if (!document.hidden && getCode()) syncNow(); }, SYNC_EVERY_MS);
+    // İnternet qayıdanda gözləmədən göndərilir.
+    window.addEventListener("online", () => { if (getCode() || S.sync.retryCode) syncNow(S.sync.retryCode); });
     renderSync();
     if (getCode()) syncNow();
   }
@@ -2262,6 +2290,7 @@
   setInterval(() => load(false), REFRESH_MS);
   setInterval(() => { renderStatus(); renderRun(); }, 60 * 1000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) { load(false); pollLive(); if (getCode()) syncNow(); }
+    // Telefon arxa fondan qayıdanda şəbəkə bir anlıq hazır olmur: eyniləşdirmə qısa gecikmə ilə gedir.
+    if (!document.hidden) { load(false); pollLive(); syncSoon(); }
   });
 })();

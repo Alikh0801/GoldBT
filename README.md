@@ -90,7 +90,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 - **Bütün cihazlarda eyni:** hər cihazda (noutbuk, telefon, başqa brauzer) bir dəfə analiz kodunu yazın: "Mənim əməliyyatlarım" başlığının altında **"Kodu yaz"**. Kod "Yeni analiz et" düyməsinin kodudur (`ANALYZE_CODE`); düymə ilə artıq analiz başlatmısınızsa, həmin cihazda kod yadda saxlanıb və heç nə yazmaq lazım deyil. Bundan sonra açıq əməliyyatlar, tarixçə, qrafikin qatları və görünüşü (botun qrafiki və ya TradingView) bütün cihazlarda eynidir. Başlığın altında "Bütün cihazlarınızda eynidir. Son eyniləşdirmə: …" yazılır.
   - Dəyişiklik 1–2 saniyəyə serverə gedir. Digər cihaz onu səhifəni açanda, başqa tabdan və ya proqramdan səhifəyə qayıdanda və səhifə açıq qalanda 5 dəqiqədə bir alır.
   - İki cihazda eyni əməliyyat dəyişdirilibsə, sonra dəyişdirilən qalır. Silinən əməliyyat başqa cihazdan geri qayıtmır.
-  - İnternet yoxdursa və ya server cavab vermirsə, dəyişiklik cihazda saxlanır və "Yenidən cəhd et" ilə və ya növbəti yoxlamada göndərilir.
+  - İnternet yoxdursa və ya server cavab vermirsə, dəyişiklik cihazda saxlanır. Sayt özü yenidən cəhd edir (3 saniyədən 2 dəqiqəyə qədər artan fasilələrlə), internet qayıdanda isə dərhal göndərir. Xəta yalnız ardıcıl iki cəhd alınmayanda, səbəbi ilə birlikdə göstərilir.
   - Harada saxlanır: saytın serverində (`api/sync`) Vercel Blob-un **özəl** yaddaşında. Oxumaq da, yazmaq da yalnız kodla mümkündür; yaddaşın açarı (`BLOB_READ_WRITE_TOKEN`) Vercel-də layihəyə avtomatik əlavə olunub və brauzerə düşmür. Kod yazılmayan cihazda əməliyyatlar əvvəlki kimi yalnız həmin brauzerdə (`localStorage`) qalır.
   - Köhnə formada yazılmış əməliyyat avtomatik siyahıya köçürülür.
 
@@ -259,7 +259,7 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | "…repozitoriyasını görmür (404)" | Tokenin Repository access hissəsində GoldBT seçilməyib (məsələn, "Public repositories" seçilib). Edit → **Only select repositories** → GoldBT → Update. |
 | "…etibarsızdır və ya müddəti bitib (401)" | Token silinib və ya müddəti bitib. Yeni token yaradıb `GH_DISPATCH_TOKEN`-i yeniləyin, sonra Run workflow. |
 | "Kod yanlışdır" | `ANALYZE_CODE` secret-indəki kodu yazın. Secret-i dəyişmisinizsə, Run workflow ilə saytı yeniləyin. |
-| "Mənim əməliyyatlarım"da "Serverə qoşulmaq alınmadı" | İnternet yoxdur və ya sayt serveri müvəqqəti cavab vermir. Dəyişikliklər cihazda saxlanıb; "Yenidən cəhd et" basın və ya səhifəyə qayıdanda özü göndəriləcək. Təkrarlansa, Vercel → goldbt → Logs-da `api/sync` sətirlərinə baxın. |
+| "Mənim əməliyyatlarım"da "Serverə qoşulmaq alınmadı: …" | Səbəb iki nöqtədən sonra yazılır: "internet bağlantısı yoxdur", "server vaxtında cavab vermədi" (telefonda bir anlıq əlaqə itkisi), "serverin yaddaşı cavab vermədi" və s. Sayt özü yenidən cəhd edir (3 s, 10 s, 30 s, 1 dəq, 2 dəq), internet qayıdanda dərhal göndərir; xəta yalnız ardıcıl iki cəhd alınmayanda görünür. Dəyişikliklər cihazda saxlanıb. Uzun müddət qalırsa, Vercel → goldbt → Logs-da `api/sync` sətirlərinə baxın (loglar 1 saat saxlanır). |
 | "Cihazlar arası eyniləşdirmə serverdə hələ qurulmayıb" | Vercel-də layihəyə Blob yaddaşı qoşulmayıb (`BLOB_READ_WRITE_TOKEN` yoxdur) və ya `ANALYZE_CODE` yoxdur. Vercel → goldbt → Storage → Blob (Private) yaradıb layihəyə qoşun, sonra Run workflow. |
 | "Çox sayda yanlış kod yazılıb" | Son 10 dəqiqədə çox yanlış kod yazılıb. 10 dəqiqə gözləyib düz kodu yazın. |
 | "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |

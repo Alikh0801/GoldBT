@@ -142,6 +142,7 @@ export function makeHandler(store) {
             // Başqa cihaz eyni anda yazıb: yenidən oxuyub birləşdiririk.
           }
         }
+        console.warn(`api/sync: busy (${TRIES} cəhddə yazmaq alınmadı)`);
         return json(409, { ok: false, reason: "busy" });
       } catch (err) {
         console.error(`api/sync: ${err && err.name ? err.name : "Error"}: ${String(err && err.message || "").slice(0, 200)}`);
