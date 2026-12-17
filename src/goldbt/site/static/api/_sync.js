@@ -2,7 +2,7 @@
 // Yaddaş (Vercel Blob) api/sync.js-də qoşulur; burada yalnız təmiz məntiq var ki, testlərdə yoxlanılsın.
 //
 // Sənəd: { v: 2, trades: [...], gone: [{ id, upd }], prefs: { layers, view, online, upd } }
-//   trades — açıq və bağlanmış əməliyyatlar; gone — silinmiş əməliyyatların izi (başqa cihaz geri qaytarmasın);
+//   trades — açıq və bağlanmış əməliyyatlar (hər birinin lotu ilə); gone — silinmiş əməliyyatların izi (başqa cihaz geri qaytarmasın);
 //   prefs  — qrafikin qatları, görünüşü və online alət (ideyalar və canlı qiymət yalnız onun üçündür).
 // Birləşdirmə: hər əməliyyat üçün ən son dəyişdirilmiş variant qalır (upd vaxtı), silinmə də dəyişiklikdir.
 // Hər əməliyyat bir alətə aiddir (pair: "xauusd", "eurusd"). Sahəsi olmayan əməliyyat köhnə saytdan gəlir
@@ -28,6 +28,13 @@ const STYLE_RE = /^[a-z_]{1,24}$/;
 const PAIR_RE = /^[a-z]{6}$/;
 
 const price = (x) => typeof x === "number" && Number.isFinite(x) && x > 0 && x < 1e7;
+// Lot: 0.01–100, 0.01 addımla (iki onluğa yuvarlanır). Lotsuz köhnə əməliyyatda null: sayt onu 0.01 sayır.
+const LOT_MIN = 0.01, LOT_MAX = 100;
+function lot(x) {
+  if (typeof x !== "number" || !Number.isFinite(x)) return null;
+  const r = Math.round(x * 100) / 100;
+  return r >= LOT_MIN && r <= LOT_MAX ? r : null;
+}
 const iso = (x) => (typeof x === "string" && ISO_RE.test(x) ? x : null);
 const stamp = (r) => r.upd || r.closed || r.added || "";
 
@@ -36,6 +43,7 @@ export function cleanTrade(t) {
   if (!price(t.entry) || !price(t.sl) || !price(t.tp) || t.tp === t.entry) return null;
   const out = {
     id: t.id, entry: t.entry, sl: t.sl, tp: t.tp,
+    lot: lot(t.lot),
     pair: typeof t.pair === "string" && PAIR_RE.test(t.pair) ? t.pair : null,
     style: typeof t.style === "string" && STYLE_RE.test(t.style) ? t.style : null,
     risk0: price(t.risk0) ? t.risk0 : null,
@@ -87,23 +95,34 @@ function newer(x, y) {
 
 const byTime = (k) => (a, b) => (a[k] || "").localeCompare(b[k] || "") || a.id.localeCompare(b.id);
 
+// Köhnə saytın bilmədiyi sahələr: qalib variantda yoxdursa, əvvəlki variantdan götürülür.
+const CARRY = ["pair", "lot"];
+
 export function mergeDocs(a, b) {
   const best = new Map();
-  const paired = new Map(); // hər əməliyyatın alətli ən yeni variantı
+  const known = Object.fromEntries(CARRY.map((f) => [f, new Map()])); // hər əməliyyatın bu sahəsi olan ən yeni variantı
   const consider = (r) => {
     const cur = best.get(r.id);
     if (!cur || newer(r, cur)) best.set(r.id, r);
-    if (r.pair) {
-      const p = paired.get(r.id);
-      if (!p || newer(r, p)) paired.set(r.id, r);
+    for (const f of CARRY) {
+      if (r[f] === null || r[f] === undefined) continue;
+      const p = known[f].get(r.id);
+      if (!p || newer(r, p)) known[f].set(r.id, r);
     }
   };
   for (const d of [a, b]) {
     for (const t of d.trades) consider(t);
     for (const g of d.gone) consider({ ...g, del: true });
   }
-  // Alətsiz qalib variant (köhnə sayt) alətini əvvəlki variantdan alır.
-  const all = [...best.values()].map((r) => (r.del || r.pair || !paired.has(r.id) ? r : { ...r, pair: paired.get(r.id).pair }));
+  // Alətsiz və ya lotsuz qalib variant (köhnə sayt) bu sahələri əvvəlki variantdan alır.
+  const all = [...best.values()].map((r) => {
+    if (r.del) return r;
+    let out = r;
+    for (const f of CARRY) {
+      if ((out[f] === null || out[f] === undefined) && known[f].has(r.id)) out = { ...out, [f]: known[f].get(r.id)[f] };
+    }
+    return out;
+  });
   const open = all.filter((r) => !r.del && !r.closed).sort(byTime("added")).slice(-OPEN_MAX);
   const closedBy = new Map();
   for (const r of all.filter((x) => !x.del && x.closed)) {

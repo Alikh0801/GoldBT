@@ -60,9 +60,18 @@ def test_build_site_writes_valid_json(tmp_path):
     assert '"rsi"' in (site / "api" / "_sync.js").read_text(encoding="utf-8")
     assert "RSI 14</dt>" in html
     assert re.search(r'<section[^>]*id="ai-block"[^>]*hidden', html)
-    # Hesab 1:300: leverec yalnız marjanı dəyişir; zərər/mənfəət 0.01 lot üçündür (lotdakı vahid alətdən gəlir).
-    assert "const LEVERAGE = 300;" in app and "margin: (T.entry * UNIT) / LEVERAGE" in app and "Hesab 1:300" in html
+    # Hesab 1:300: leverec yalnız marjanı dəyişir. Zərər/mənfəət və marja əməliyyatın öz lotu ilədir
+    # (lotdakı vahid alətdən gəlir); lotsuz köhnə əməliyyat 0.01 sayılır.
+    assert "const LEVERAGE = 300;" in app and "margin: (T.entry * T.lot * INST.lot_size) / LEVERAGE" in app and "Hesab 1:300" in html
     assert "UNIT = INST.lot_size / 100;" in app
+    assert 'id="mt-lot"' in html and 'step="0.01"' in html and 'id="mt-lot-hint"' in html
+    assert "const lotOf = (t) => (t && lotOk(t.lot) ? t.lot : LOT_MIN);" in app
+    assert "lot: roundLot(D.lot)" in app and "money: move * lot * INST.lot_size" in app
+    # Tövsiyə olunan lot: qızılın 0.01 lotu ilə eyni dollar riski, eyni TF-in ATR-lərinə görə; ideya kartında və formada.
+    assert 'const BASE_PAIR = "xauusd";' in app and "function recLot" in app and "function loadBase" in app
+    assert "(LOT_MIN * baseAtr * base.lot_size) / (atr * INST.lot_size)" in app
+    assert "ideaLot(s)," in app and "function renderLotHint" in app
+    assert "lot: lot(t.lot)" in (site / "api" / "_sync.js").read_text(encoding="utf-8")
     # Bir sayt, bir neçə alət: başlıqda seçim, data alətin qovluğundan, başqa alətin datası göstərilmir.
     assert 'id="pairs"' in html and "function renderPairs" in app and 'getJSON("data/instruments.json")' in app
     assert "`data/${inst.key}/`" in app and "function dataProblem" in app and "api/live?pair=${PAIR}" in app

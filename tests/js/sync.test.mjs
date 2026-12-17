@@ -203,6 +203,26 @@ test("köhnə sayt əməliyyatı alətsiz göndərsə, alət əvvəlki variantda
   assert.equal(mergeDocs(a, b).trades[0].pair, "eurusd");
 });
 
+test("əməliyyatın lotu saxlanır: 0.01 addımla yuvarlanır, yanlış lot qəbul edilmir", async () => {
+  const trades = [E("lot01", { lot: 0.13 }), E("lot02", { lot: 0.1300000001 }), T("lot03"), T("lot04", { lot: 0 }),
+    T("lot05", { lot: "0.5" }), T("lot06", { lot: 250 }), T("lot07", { lot: 1.5 })];
+  const r = await (await post({ code: CODE, doc: { trades } })).json();
+  const by = Object.fromEntries(r.doc.trades.map((t) => [t.id, t.lot]));
+  assert.deepEqual(by, { lot01: 0.13, lot02: 0.13, lot03: null, lot04: null, lot05: null, lot06: null, lot07: 1.5 });
+});
+
+test("köhnə sayt əməliyyatı lotsuz göndərsə, lot əvvəlki variantdan qalır", async () => {
+  await post({ code: CODE, doc: { trades: [E("lot11", { lot: 0.14, upd: "2026-12-14T10:00:00.000Z" })] } });
+  const legacy = { ...E("lot11"), closed: "2026-12-14T12:00:00.000Z", exit: 1.09, upd: "2026-12-14T12:00:00.000Z" };
+  const r = await (await post({ code: CODE, doc: { trades: [legacy] } })).json();
+  const t = r.doc.trades.find((x) => x.id === "lot11");
+  assert.equal(t.lot, 0.14);
+  assert.equal(t.exit, 1.09);
+  // Yeni sayt lotu dəyişəndə yeni lot qalib gəlir.
+  const r2 = await (await post({ code: CODE, doc: { trades: [{ ...t, lot: 0.2, upd: "2026-12-14T13:00:00.000Z" }] } })).json();
+  assert.equal(r2.doc.trades.find((x) => x.id === "lot11").lot, 0.2);
+});
+
 test("tarixçə həddi hər alət üçün ayrıdır", async () => {
   const closed = (mk, prefix) => Array.from({ length: HIST_MAX + 3 }, (_, i) => mk(`${prefix}${String(i).padStart(4, "0")}`, {
     closed: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(), exit: prefix === "e" ? 1.09 : 3710,

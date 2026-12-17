@@ -102,9 +102,16 @@
   const isNum = (x) => typeof x === "number" && Number.isFinite(x);
   const px = (x) => (isNum(x) ? x.toFixed(DIGITS) : "—");
   const signed = (x, nd = 0) => (isNum(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(nd) : "—");
-  // Qiymət fərqi pulla: 0.01 lot üçün dollar (qızıl: 1 unsiya, EUR/USD: 1000 avro).
-  const usd = (d) => (isNum(d) ? (d * UNIT).toFixed(2) : "—");
-  const usdSigned = (d) => signed(isNum(d) ? d * UNIT : d, 2);
+  // Lot: əməliyyatın həcmi, 0.01 addımla. 0.01 lot = UNIT vahid (qızıl 1 unsiya, EUR/USD 1000 avro).
+  // Lotu olmayan köhnə əməliyyatlar 0.01 sayılır (sayt əvvəl məbləğləri yalnız 0.01 lot üçün yazırdı).
+  const LOT_MIN = 0.01, LOT_MAX = 100;
+  const roundLot = (x) => Math.round(x * 100) / 100;
+  const lotOk = (x) => isNum(x) && x >= LOT_MIN - 1e-9 && x <= LOT_MAX && Math.abs(x * 100 - Math.round(x * 100)) < 1e-6;
+  const lotOf = (t) => (t && lotOk(t.lot) ? t.lot : LOT_MIN);
+  const fmtLot = (x) => (isNum(x) ? x.toFixed(2) : "—");
+  // Qiymət fərqi pulla, dollarla: fərq × lot × lot ölçüsü (standart 0.01 lot).
+  const usd = (d, lot = LOT_MIN) => (isNum(d) ? (d * lot * INST.lot_size).toFixed(2) : "—");
+  const usdSigned = (d, lot = LOT_MIN) => signed(isNum(d) ? d * lot * INST.lot_size : d, 2);
   // Qiymət məsafəsi: valyuta cütündə pip, qızılda unsiya başına dollar.
   const dist = (d) => (PIP ? `${isNum(d) ? (d / PIP).toFixed(1) : "—"} pip` : `${px(d)}$`);
   const priceFormat = () => ({ type: "price", precision: DIGITS, minMove: 1 / 10 ** DIGITS });
@@ -229,8 +236,8 @@
     $("howto-news").textContent = `Yaxın saatlarda ${regions()} üzrə yüksək təsirli xəbər varsa, xəbərdən əvvəl girməyin. ` +
       `${PAIR === "xauusd" ? "Qızıl" : "Məzənnə"} xəbər anında kəskin tərpənir.`;
     $("mt-units").textContent = PIP
-      ? `Məbləğlər 0.01 lot (${UNIT} ${INST.unit}) üçündür, dollarla; məsafələr pip-lədir (1 pip = ${PIP.toFixed(DIGITS - 1)}).`
-      : `Məbləğlər ${UNIT} ${INST.unit}, yəni 0.01 lot üçündür.`;
+      ? `Məbləğlər hər əməliyyatın öz lotu ilə hesablanır, dollarla (0.01 lot = ${UNIT} ${INST.unit}); məsafələr pip-lədir (1 pip = ${PIP.toFixed(DIGITS - 1)}).`
+      : `Məbləğlər hər əməliyyatın öz lotu ilə hesablanır, dollarla (0.01 lot = ${UNIT} ${INST.unit}).`;
   }
   // Formadakı nümunə rəqəmlər cari qiymətə yaxın olsun.
   function renderPlaceholders() {
@@ -262,7 +269,7 @@
     return {
       px: (x) => (isNum(x) ? x.toFixed(d) : "—"),
       dist: (x) => (pip ? `${(x / pip).toFixed(1)} pip` : `${x.toFixed(d)}$`),
-      money: (x) => `${signed(x * unit, 2)}$`,
+      money: (x, lot) => `${signed(x * (lot / LOT_MIN) * unit, 2)}$`,
       inRange: (x) => isNum(x) && x >= inst.price_range[0] && x <= inst.price_range[1],
     };
   }
@@ -309,13 +316,13 @@
     const MAX = 3;
     const line = (t) => {
       const s = t.tp > t.entry ? 1 : -1;
-      const head = h("span", { class: s > 0 ? "is-buy" : "is-sell" }, `${s > 0 ? "Alış" : "Satış"} ${F.px(t.entry)}`);
+      const head = h("span", { class: s > 0 ? "is-buy" : "is-sell" }, `${s > 0 ? "Alış" : "Satış"} ${F.px(t.entry)}, ${fmtLot(lotOf(t))} lot`);
       if (p === null) return h("li", {}, head, `: SL ${F.px(t.sl)}, TP ${F.px(t.tp)}`);
       const toSL = s * (p - t.sl), toTP = s * (t.tp - p), move = s * (p - t.entry);
       const state = toSL <= 0 ? h("b", { class: "is-sell" }, "stop səviyyəsi keçilib")
         : toTP <= 0 ? h("b", { class: "is-buy" }, "TP səviyyəsi keçilib")
           : `stopa ${F.dist(toSL)}, TP-yə ${F.dist(toTP)} qalır`;
-      return h("li", {}, head, ": ", h("span", { class: move > 0 ? "is-buy" : move < 0 ? "is-sell" : null }, F.money(move)), ", ", state);
+      return h("li", {}, head, ": ", h("span", { class: move > 0 ? "is-buy" : move < 0 ? "is-sell" : null }, F.money(move, lotOf(t))), ", ", state);
     };
     return h("div", { class: "watch" },
       h("p", { class: "watch__head" }, h("b", {}, `${name} izləmədədir`),
@@ -1496,6 +1503,7 @@
             h("div", {}, h("dt", {}, "TP2"), h("dd", { class: "is-buy" }, px(s.tp2))),
             h("div", {}, h("dt", {}, PIP ? "Risk, pip" : `Risk, $/${INST.unit}`),
               h("dd", {}, PIP ? (s.risk / PIP).toFixed(1) : px(s.risk), h("span", { class: "muted" }, ` 1:${rr}`)))),
+          ideaLot(s),
           track(s),
           s.paused_until ? pauseNote(s) : null,
           h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
@@ -1651,9 +1659,10 @@
   const HIST_SHOW = 10;
   const TRADE_FIELDS = { entry: "mt-entry", sl: "mt-sl", tp: "mt-tp" };
   const TRADE_NAME = { entry: "Giriş", sl: "Stop Loss", tp: "Take Profit" };
+  const FIELD_ID = { ...TRADE_FIELDS, lot: "mt-lot" }; // xəta olan xananın id-si (lot qiymət deyil, qrafikdə xətti yoxdur)
   const TRADE_BAND = 0.2; // cari qiymətdən ±20%-dən uzaq rəqəm yəqin ki, yazı səhvidir
   // Hesabın leverec-i (MT5 demo hesabı: 1:300). Zərər və mənfəəti dəyişmir, yalnız marjanı:
-  // marja = giriş qiyməti × 0.01 lotdakı vahid (qızıl 1 unsiya, EUR/USD 1000 avro) / leverec, dollarla.
+  // marja = giriş qiyməti × lotdakı vahid (0.01 lot: qızıl 1 unsiya, EUR/USD 1000 avro) / leverec, dollarla.
   const LEVERAGE = 300;
   const posNum = (x) => isNum(x) && x > 0;
   const plausible = (v) => posNum(v) && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
@@ -1661,6 +1670,7 @@
   const nowIso = () => new Date().toISOString();
   const isoOr = (x) => (typeof x === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(x) ? x : null);
   const resCls = (x) => (x > CENT ? "is-buy" : x < -CENT ? "is-sell" : null);
+  const moneyCls = (x) => (x >= 0.005 ? "is-buy" : x <= -0.005 ? "is-sell" : null); // dollar məbləği: sentin yarısı
   // İstiqamət TP-dən bilinir: stop sonradan girişə və ya mənfəətə çəkilə bilər, TP isə həmişə mənfəət tərəfindədir.
   const isLong = (T) => T.tp > T.entry;
   // Zərər tərəfindəki stop məsafəsi (R-in vahidi); stop girişdə və ya mənfəətdədirsə null.
@@ -1675,6 +1685,7 @@
       // Alət dəyişmir. Naməlum (amma düzgün yazılmış) alətin əməliyyatı saxlanır, sadəcə burada göstərilmir.
       pair: typeof t.pair === "string" && PAIR_RE.test(t.pair) ? t.pair : LEGACY_PAIR,
       entry: t.entry, sl: t.sl, tp: t.tp,
+      lot: isNum(t.lot) && lotOk(roundLot(t.lot)) ? roundLot(t.lot) : LOT_MIN,
       style: typeof t.style === "string" ? t.style : null,
       risk0: posNum(t.risk0) ? t.risk0 : lossRisk(t),
       added: typeof t.added === "string" ? t.added : null,
@@ -1748,6 +1759,11 @@
         ? "TP girişdən yuxarıdadır, yəni alışdır: Stop Loss TP-dən aşağıda olmalıdır."
         : "TP girişdən aşağıdadır, yəni satışdır: Stop Loss TP-dən yuxarıda olmalıdır." };
     }
+    if (!lotOk(T.lot)) {
+      return { field: "lot", long, error: !isNum(T.lot)
+        ? "Lotu yazın: brokerdə açdığınız həcm, məs. 0.01."
+        : `Lot ${fmtLot(LOT_MIN)} ilə ${LOT_MAX} arasında, 0.01 addımla olmalıdır (məs. 0.13).` };
+    }
     const sign = long ? 1 : -1;
     const risk = sign * (T.entry - T.sl); // müsbət: mümkün zərər; 0: stop girişdədir; mənfi: mənfəət qorunur
     const risk0 = posNum(T.risk0) ? T.risk0 : lossRisk(T);
@@ -1755,15 +1771,16 @@
     const p = curPrice();
     const move = sign * (p - T.entry);
     return {
-      long, sign, risk, risk0, reward, ratio: risk > CENT ? reward / risk : null, p, move,
+      long, sign, risk, risk0, reward, ratio: risk > CENT ? reward / risk : null, p, move, lot: T.lot,
       R: risk0 ? move / risk0 : null, toSL: sign * (p - T.sl), toTP: sign * (T.tp - p),
-      margin: (T.entry * UNIT) / LEVERAGE,
+      margin: (T.entry * T.lot * INST.lot_size) / LEVERAGE,
     };
   }
   function closedResult(t) {
     const sign = isLong(t) ? 1 : -1;
     const move = sign * (t.exit - t.entry);
-    return { long: sign > 0, move, R: t.risk0 ? move / t.risk0 : null };
+    const lot = lotOf(t);
+    return { long: sign > 0, move, lot, money: move * lot * INST.lot_size, R: t.risk0 ? move / t.risk0 : null };
   }
   function exitKind(t) {
     if (Math.abs(t.exit - t.tp) < CENT) return "TP-də";
@@ -1813,6 +1830,59 @@
   const TF_HOURS = { M15: 0.25, M30: 0.5, H1: 1, H4: 4, D1: 24, W1: 168 };
   const CADENCE = { M15: "15 dəqiqədən bir", H1: "saatda bir", H4: "4 saatda bir", D1: "gündə bir" };
   const tfOf = (name) => (S.latest.timeframes || []).find((t) => t.tf === name && t.ok) || null;
+  // ---------- tövsiyə olunan lot ----------
+  // Qızılda 0.01 lot standartdır. Başqa alətdə tövsiyə: qızılda 0.01 lotla eyni dollar riski verən lot.
+  // Hər iki alətin eyni taymfreymdəki ATR-i (orta şam hərəkəti) müqayisə olunur: stop ATR-ə görə qoyulduğu üçün
+  // bu lotla stop, TP və gündəlik tərpəniş dollarla qızıldakına yaxın olur. Qızılın ATR-i onun son analizindən gəlir.
+  const BASE_PAIR = "xauusd";
+  S.baseAtr = null; // { TF: ATR } qızılın son analizindən; yüklənməyibsə null
+  function recLot(tf) {
+    if (PAIR === BASE_PAIR) return LOT_MIN;
+    const base = PAIRS.find((x) => x.key === BASE_PAIR);
+    const own = S.latest ? tfOf(tf) : null;
+    const atr = own && own.metrics ? own.metrics.atr : null;
+    const baseAtr = S.baseAtr ? S.baseAtr[tf] : null;
+    if (!base || !posNum(atr) || !posNum(baseAtr)) return null;
+    const lot = (LOT_MIN * baseAtr * base.lot_size) / (atr * INST.lot_size);
+    return Math.min(LOT_MAX, Math.max(LOT_MIN, roundLot(lot)));
+  }
+  async function loadBase() {
+    if (PAIR === BASE_PAIR || !PAIRS.some((x) => x.key === BASE_PAIR)) return;
+    try {
+      const L = await getJSON(`data/${BASE_PAIR}/latest.json`);
+      const map = {};
+      for (const t of (L && L.timeframes) || []) if (t && t.ok && t.metrics && posNum(t.metrics.atr)) map[t.tf] = t.metrics.atr;
+      S.baseAtr = Object.keys(map).length ? map : null;
+    } catch (err) { console.warn(err); return; }
+    if (!S.latest) return;
+    renderIdeas();
+    renderDraft();
+  }
+  // Formada lot xanasının altındakı ipucu: seçilmiş üslub üçün tövsiyə olunan lot.
+  function renderLotHint() {
+    const el = $("mt-lot-hint");
+    const hz = S.draft ? tradeStyle(true, $("mt-style").value || S.draft.style) : null;
+    const rec = hz && PAIR !== BASE_PAIR ? recLot(hz.setup_tf) : null;
+    if (rec && S.draft.lotAuto && rec !== S.draft.lot) {
+      S.draft.lot = rec;
+      $("mt-lot").value = fmtLot(rec);
+    }
+    el.hidden = !rec;
+    el.textContent = rec
+      ? `Tövsiyə olunan lot: ${fmtLot(rec)} (${hz.name}, ${hz.setup_tf}). Qızılda 0.01 lotla eyni dollar riski verir.`
+      : "";
+  }
+  // İdeya kartında: tövsiyə olunan lotla stop və TP-lərin dollarla dəyəri.
+  function ideaLot(s) {
+    const rec = recLot(s.tf);
+    const lot = rec || LOT_MIN;
+    const mid = (s.entry_low + s.entry_high) / 2;
+    const amounts = `stop −${usd(s.risk, lot)}$, TP1 +${usd(Math.abs(s.tp1 - mid), lot)}$, TP2 +${usd(Math.abs(s.tp2 - mid), lot)}$`;
+    if (PAIR === BASE_PAIR) return h("p", { class: "idea__lot" }, `${fmtLot(lot)} lotla: ${amounts}.`);
+    if (!rec) return h("p", { class: "idea__lot" }, `${fmtLot(lot)} lotla: ${amounts}. Tövsiyə olunan lot qızılın son analizi ilə hesablanır, o yüklənmədi.`);
+    return h("p", { class: "idea__lot" }, h("strong", {}, `Tövsiyə olunan lot: ${fmtLot(lot)}`),
+      ` (qızılda 0.01 lotla eyni risk). Bu lotla: ${amounts}.`);
+  }
   function tradeStyles() { return (S.latest.horizons || []).filter((x) => x && x.key && x.setup_tf); }
   function tradeStyle(long, key) {
     const all = tradeStyles();
@@ -1905,18 +1975,18 @@
   }
   function tradeNums(c) {
     const stop = c.risk > CENT
-      ? h("div", {}, h("dt", {}, "Mümkün zərər"), h("dd", { class: "is-sell" }, `${usd(c.risk)}$`))
+      ? h("div", {}, h("dt", {}, "Mümkün zərər"), h("dd", { class: "is-sell" }, `${usd(c.risk, c.lot)}$`))
       : c.risk < -CENT
-        ? h("div", {}, h("dt", {}, "Stopda qorunur"), h("dd", { class: "is-buy" }, `+${usd(-c.risk)}$`))
+        ? h("div", {}, h("dt", {}, "Stopda qorunur"), h("dd", { class: "is-buy" }, `+${usd(-c.risk, c.lot)}$`))
         : h("div", {}, h("dt", {}, "Stopda"), h("dd", {}, "0.00$", h("small", {}, " zərərsiz")));
     return h("dl", { class: "mytrade__nums" },
       h("div", {}, h("dt", {}, "İstiqamət"), h("dd", { class: c.long ? "is-buy" : "is-sell" }, c.long ? "Alış" : "Satış")),
       stop,
-      h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${usd(c.reward)}$`)),
+      h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${usd(c.reward, c.lot)}$`)),
       c.ratio ? h("div", { class: "mytrade__ratio" }, h("dt", {}, "Zərər / mənfəət"), h("dd", {}, `1 : ${c.ratio.toFixed(2)}`)) : null,
-      h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: resCls(c.move) }, `${usdSigned(c.move)}$`,
+      h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: resCls(c.move) }, `${usdSigned(c.move, c.lot)}$`,
         c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null)),
-      h("div", { title: `Əməliyyatı açmaq üçün hesabda bloklanan məbləğ (0.01 lot, leverec 1:${LEVERAGE})` },
+      h("div", { title: `Əməliyyatı açmaq üçün hesabda bloklanan məbləğ (${fmtLot(c.lot)} lot, leverec 1:${LEVERAGE})` },
         h("dt", {}, `Marja, 1:${LEVERAGE}`), h("dd", {}, `${c.margin.toFixed(2)}$`)));
   }
   function announce(msg) {
@@ -1943,6 +2013,7 @@
   function renderDraft(showErr = false) {
     if (!S.draft || !S.latest) return;
     renderStyle();
+    renderLotHint();
     const out = $("mt-out");
     const c = tradeCalc(S.draft);
     if (c.empty) {
@@ -1952,6 +2023,7 @@
     if (c.hint) { fill(out, h("p", { class: showErr ? "mytrade__error" : "muted" }, c.hint)); return; }
     // Rəqəm hələ yazılırsa (məs. "369"), xəta yerinə gözləyirik; xanadan çıxanda xəta göstərilir.
     if (c.far && !showErr && document.activeElement === $(TRADE_FIELDS[c.far])) { fill(out, h("p", { class: "muted" }, "Rəqəmi tam yazın.")); return; }
+    if (c.field === "lot" && !showErr && document.activeElement === $("mt-lot")) { fill(out, h("p", { class: "muted" }, "Lotu tam yazın.")); return; }
     if (c.error) { fill(out, h("p", { class: "mytrade__error" }, c.error)); return; }
     const warn = [];
     if (c.risk < -CENT) warn.push(`Stop girişdən ${c.long ? "yuxarıdadır" : "aşağıdadır"}: mənfəəti qoruyan stop kimi qəbul edilir. Səhvən belə yazmısınızsa, SL-i yoxlayın.`);
@@ -1967,8 +2039,14 @@
     const num = (x) => (posNum(x) ? x : null);
     S.draft = { id: t ? t.id : null, entry: num(seed.entry), sl: num(seed.sl), tp: num(seed.tp),
       style: typeof seed.style === "string" ? seed.style : null, risk0: t ? t.risk0 : null };
+    // Lot: düzəldiləndə əməliyyatınkı; yenidə tövsiyə olunan lot (üslubun giriş TF-inə görə), yoxdursa 0.01.
+    // Yeni əməliyyatda lotu əl ilə dəyişməyincə lot seçilmiş üslubun tövsiyəsini izləyir (renderLotHint).
+    const hz = tradeStyle(true, S.draft.style);
+    S.draft.lot = t ? lotOf(t) : (hz && recLot(hz.setup_tf)) || LOT_MIN;
+    S.draft.lotAuto = !t;
     S.closing = null;
     for (const [k, id] of Object.entries(TRADE_FIELDS)) $(id).value = isNum(S.draft[k]) ? String(S.draft[k]) : "";
+    $("mt-lot").value = fmtLot(S.draft.lot);
     $("mt-form-title").textContent = t ? "Əməliyyatı düzəlt" : "Yeni əməliyyat";
     $("mt-save").textContent = t ? "Yadda saxla" : "Əlavə et";
     $("mytrade").hidden = false;
@@ -2003,19 +2081,19 @@
     const c = tradeCalc(D);
     if (c.empty || c.hint || c.error) {
       renderDraft(true);
-      $(TRADE_FIELDS[c.field || "entry"]).focus();
+      $(FIELD_ID[c.field || "entry"]).focus();
       return;
     }
     const style = $("mt-style").value || null;
     let t = D.id ? findTrade(D.id) : null;
     if (t) {
-      Object.assign(t, { entry: D.entry, sl: D.sl, tp: D.tp, style, upd: nowIso() });
+      Object.assign(t, { entry: D.entry, sl: D.sl, tp: D.tp, lot: roundLot(D.lot), style, upd: nowIso() });
       // Stop zərər tərəfindədirsə R onun məsafəsi ilə ölçülür; girişə/mənfəətə çəkiləndə əvvəlki risk qalır.
       const r = lossRisk(t);
       if (r) t.risk0 = r;
     } else {
       const at = nowIso();
-      t = { id: newId(), pair: PAIR, entry: D.entry, sl: D.sl, tp: D.tp, style, risk0: lossRisk(D), added: at, upd: at };
+      t = { id: newId(), pair: PAIR, entry: D.entry, sl: D.sl, tp: D.tp, lot: roundLot(D.lot), style, risk0: lossRisk(D), added: at, upd: at };
       S.trades.push(t);
     }
     S.selTrade = t.id;
@@ -2069,7 +2147,7 @@
     drawTrade();
     renderTrades({ force: true });
     renderTradeLog();
-    stored(ok, `Əməliyyat tarixçəyə köçürüldü: ${usdSigned(closedResult(t).move)}$.`);
+    stored(ok, `Əməliyyat tarixçəyə köçürüldü: ${signed(closedResult(t).money, 2)}$.`);
     $("mt-hist-sum").focus();
   }
   function deleteTrade(id) {
@@ -2101,7 +2179,7 @@
       const v = parseFloat(input.value);
       if (!posNum(v)) { fill(res); return; }
       const move = sign * (v - t.entry);
-      fill(res, "Nəticə: ", h("strong", { class: resCls(move) }, `${usdSigned(move)}$`), t.risk0 ? ` (${signed(move / t.risk0, 2)}R)` : null);
+      fill(res, "Nəticə: ", h("strong", { class: resCls(move) }, `${usdSigned(move, lotOf(t))}$`), t.risk0 ? ` (${signed(move / t.risk0, 2)}R)` : null);
     };
     input.addEventListener("input", upd);
     upd();
@@ -2128,8 +2206,9 @@
       "aria-expanded": sel ? "true" : "false", "aria-controls": sel ? bodyId : null,
       onclick: () => { S.lastToggled = t.id; selectTrade(sel ? null : t.id); } },
       h("span", { class: "mtitem__dir " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
-      h("span", { class: "mtitem__lv" }, h("span", {}, `Giriş ${px(t.entry)}`), h("span", {}, `SL ${px(t.sl)}`), h("span", {}, `TP ${px(t.tp)}`)),
-      h("span", { class: "mtitem__res " + (resCls(c.move) || "") }, c.error ? "" : `${usdSigned(c.move)}$`,
+      h("span", { class: "mtitem__lv" }, h("span", {}, `Giriş ${px(t.entry)}`), h("span", {}, `SL ${px(t.sl)}`), h("span", {}, `TP ${px(t.tp)}`),
+        h("span", {}, `${fmtLot(lotOf(t))} lot`)),
+      h("span", { class: "mtitem__res " + (resCls(c.move) || "") }, c.error ? "" : `${usdSigned(c.move, c.lot)}$`,
         !c.error && c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null),
       h("span", { class: "mtitem__state " + (st ? st.cls : "") }, st ? st.text : ""));
     const li = h("li", { class: "mtitem " + (long ? "is-long" : "is-short") + (sel ? " is-sel" : ""), "data-tid": t.id }, head);
@@ -2196,8 +2275,8 @@
     return h("li", { class: "mthist__row" },
       h("span", { class: "mthist__when" }, when(t.closed)),
       h("span", { class: "mthist__dir " + (r.long ? "is-buy" : "is-sell") }, r.long ? "Alış" : "Satış"),
-      h("span", { class: "mthist__lv" }, `${px(t.entry)} → ${px(t.exit)}`, h("small", {}, ` ${exitKind(t)}${hz ? `, ${hz.name}` : ""}`)),
-      h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${usdSigned(r.move)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
+      h("span", { class: "mthist__lv" }, `${px(t.entry)} → ${px(t.exit)}`, h("small", {}, ` ${exitKind(t)}${hz ? `, ${hz.name}` : ""}, ${fmtLot(r.lot)} lot`)),
+      h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${signed(r.money, 2)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
       h("button", { type: "button", class: "mthist__del", "aria-label": `${when(t.closed)}, ${r.long ? "alış" : "satış"}: tarixçədən sil`,
         onclick: () => deleteTrade(t.id) }, "Sil"));
   }
@@ -2207,18 +2286,18 @@
     det.hidden = !closed.length;
     if (!closed.length) { fill($("mt-hist-body")); return; }
     const res = closed.map(closedResult);
-    const sum = res.reduce((s, r) => s + r.move, 0);
+    const sum = res.reduce((s, r) => s + r.money, 0); // dollarla: hər əməliyyat öz lotu ilə
     const wins = res.filter((r) => r.move > CENT).length;
     const losses = res.filter((r) => r.move < -CENT).length;
     const withR = res.filter((r) => r.R !== null);
     const sumR = withR.reduce((s, r) => s + r.R, 0);
-    fill($("mt-hist-sum"), `Tarixçə: ${closed.length} bağlanmış əməliyyat, cəmi `, h("span", { class: resCls(sum) }, `${usdSigned(sum)}$`));
+    fill($("mt-hist-sum"), `Tarixçə: ${closed.length} bağlanmış əməliyyat, cəmi `, h("span", { class: moneyCls(sum) }, `${signed(sum, 2)}$`));
     const shown = S.histAll ? closed : closed.slice(0, HIST_SHOW);
     fill($("mt-hist-body"),
       h("dl", { class: "stats" },
         statBox("Bağlanmış", String(closed.length)),
         statBox("Mənfəətli / zərərli", `${wins} / ${losses}`),
-        statBox("Cəmi nəticə", `${usdSigned(sum)}$`, resCls(sum), withR.length ? `${signed(sumR, 2)}R` : null)),
+        statBox("Cəmi nəticə", `${signed(sum, 2)}$`, moneyCls(sum), withR.length ? `${signed(sumR, 2)}R` : null)),
       h("ol", { class: "mthist__list" }, shown.map(histRow)),
       closed.length > HIST_SHOW
         ? h("button", { type: "button", class: "linkbtn", onclick: () => { S.histAll = !S.histAll; renderTradeLog(); } },
@@ -2245,6 +2324,14 @@
       });
       el.addEventListener("blur", () => renderDraft());
     }
+    $("mt-lot").addEventListener("input", (e) => {
+      if (!S.draft) return;
+      const v = parseFloat(e.target.value);
+      S.draft.lot = isNum(v) ? v : null;
+      S.draft.lotAuto = false; // istifadəçi öz lotunu yazır: tövsiyə onu dəyişmir
+      renderDraft();
+    });
+    $("mt-lot").addEventListener("blur", () => renderDraft());
     $("mt-style").addEventListener("change", (e) => { if (S.draft) { S.draft.style = e.target.value; renderDraft(); } });
     $("mt-add").addEventListener("click", () => openForm(null));
     $("mt-cancel").addEventListener("click", () => closeDraft());
@@ -2759,6 +2846,7 @@
       $("load-error").hidden = true;
       renderAll();
       startLive();
+      loadBase(); // tövsiyə olunan lot üçün qızılın ATR-i (gözlənilmir: gəlməsə, tövsiyə göstərilmir)
     } catch (err) {
       const e = $("load-error");
       e.hidden = false;

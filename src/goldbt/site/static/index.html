@@ -141,8 +141,10 @@
                   <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
                   <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3680.00"></label>
                   <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3720.00"></label>
+                  <label class="mytrade__lot">Lot<input type="number" id="mt-lot" inputmode="decimal" min="0.01" max="100" step="0.01" autocomplete="off" value="0.01" aria-describedby="mt-lot-hint"></label>
                   <label>Üslub<select id="mt-style"></select></label>
                 </div>
+                <p class="mytrade__hint" id="mt-lot-hint" hidden></p>
                 <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
                 <div class="mytrade__actions">
                   <button type="submit" class="mtbtn mtbtn--solid" id="mt-save">Əlavə et</button>
@@ -155,7 +157,7 @@
                 <summary id="mt-hist-sum">Tarixçə</summary>
                 <div class="mthist__body" id="mt-hist-body"></div>
               </details>
-              <p class="mytrade__note"><span id="mt-units">Məbləğlər 1 unsiya, yəni 0.01 lot üçündür.</span> Hesab 1:300: leverec zərər və mənfəəti dəyişmir, yalnız marjanı (əməliyyatı açmaq üçün hesabda bloklanan məbləği). R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Analiz kodu yazılmış bütün cihazlarda əməliyyatlar, tarixçə və qrafik seçimləri eynidir: saytın serverində kodla qorunan özəl yaddaşda saxlanır. Kod yazılmayıbsa, yalnız bu brauzerdə qalır.</p>
+              <p class="mytrade__note"><span id="mt-units">Məbləğlər hər əməliyyatın öz lotu ilə hesablanır, dollarla (0.01 lot = 1 unsiya).</span> Hesab 1:300: leverec zərər və mənfəəti dəyişmir, yalnız marjanı (əməliyyatı açmaq üçün hesabda bloklanan məbləği). R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Analiz kodu yazılmış bütün cihazlarda əməliyyatlar, tarixçə və qrafik seçimləri eynidir: saytın serverində kodla qorunan özəl yaddaşda saxlanır. Kod yazılmayıbsa, yalnız bu brauzerdə qalır.</p>
             </section>
           </div>
           <div class="tftable-wrap">
