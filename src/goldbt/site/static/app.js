@@ -1223,6 +1223,9 @@
   const TRADE_NAME = { entry: "Giriş", sl: "Stop Loss", tp: "Take Profit" };
   const TRADE_BAND = 0.2; // cari qiymətdən ±20%-dən uzaq rəqəm yəqin ki, yazı səhvidir
   const CENT = 0.005; // bundan kiçik fərq sıfır sayılır
+  // Hesabın leverec-i (MT5 demo hesabı: 1:300). Zərər və mənfəəti dəyişmir, yalnız marjanı:
+  // 0.01 lot = 1 unsiya, marja = giriş qiyməti × 1 unsiya / leverec.
+  const LEVERAGE = 300;
   const posNum = (x) => isNum(x) && x > 0;
   const plausible = (v) => posNum(v) && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1320,6 +1323,7 @@
     return {
       long, sign, risk, risk0, reward, ratio: risk > CENT ? reward / risk : null, p, move,
       R: risk0 ? move / risk0 : null, toSL: sign * (p - T.sl), toTP: sign * (T.tp - p),
+      margin: T.entry / LEVERAGE,
     };
   }
   function closedResult(t) {
@@ -1477,7 +1481,9 @@
       h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${px(c.reward)}$`)),
       c.ratio ? h("div", { class: "mytrade__ratio" }, h("dt", {}, "Zərər / mənfəət"), h("dd", {}, `1 : ${c.ratio.toFixed(2)}`)) : null,
       h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: resCls(c.move) }, `${signed(c.move, 2)}$`,
-        c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null)));
+        c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null)),
+      h("div", { title: `Əməliyyatı açmaq üçün hesabda bloklanan məbləğ (0.01 lot, leverec 1:${LEVERAGE})` },
+        h("dt", {}, `Marja, 1:${LEVERAGE}`), h("dd", {}, `${px(c.margin)}$`)));
   }
   function announce(msg) {
     const el = $("mt-status");

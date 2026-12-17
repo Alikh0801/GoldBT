@@ -315,7 +315,7 @@ button { font: inherit; color: inherit; }
 .mytrade__fields label { display: grid; gap: 0.3rem; flex: 1 1 8rem; font-size: 0.8125rem; color: var(--pewter); }
 .mytrade__out { display: grid; gap: var(--s-3); font-size: 0.9375rem; }
 .mytrade__error { color: var(--sell); }
-.mytrade__nums { display: grid; grid-template-columns: repeat(5, auto); justify-content: start; align-items: end; gap: var(--s-3) var(--s-5); }
+.mytrade__nums { display: grid; grid-template-columns: repeat(6, auto); justify-content: start; align-items: end; gap: var(--s-3) var(--s-5); }
 .mytrade__nums dt { color: var(--pewter); font-size: 0.75rem; }
 .mytrade__nums dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .mytrade__nums small { font-weight: 500; opacity: 0.85; }

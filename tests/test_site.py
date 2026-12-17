@@ -60,6 +60,8 @@ def test_build_site_writes_valid_json(tmp_path):
     assert '"rsi"' in (site / "api" / "_sync.js").read_text(encoding="utf-8")
     assert "RSI 14</dt>" in html
     assert re.search(r'<section[^>]*id="ai-block"[^>]*hidden', html)
+    # Hesab 1:300: leverec yalnız marjanı dəyişir; zərər/mənfəət 0.01 lot üçündür.
+    assert "const LEVERAGE = 300;" in app and "margin: T.entry / LEVERAGE" in app and "Hesab 1:300" in html
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html

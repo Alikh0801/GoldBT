@@ -65,7 +65,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
     - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) gündaxili qrafikdə göstərilmir (analizdə də atılır, yuxarıya baxın).
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
-- **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti və hazırkı nəticə hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
+- **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti, hazırkı nəticə və marja (hesab 1:300) hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
 - Ticarət ideyaları, fundamental amillər, ABŞ xəbər təqvimi, son başlıqlar, pivotlar.
@@ -83,7 +83,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 - **Əlavə et:** "Əməliyyat əlavə et" düyməsi formanı açır: giriş, Stop Loss, Take Profit və üslub. İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Yazdıqca xətlər qrafikdə görünür və zərər/mənfəət nisbəti hesablanır; rəqəm səhvdirsə (SL TP-nin o biri tərəfində deyil, qiymətdən çox uzaqdır), forma bunu deyir və əməliyyat saxlanmır.
 - **Bir neçə əməliyyat:** hər açıq əməliyyat bir sətirdir: istiqamət, səviyyələr, hazırkı nəticə ($ və R) və izləyicinin qısa hökmü. Sətrə basanda o açılır və onun xətləri qrafikdə görünür: ağ qırıq xətt giriş, qırmızı və yaşıl qırıq xətlər SL və TP-dir, rəqəmləri sağdakı şkaladadır. Qrafikin miqyası xətlər sığacaq qədər genişlənir.
-- Açılan sətirdə: mümkün zərər və mənfəət (1 unsiya, yəni 0.01 lot üçün, $), **zərər/mənfəət nisbəti** (məs. 1 : 2.33), hazırkı nəticə, stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 45 saniyədə bir yenilənir.
+- Açılan sətirdə: mümkün zərər və mənfəət (1 unsiya, yəni 0.01 lot üçün, $), **zərər/mənfəət nisbəti** (məs. 1 : 2.33; bu leverec deyil), hazırkı nəticə, **marja** (1:300 hesab üçün: giriş qiyməti / 300), stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 45 saniyədə bir yenilənir.
 - **Düzəlt:** stopu girişə (zərərsiz) və ya mənfəətə çəkəndə, TP-ni dəyişəndə. Stop zərər tərəfindən çıxanda R əvvəlki stop məsafəsi ilə ölçülməyə davam edir.
 - **Bağlandı:** brokerdə bağlanan əməliyyatın çıxış qiyməti yazılır (SL və TP düymələri qiyməti bir toxunuşla doldurur), əməliyyat tarixçəyə keçir.
 - **Tarixçə:** bağlanmış əməliyyatlar, ən yenisi yuxarıda: tarix, istiqamət, giriş → çıxış (TP-də, stopda və ya əl ilə), nəticə ($ və R). Yuxarıda cəmi: say, mənfəətli/zərərli, cəmi nəticə. Səhv yazılanı "Sil" ilə silmək olar.
