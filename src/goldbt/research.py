@@ -38,6 +38,7 @@ log = logging.getLogger(__name__)
 PAGES = {"15min": 4, "1h": 3, "1day": 1}   # 5000 barlıq səhifələr: ~7 ay M15, ~2.4 il H1, ~19 il D1
 TRACK = {"intraday": "M15", "swing": "H1"}
 COOLDOWN_BARS = 6                           # stopdan sonra eyni istiqamətdə yeni ideyaya qədər setup-TF barı
+ATR_RANK = 0.3                              # V: giriş TF-in ATR dərəcəsi bundan yuxarı olmalıdır (bazar sakit deyil)
 MIN_TRADES = (25, 15)                       # sıralamaya düşmək üçün A və B-də ən az ideya
 
 TRENDS = {
@@ -49,8 +50,14 @@ LEGEND = (
     "Variant kodu: T = giriş TF-i təsdiqləməlidir; D1s/W1s = böyük TF balı istiqamətdə (≥15); "
     "D1n = D1 balı əksinə güclü deyil; D1e/W1e = qiymət böyük TF-in EMA50-sinin ideya tərəfində; "
     "R = RSI həddən artıq zonadadırsa ideya yoxdur; S = sərt hədd (bal ≥45, uyğunluq ≥75%); "
-    "G2 = TP1 1R, TP2 2R (əsas: 1.5R/3R); F = stopdan sonra 6 bar fasilə; — = ümumi qaydalar (filtrsiz)."
+    "G2 = TP1 1R, TP2 2R (əsas: 1.5R/3R); {last}; — = ümumi qaydalar (filtrsiz)."
 )
+# Son amil: stopdan sonrakı fasilə yalnız bloklayanda (cooldown_mode: block) yoxlanılır. Xəbərdarlıq rejimində
+# canlı bot fasilədə də ideya verir, ona görə fasiləli variant canlıda təkrarlanmaz; onun yerinə ATR filtri yoxlanılır.
+LAST = {
+    "cooldown": "F = stopdan sonra 6 bar fasilə (ideya verilmir)",
+    "atr": "V = bazar sakitdirsə ideya yoxdur (giriş TF-in ATR-i son 500 barın ən sakit 30%-ində olmamalıdır)",
+}
 
 
 # ---------- data ----------
@@ -207,9 +214,10 @@ def measure(entries: list[dict], split: pd.Timestamp, months: float, cost: float
     }
 
 
-def variants(key: str):
+def variants(key: str, last: str = "cooldown"):
+    """Variantlar şəbəkəsi. last: "cooldown" (F, stopdan sonra fasilə) və ya "atr" (V, ATR filtri)."""
     for confirm, trend, extreme, strict, geo, cd in itertools.product(
-            (False, True), TRENDS[key], (False, True), (False, True), GEOMETRY, (0, COOLDOWN_BARS)):
+            (False, True), TRENDS[key], (False, True), (False, True), GEOMETRY, (False, True)):
         o: dict = {}
         code = []
         if confirm:
@@ -227,12 +235,15 @@ def variants(key: str):
         if geo != GEOMETRY[0]:
             o["tp1_r"], o["tp2_r"] = geo
             code.append("G2")
-        if cd:
-            o["cooldown_bars"] = cd
+        if cd and last == "cooldown":
+            o["cooldown_bars"] = COOLDOWN_BARS
             code.append("F")
+        elif cd:
+            o["min_atr_rank"] = ATR_RANK
+            code.append("V")
         yield ("+".join(code) or "—"), o, {
             "confirm": confirm, "trend": "+".join(trend) if trend else "yox", "rsi": extreme,
-            "strict": strict, "geometry": f"{geo[0]:g}/{geo[1]:g}R", "cooldown": bool(cd)}
+            "strict": strict, "geometry": f"{geo[0]:g}/{geo[1]:g}R", last: bool(cd)}
 
 
 def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float, study: str = "rules") -> dict:
@@ -253,7 +264,7 @@ def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float, s
         return {**head, "rows": [], "filters": res}
     rows = []
     started = time.monotonic()
-    for code, o, factors in variants(h.key):
+    for code, o, factors in variants(h.key, last_factor(cfg)):
         m = measure(run_variant(points, cfg, h, track, track_tf, max_hours, o), split, months)
         rows.append({"code": code, "overrides": o, "factors": factors, **m})
     own = (cfg.setup.get("by_horizon") or {}).get(h.key) or {}
@@ -265,10 +276,14 @@ def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float, s
     return {**head, "rows": rows, "current": current}
 
 
+def last_factor(cfg: Config) -> str:
+    return "cooldown" if cooldown_blocks(cfg) else "atr"
+
+
 def factor_effects(rows: list[dict]) -> list[dict]:
     """Hər amilin hər dəyəri üçün: həmin dəyərli variantların A və B-də orta xalis nəticəsi."""
     out = []
-    for f in ("confirm", "trend", "rsi", "strict", "geometry", "cooldown"):
+    for f in (rows[0]["factors"] if rows else ()):
         for v in sorted({r["factors"][f] for r in rows}, key=str):
             sel = [r for r in rows if r["factors"][f] == v and r["net_a"] is not None and r["net_b"] is not None]
             if not sel:
@@ -292,7 +307,7 @@ def run_research(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
     rolls = build_rolls(frames, window, warmup)
     horizons = {h.key: h for h in cfg.horizons}
     max_hours = {**MAX_HOURS, **(cfg.journal.get("max_hours") or {})}
-    out = {"generated_utc": iso(now), "cost": instrument.COST, "study": study,
+    out = {"generated_utc": iso(now), "cost": instrument.COST, "study": study, "last": last_factor(cfg),
            "data": {tf: {"from": iso(df.index[0]), "to": iso(df.index[-1]), "bars": int(len(df))}
                     for tf, df in frames.items() if len(df)},
            "horizons": []}
@@ -395,6 +410,13 @@ def filter_study(points: list[Point], cfg: Config, h: Horizon, track: pd.DataFra
 
 
 # ---------- hesabat ----------
+def cost_text(cost: float) -> str:
+    """Bir ideyanın xərci: valyuta cütündə pip-lə (1 pip = 0.0001), qızılda unsiya başına dollarla."""
+    if instrument.DIGITS >= 4:
+        return f"{cost / 10 ** -(instrument.DIGITS - 1):g} pip ({cost:g})"
+    return f"{cost:g}$"
+
+
 def _f(x, nd=3):
     return "—" if x is None else f"{x:+.{nd}f}" if isinstance(x, float) else str(x)
 
@@ -403,7 +425,7 @@ def markdown(res: dict) -> str:
     if res.get("study") == "filters":
         return markdown_filters(res)
     lines = [f"# İdeya qaydalarının araşdırması ({res['generated_utc']})", "",
-             f"Xərc: hər ideyadan {res['cost']}$ (spred + komissiya). {LEGEND}", "",
+             f"Xərc: hər ideyadan {cost_text(res['cost'])} (spred + komissiya). " + LEGEND.format(last=LAST[res.get("last", "cooldown")]), "",
              "Data: " + ", ".join(f"{tf} {d['from'][:10]}…{d['to'][:10]} ({d['bars']})" for tf, d in res["data"].items()), ""]
     cols = "| Variant | İdeya | Ayda | TP1 % | Orta R | Xalis R | A: n / xalis | B: n / xalis | Alış | Satış | Cəmi xalis | Maks. geriləmə |"
     sep = "|" + "---|" * 12
@@ -435,7 +457,7 @@ def markdown(res: dict) -> str:
 
 def markdown_filters(res: dict) -> str:
     lines = [f"# Sessiya və volatillik filtrlərinin araşdırması ({res['generated_utc']})", "",
-             f"Xərc: hər ideyadan {res['cost']}$ (spred + komissiya). {FILTERS_LEGEND}", "",
+             f"Xərc: hər ideyadan {cost_text(res['cost'])} (spred + komissiya). {FILTERS_LEGEND}", "",
              "Filtr yalnız o halda faydalı sayılır ki, öz bazasından həm A-da, həm B-də yaxşı olsun "
              "(cədvəldə ✓) və ideya sayı çox azalmasın.", "",
              "Data: " + ", ".join(f"{tf} {d['from'][:10]}…{d['to'][:10]} ({d['bars']})" for tf, d in res["data"].items()), ""]

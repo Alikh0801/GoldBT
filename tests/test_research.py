@@ -69,6 +69,12 @@ def test_variant_grid_codes_unique():
         assert len({code for code, *_ in rows}) == n
         assert rows[0][0] == "—" and rows[0][1] == {}
         assert all(("F" in code.split("+")) == ("cooldown_bars" in o) for code, o, _ in rows)
+        # Fasilə yalnız xəbərdarlıqdırsa, son amil ATR filtridir (canlıda fasilə ideyanı bloklamır).
+        atr = list(variants(key, "atr"))
+        assert len(atr) == n and len({code for code, *_ in atr}) == n
+        assert not any("cooldown_bars" in o for _, o, _ in atr)
+        assert all(("V" in code.split("+")) == (o.get("min_atr_rank") == 0.3) for code, o, _ in atr)
+        assert all("atr" in f and "cooldown" not in f for *_, f in atr)
 
 
 def test_measure_cost_split_and_drawdown():
@@ -125,7 +131,7 @@ def test_run_research_small_synthetic(setup_data, monkeypatch):
     for h in res["horizons"]:
         assert len(h["rows"]) == 2 * 2 * 2 * 2 * 2 * 2
         assert h["rows"][0]["code"] == "—" and h["current"]["code"] == "config.yaml"
-        assert {e["factor"] for e in h["effects"]} <= {"confirm", "trend", "rsi", "strict", "geometry", "cooldown"}
+        assert {e["factor"] for e in h["effects"]} <= {"confirm", "trend", "rsi", "strict", "geometry", "cooldown", "atr"}
     text = markdown(res)
     assert "## Intraday" in text and "| config.yaml |" in text and "Amillərin təsiri" in text
 
