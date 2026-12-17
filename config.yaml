@@ -52,19 +52,21 @@ setup:
   # 14 dek 2026: variantlar dövrün birinci yarısında seçilib, ikinci yarıda yoxlanılıb).
   #   trend_tf/trend_mode — böyük TF trendi ideya istiqamətində olmalıdır (score: balı ≥ trend_min)
   #   avoid_extreme       — giriş TF-in RSI-ı həddən artıq zonadadırsa (alışda >70, satışda <30) ideya yoxdur
-  #   cooldown_bars       — stopdan sonra eyni istiqamətdə yeni ideyaya qədər giriş TF-in bar sayı
+  #   cooldown_bars       — stopdan sonra eyni istiqamətdə yeni ideyaya qədər giriş TF-in bar sayı.
+  #                         0: fasilə yoxdur. 17 dek 2026 söndürülüb (əvvəl 6 idi): stopdan sonra da ideya göstərilir.
+  #                         Araşdırmada fasilə Swing-də ən faydalı filtr olub; qaytarmaq üçün 6 yazın.
   by_horizon:
-    intraday:            # üstünlük tapılmadı; filtr itkini azaldır (6.7 ay: −19R əvəzinə +31R, 2-ci yarı ≈0)
+    intraday:            # üstünlük tapılmadı; filtr itkini azaldır (6.7 ay: −19R əvəzinə +31R, 2-ci yarı ≈0; fasilə ilə ölçülüb)
       trend_tf: D1
       trend_mode: score
       trend_min: 15
       avoid_extreme: true
-      cooldown_bars: 6
-    swing:               # 21 ay: hər iki yarıda müsbət (ideya başına +0.60R və +0.16R, xərc çıxılıb)
+      cooldown_bars: 0
+    swing:               # 21 ay: hər iki yarıda müsbət (ideya başına +0.60R və +0.16R, xərc çıxılıb; fasilə ilə ölçülüb)
       min_score: 45
       min_alignment: 0.75
       avoid_extreme: true
-      cooldown_bars: 6
+      cooldown_bars: 0
 
 # Bildiriş qaydaları.
 alerts:
@@ -77,7 +79,7 @@ alerts:
   on_idea_result: true
 
 # İdeya jurnalı: hər ideyanın nəticəsi daxildə izlənir (saytda göstərilmir). Stopdan sonrakı
-# fasilə (setup.by_horizon.*.cooldown_bars) buna görə işləyir.
+# fasilə (setup.by_horizon.*.cooldown_bars, hazırda söndürülüb) buna görə işləyir.
 # max_hours: nəticə gözlənilən ən uzun müddət, saatla. Sonra açıq hissə o andakı qiymətlə bağlanır.
 journal:
   max_hours: {scalp: 24, intraday: 72, swing: 240, position: 960}

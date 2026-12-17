@@ -28,12 +28,14 @@ def test_base_variant_matches_backtest(setup_data):
         h = next(h for h in cfg.horizons if h.key == key)
         track = frames[track_tf]
         points = decision_points(rolls, cfg, h, track)
-        # config.yaml-dakı üslub qaydaları (filtrlər və fasilə) backtest-dəki ilə eyni nəticə verir
-        own = cfg.setup["by_horizon"][key]
-        assert own.get("cooldown_bars")
-        ref = simulate(rolls, cfg, h, track, track_tf, 72)["stats"]
-        got = summarize(run_variant(points, cfg, h, track, track_tf, 72, own))
-        assert (got["closed"], got["total_r"], got["wins"]) == (ref["closed"], ref["total_r"], ref["wins"])
+        # config.yaml-dakı üslub qaydaları backtest-dəki ilə eyni nəticə verir: həm fasiləsiz (indiki),
+        # həm də fasilə yenidən yazılsa (cooldown_bars: 6).
+        for bars in (cfg.setup["by_horizon"][key].get("cooldown_bars") or 0, 6):
+            by = {k: {**v, "cooldown_bars": bars} for k, v in cfg.setup["by_horizon"].items()}
+            c2 = dataclasses.replace(cfg, setup={**cfg.setup, "by_horizon": by})
+            ref = simulate(rolls, c2, h, track, track_tf, 72)["stats"]
+            got = summarize(run_variant(points, c2, h, track, track_tf, 72, by[key]))
+            assert (got["closed"], got["total_r"], got["wins"]) == (ref["closed"], ref["total_r"], ref["wins"])
         # filtrsiz variant ümumi qaydalarla backtest-ə bərabərdir
         plain = dataclasses.replace(cfg, setup={k: v for k, v in cfg.setup.items() if k != "by_horizon"})
         ref = simulate(rolls, plain, h, track, track_tf, 72)["stats"]
