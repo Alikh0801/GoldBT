@@ -1384,6 +1384,9 @@
       if (r.trend_tf) parts.push(`${r.trend_tf} ${TREND_MODE[r.trend_mode || "score"] || TREND_MODE.score}`);
       if (r.avoid_extreme) parts.push("giriş TF-in RSI-ı həddən artıq zonada deyil");
       if (isNum(r.min_atr_rank)) parts.push(`bazar sakit deyil (giriş TF-in ATR-i son 500 şamın ən aşağı ${pct(r.min_atr_rank)}-ində deyil)`);
+      if (isNum(r.tp1_r) || isNum(r.tp2_r)) {
+        parts.push(`TP1 ${isNum(r.tp1_r) ? r.tp1_r : rules.tp1_r}R, TP2 ${isNum(r.tp2_r) ? r.tp2_r : rules.tp2_r}R`);
+      }
       if (r.cooldown_bars) {
         const n = `${r.cooldown_bars} ${hz[k] ? hz[k].setup_tf : ""} şamı`.replace("  ", " ");
         parts.push(rules.cooldown_mode === "warn"

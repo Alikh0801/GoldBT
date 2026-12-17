@@ -9,6 +9,7 @@ from goldbt import instrument
 from goldbt.cli import main
 from goldbt.config import PAIRS, load_config
 from goldbt.site.pairs import CarryError, carry_over, registry, write_index
+from goldbt.technical.setup import horizon_params
 
 
 def _decimals(x: float) -> int:
@@ -23,9 +24,16 @@ def test_registry_and_configs():
     assert reg["eurusd"]["symbol"] == "EUR/USD" and reg["eurusd"]["digits"] == 5 and reg["eurusd"]["lot_size"] == 100000
     assert reg["eurusd"]["calendar_countries"] == ["USD", "EUR"] and reg["eurusd"]["fundamentals"] == "calendar"
     gold, eur = load_config("config.yaml"), load_config("config.eurusd.yaml")
-    # Qaydalar və taymfreymlər eynidir (EUR/USD araşdırması növbəti mərhələdədir).
+    # Taymfreymlər və ümumi hədlər eynidir; üslubların öz qaydaları hər cütün öz araşdırması ilə seçilib.
     assert gold.timeframes == eur.timeframes and gold.fetch == eur.fetch
-    assert gold.setup == eur.setup
+    general = lambda c: {k: v for k, v in c.setup.items() if k != "by_horizon"}  # noqa: E731
+    assert general(gold) == general(eur)
+    intraday, swing = (horizon_params(eur, k) for k in ("intraday", "swing"))
+    assert intraday["trend_mode"] == "ema" and (intraday["tp1_r"], intraday["tp2_r"]) == (1.0, 2.0)
+    assert not intraday.get("avoid_extreme") and intraday["min_score"] == 30
+    assert swing["trend_tf"] == "W1" and swing["avoid_extreme"] and swing["min_atr_rank"] == 0.3
+    assert (swing["tp1_r"], swing["tp2_r"]) == (1.5, 3.0)
+    assert horizon_params(gold, "intraday")["tp1_r"] == 1.5  # qızılın qaydaları dəyişməyib
 
 
 def test_pair_and_config_must_match(tmp_path):
@@ -57,6 +65,10 @@ def test_eurusd_offline_run_writes_own_folder_only(tmp_path):
             assert 0 < tf["metrics"]["atr"] < 0.2  # 2 rəqəmə yuvarlaqlaşdırılsaydı 0 olardı
     for s in latest["setups"]:
         assert s["stop_loss"] != s["entry_low"] and _decimals(s["tp1"]) <= 5 and s["risk"] > 0
+    # Saytdakı qaydalar mətni üslubun öz hədəflərini və ümumi hədləri oxuyur.
+    rules = latest["setup_rules"]
+    assert (rules["tp1_r"], rules["tp2_r"]) == (1.5, 3.0)
+    assert rules["by_horizon"]["intraday"]["tp1_r"] == 1.0 and rules["by_horizon"]["swing"]["trend_tf"] == "W1"
     candles = json.loads((data / "eurusd" / "candles.json").read_text(encoding="utf-8"))
     closes = candles["H1"]["c"]
     assert all(0.5 < c < 2.5 for c in closes) and max(_decimals(c) for c in closes) > 2

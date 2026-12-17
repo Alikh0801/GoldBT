@@ -33,10 +33,10 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 - **İzləmə:** məsələn, qızılda günlərlə açıq qalan Swing əməliyyatı var, siz isə EUR/USD-yə baxırsınız. EUR/USD online olur, qızıl izləməyə keçir. EUR/USD səhifəsinin yuxarısında qızıl əməliyyatlarının qısa vəziyyəti görünür: qızılın öz qiyməti, nəticə, stopa və TP-yə məsafə, "stop keçilib" xəbərdarlığı. Qızıl səhifəsində əməliyyatın plan yoxlaması əvvəlki kimi işləyir. Əməliyyat bağlananda qızıl özü offline olur.
 - İzləmə qiyməti həftə sonu (bazar bağlı olanda) soruşulmur. Bir qızıl əməliyyatının izlənməsi saatda ən çox 4 kredit xərcləyir.
 
-**EUR/USD hazırda (1-ci mərhələ):**
+**EUR/USD hazırda (2-ci mərhələ):**
 
 - Texniki analiz qızılla eynidir: 9 taymfreym, üslublar, ideyalar, izləyici. Qiymətlər 5 rəqəmlə göstərilir.
-- İdeya qaydaları hələlik qızıldan götürülüb. EUR/USD-nin öz keçmiş data araşdırması və qaydaları növbəti mərhələdir.
+- Intraday və Swing ideyalarının qaydaları EUR/USD-nin öz keçmiş data araşdırması ilə seçilib və qızıldakından fərqlidir (`config.eurusd.yaml`; rəqəmlər aşağıda, "EUR/USD araşdırması" bölməsində).
 - Fundamental bal hələ hesablanmır: ümumi bal yalnız texnikidir. Fundamental bölmədə ABŞ və Avrozona üzrə yüksək təsirli xəbərlər və EUR/USD başlıqları göstərilir.
 - Məbləğlər 0.01 lot (1000 avro) üçün dollarladır: 1 pip (0.0001) = 0.10$. Məsafələr pip-lə yazılır. Marja = giriş × 1000 / 300.
 
@@ -54,7 +54,7 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 - Hər taymfreym −100…+100 bal alır: Güclü satış / Satış / Neytral / Alış / Güclü alış.
 - Taymfreymlər çəkili birləşdirilir: böyük TF-lərin çəkisi daha çoxdur.
 - Ayrıca 4 ticarət üslubu üzrə bal: **Scalping** (M1–M15), **Intraday** (M15–H4), **Swing** (H4–W1), **Mövqe** (D1–MN).
-- Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R) və etibarlılıq dərəcəsi.
+- Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R; EUR/USD Intraday-də 1R / 2R) və etibarlılıq dərəcəsi.
 - **Həftə sonu barları atılır.** Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır, amma Twelve Data bu saatlarda da düz barlar verir. Onlar EMA, ATR, ADX və strukturu təhrif edirdi: bazar ertəsi M15-də son 300 barın 196-sı belə idi. İndi analiz, keçmiş data yoxlaması və qrafik yalnız ticarət saatlarına görədir. Bazar ertəsi səhər də kifayət qədər bar qalsın deyə M1 5000, M5 2000 bar çəkilir; kredit sorğu başınadır, bar sayından asılı deyil.
 
 **Fundamental analiz** (açarsız, açıq mənbələr)
@@ -213,6 +213,20 @@ Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üz�
 - Mövqe (D1) qaydaları dəyişməyib: həftəlik yoxlamada 12 ildə ideya başına +0.22R.
 - **Intraday-də sakit bazar filtri (17 dek 2026-dan, `min_atr_rank: 0.3`):** H1-in ATR-i son 500 şamın ən aşağı 30%-indədirsə Intraday ideyası verilmir. Saytda İdeyalar bölməsində "Intraday: bazar sakitdir …, yeni ideya verilmir" yazılır. Intraday kartının yoxlama siyahısında "Bazar sakit deyil" maddəsi olur. Səbəb yuxarıdakı filtr araşdırmasıdır: bu ideyalar keçmiş datada ümumilikdə zərər verib.
 - **Stopdan sonrakı fasilə xəbərdarlıqdır, ideyanı gizlətmir (17 dek 2026-dan, `setup.cooldown_mode: warn`):** ideya stopla bağlananda həmin üslub və istiqamət üçün 6 şamlıq fasilə başlayır (Intraday 6 saat, Swing 24 saat). Bu vaxt yeni ideya yenə göstərilir, amma kartda **"Xəbərdarlıq: stopdan sonrakı fasilə"** yazılır, fasilənin bitmə vaxtı ilə; yoxlama siyahısında "Stopdan sonrakı fasilədədir" ödənməyən şərt kimi çıxır, qrafikin altındakı siyahıda isə "stopdan sonra" işarəsi olur. Səbəb: araşdırmada fasilə Swing-də ən faydalı filtr idi (bloklayanda fasiləli variantların 61/80-i hər iki yarıda müsbət olub, fasiləsizlərin 32/80-i; orta xalis R +0.39 / +0.06 əvəzinə +0.26 / −0.01), Intraday-də təsiri kiçik idi. Keçmiş data yoxlaması fasilədə verilən ideyaların nəticəsini ayrıca göstərir və kartdakı xəbərdarlıq bu rəqəmləri yazır. Əvvəlki kimi gizlətmək üçün `config.yaml`-da `cooldown_mode: block` yazın; onda saytda "… ideyası fasilədədir" yazılır.
+
+#### EUR/USD araşdırması (17 dekabr 2026)
+
+Eyni araşdırma EUR/USD üçün ayrıca işlədilib: `python -m goldbt research --pair eurusd` (Actions-da `pair: eurusd`). Hər ideyadan 1.2 pip xərc çıxılır. Stopdan sonrakı fasilə xəbərdarlıq olduğu üçün (ideyanı gizlətmir) fasiləli variantlar yoxlanmayıb, onların yerinə ATR filtri (bazar sakit deyil) yoxlanılıb. Xalis R ideya başına, 1-ci / 2-ci yarı:
+
+| Üslub | Qızılın qaydaları ilə | EUR/USD-nin öz qaydaları | Qaydalar |
+|---|---|---|---|
+| Swing (22.6 ay) | −0.11 / +0.08, ayda 5 ideya, maks. geriləmə 26.8R | +0.15 / +0.31, ayda 3 ideya, maks. geriləmə 6.9R | bal ≥45, uyğunluq ≥75%; W1 balı ideya istiqamətində (≥15); H4 RSI həddən artıq zonada deyil; bazar sakit deyil (H4 ATR-i son 500 şamın ən aşağı 30%-ində deyil) |
+| Intraday (6.5 ay) | −0.32 / +0.28, ayda 21 ideya, maks. geriləmə 22.3R | −0.01 / +0.20, ayda 33 ideya, maks. geriləmə 11.3R | qiymət D1 EMA50-nin ideya tərəfində; bazar sakit deyil (H1 ATR-i son 500 şamın ən aşağı 30%-ində deyil); TP1 1R, TP2 2R (qızılda 1.5R / 3R) |
+
+- **Swing:** seçilmiş qaydalar hər iki yarıda müsbətdir. RSI və ATR filtrləri ən ardıcıl amillərdir: hər birinin olduğu 80 variantdan 20-si hər iki yarıda müsbətdir, olmayanlardan heç biri. 2-ci yarıda ən yaxşı trend filtri W1 balı olub. Yenə də 1-ci yarıda cəmi 26 ideya var: bu, üstünlüyün sübutu deyil, ən dayanıqlı seçimdir.
+- **Intraday:** 128 variantdan heç biri hər iki yarıda müsbət olmayıb. Seçilmiş qaydalar 1-ci yarıda zərərsizdir (qızılın qaydaları −0.32 idi), maks. geriləmə iki dəfə azalıb. 2-ci yarıda qızılın qaydaları bir az yaxşı olub (+0.28 / +0.20). Kiçik hədəflər (1R / 2R) 1-ci yarıda kömək edib, 2-ci yarıda orta hesabla zəiflədib: bu seçim bazar rejimindən asılıdır. EUR/USD-də də qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
+- **Sessiya filtri tətbiq olunmayıb:** heç bir sessiya ardıcıl yaxşı və ya pis olmayıb. London+NY saatları hər iki üslubda cəmi nəticəni pisləşdirib.
+- Stopdan sonrakı fasilə qızıldakı kimidir: 6 şam, yalnız xəbərdarlıq. Mövqe (D1) qaydaları dəyişməyib.
 
 ### İdeya jurnalı və hesab qaydası
 

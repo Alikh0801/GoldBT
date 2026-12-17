@@ -1,5 +1,5 @@
 # GoldBT — EUR/USD analizinin parametrləri. Qızılın parametrləri config.yaml-dadır.
-# Qaydaların çoxu qızıldan götürülüb; EUR/USD üçün keçmiş data araşdırması növbəti mərhələdədir.
+# Intraday və Swing qaydaları EUR/USD-nin öz keçmiş data araşdırması ilə seçilib (setup.by_horizon).
 
 symbol: "EUR/USD"
 
@@ -69,10 +69,17 @@ setup:
   #   warn  — göstərilir, kartda xəbərdarlıq və yoxlama siyahısında ödənməyən şərt olur (17 dek 2026-dan)
   #   block — fasilə bitənə qədər göstərilmir (əvvəlki rejim)
   cooldown_mode: warn
-  # Üslubun öz qaydaları. Hələlik qızıldakı kimidir (orada keçmiş data araşdırması ilə seçilib);
-  # EUR/USD üçün araşdırma növbəti mərhələdədir (python -m goldbt research --pair eurusd).
-  #   trend_tf/trend_mode — böyük TF trendi ideya istiqamətində olmalıdır (score: balı ≥ trend_min)
+  # Üslubun öz qaydaları. EUR/USD-nin öz araşdırması ilə seçilib (17 dek 2026,
+  # python -m goldbt research --pair eurusd): variantlar dövrün 1-ci yarısında seçilir, 2-ci yarı yoxlamadır.
+  # Xalis R ideya başına, 1.2 pip xərcdən sonra; 1-ci / 2-ci yarı:
+  #   Intraday (6.5 ay): qızılın qaydaları −0.32 / +0.28, maks. geriləmə 22.3R;
+  #                      bunlar −0.01 / +0.20, ayda 33 ideya, maks. geriləmə 11.3R.
+  #   Swing (22.6 ay):   qızılın qaydaları −0.11 / +0.08, maks. geriləmə 26.8R;
+  #                      bunlar +0.15 / +0.31, ayda 3 ideya, maks. geriləmə 6.9R.
+  #   trend_tf/trend_mode — böyük TF trendi ideya istiqamətində olmalıdır
+  #                         (score: balı ≥ trend_min; ema: son bağlanış EMA50-nin ideya tərəfində)
   #   avoid_extreme       — giriş TF-in RSI-ı həddən artıq zonadadırsa (alışda >70, satışda <30) ideya yoxdur
+  #   tp1_r/tp2_r         — üslubun öz hədəfləri (riskin neçə qatı); yazılmayıbsa yuxarıdakı ümumi dəyərlər
   #   cooldown_bars       — stopdan sonrakı fasilə: ideya stopla bağlananda həmin üslub və istiqamət üçün
   #                         giriş TF-in bu qədər barı (0: fasilə yoxdur). Necə işlədiyini cooldown_mode təyin edir.
   #   min_atr_rank        — bazar sakitdirsə ideya yoxdur: giriş TF-in ATR-i (qiymətə görə %) son 500 barın
@@ -80,15 +87,19 @@ setup:
   by_horizon:
     intraday:
       trend_tf: D1
-      trend_mode: score
-      trend_min: 15
-      avoid_extreme: true
-      cooldown_bars: 6
+      trend_mode: ema
+      tp1_r: 1.0
+      tp2_r: 2.0
       min_atr_rank: 0.3
+      cooldown_bars: 6
     swing:
       min_score: 45
       min_alignment: 0.75
+      trend_tf: W1
+      trend_mode: score
+      trend_min: 15
       avoid_extreme: true
+      min_atr_rank: 0.3
       cooldown_bars: 6
 
 # Bildiriş qaydaları.

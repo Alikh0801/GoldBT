@@ -174,6 +174,7 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
         "paused": ctx.paused,
         "setup_rules": {"min_score": cfg.setup.get("min_score", 30),
                         "min_alignment": cfg.setup.get("min_alignment", 0.6),
+                        "tp1_r": cfg.setup.get("tp1_r", 1.5), "tp2_r": cfg.setup.get("tp2_r", 3.0),
                         "cooldown_mode": "block" if cooldown_blocks(cfg) else "warn",
                         "by_horizon": cfg.setup.get("by_horizon") or {}},
         "pivots": ctx.tech.pivots,
