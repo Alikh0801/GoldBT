@@ -30,6 +30,8 @@ class Setup:
     # fundamental fon uyğundurmu (None: data yoxdur və ya fon neytraldır).
     tf_confirms: bool = True
     fund_agrees: bool | None = None
+    # Stopdan sonrakı fasilə (cooldown_mode: warn): ideya göstərilir, fasilənin bitdiyi an burada olur.
+    paused_until: object | None = None
 
     @property
     def is_long(self) -> bool:
@@ -50,6 +52,11 @@ def horizon_params(cfg: Config, key: str) -> dict:
     """Ümumi ideya qaydaları + üslubun öz qaydaları (config.yaml: setup.by_horizon)."""
     own = (cfg.setup.get("by_horizon") or {}).get(key) or {}
     return {**{k: v for k, v in cfg.setup.items() if k != "by_horizon"}, **own}
+
+
+def cooldown_blocks(cfg: Config) -> bool:
+    """Fasilə ideyanı gizlədirmi (block), yoxsa yalnız xəbərdarlıqdır (warn)."""
+    return str(cfg.setup.get("cooldown_mode", "block")).lower() == "block"
 
 
 def cooldowns(cfg: Config) -> dict:

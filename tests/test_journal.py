@@ -113,3 +113,11 @@ def test_paused_keys_after_stop_only():
     pauses = {"swing": pd.Timedelta(hours=24), "intraday": pd.Timedelta(hours=6)}
     got = paused_keys(entries, now, pauses)
     assert got == {"swing:SATIŞ": pd.Timestamp("2026-12-15 02:00", tz="UTC")}
+
+
+def test_entry_marks_idea_given_during_pause():
+    """cooldown_mode: warn — stopdan sonrakı fasilədə verilən ideya jurnalda "warned" kimi qeyd olunur."""
+    assert new_entry(_setup(), T0, 2000.0, 72)["warned"] is False
+    s = _setup()
+    s.paused_until = T0 + pd.Timedelta(hours=6)
+    assert new_entry(s, T0, 2000.0, 72)["warned"] is True

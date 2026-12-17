@@ -26,7 +26,7 @@ from goldbt.data.twelvedata import TwelveDataClient, TwelveDataError
 from goldbt.journal import MAX_HOURS, advance, iso, new_entry
 from goldbt.technical.mtf import HorizonView, MTFResult, _weighted
 from goldbt.technical.scoring import label_for
-from goldbt.technical.setup import build_setups
+from goldbt.technical.setup import build_setups, cooldown_blocks
 
 log = logging.getLogger(__name__)
 
@@ -237,6 +237,8 @@ def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float) -
         m = measure(run_variant(points, cfg, h, track, track_tf, max_hours, o), split, months)
         rows.append({"code": code, "overrides": o, "factors": factors, **m})
     own = (cfg.setup.get("by_horizon") or {}).get(h.key) or {}
+    if not cooldown_blocks(cfg):  # cooldown_mode: warn — canlı bot fasilədə də ideya göstərir
+        own = {k: v for k, v in own.items() if k != "cooldown_bars"}
     current = {"code": "config.yaml", "overrides": own,
                **measure(run_variant(points, cfg, h, track, track_tf, max_hours, own), split, months)}
     log.info("%s: %d variant, %.0f san", h.name, len(rows), time.monotonic() - started)

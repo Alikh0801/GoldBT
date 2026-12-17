@@ -28,14 +28,21 @@ def test_base_variant_matches_backtest(setup_data):
         h = next(h for h in cfg.horizons if h.key == key)
         track = frames[track_tf]
         points = decision_points(rolls, cfg, h, track)
-        # config.yaml-dakı üslub qaydaları backtest-dəki ilə eyni nəticə verir: həm fasiləsiz (indiki),
-        # həm də fasilə yenidən yazılsa (cooldown_bars: 6).
-        for bars in (cfg.setup["by_horizon"][key].get("cooldown_bars") or 0, 6):
-            by = {k: {**v, "cooldown_bars": bars} for k, v in cfg.setup["by_horizon"].items()}
-            c2 = dataclasses.replace(cfg, setup={**cfg.setup, "by_horizon": by})
-            ref = simulate(rolls, c2, h, track, track_tf, 72)["stats"]
-            got = summarize(run_variant(points, c2, h, track, track_tf, 72, by[key]))
-            assert (got["closed"], got["total_r"], got["wins"]) == (ref["closed"], ref["total_r"], ref["wins"])
+        # config.yaml-dakı üslub qaydaları backtest-dəki ilə eyni nəticə verir.
+        own = cfg.setup["by_horizon"][key]
+        assert own.get("cooldown_bars")
+        # block: fasilə ideyanı gizlədir — araşdırmanın F (fasilə) variantı ilə eynidir.
+        blk = dataclasses.replace(cfg, setup={**cfg.setup, "cooldown_mode": "block"})
+        ref = simulate(rolls, blk, h, track, track_tf, 72)["stats"]
+        got = summarize(run_variant(points, blk, h, track, track_tf, 72, own))
+        assert (got["closed"], got["total_r"], got["wins"]) == (ref["closed"], ref["total_r"], ref["wins"])
+        # warn (config.yaml): bütün ideyalar göstərilir — fasiləsiz variantla eynidir; fasilədə verilənlər ayrıca sayılır.
+        sim = simulate(rolls, cfg, h, track, track_tf, 72)
+        free = {k: v for k, v in own.items() if k != "cooldown_bars"}
+        got = summarize(run_variant(points, cfg, h, track, track_tf, 72, free))
+        assert (got["closed"], got["total_r"], got["wins"]) == (sim["stats"]["closed"], sim["stats"]["total_r"], sim["stats"]["wins"])
+        assert sim["warned"]["closed"] + sim["clean"]["closed"] == sim["stats"]["closed"]
+        assert ref["closed"] <= sim["stats"]["closed"]
         # filtrsiz variant ümumi qaydalarla backtest-ə bərabərdir
         plain = dataclasses.replace(cfg, setup={k: v for k, v in cfg.setup.items() if k != "by_horizon"})
         ref = simulate(rolls, plain, h, track, track_tf, 72)["stats"]

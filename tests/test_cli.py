@@ -68,15 +68,17 @@ def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
     assert latest["fundamental"]["calendar_note"] == "nüsxə göstərilir"
 
 
-@pytest.mark.parametrize("pause", [False, True])
-def test_idea_after_stop(tmp_path, monkeypatch, pause):
-    """Fasilə söndürülüb: stopdan sonra da ideya göstərilir. Fasilə yenidən yazılsa (pause=True),
-    həmin üslub/istiqamət ideyası göstərilmir, fasilə qeyd olunur."""
+@pytest.mark.parametrize("mode", ["warn", "block"])
+def test_idea_after_stop(tmp_path, monkeypatch, mode):
+    """Stopdan sonrakı fasilə. warn (config.yaml): ideya göstərilir, üzərində fasilənin bitmə vaxtı olur.
+    block (əvvəlki rejim): həmin üslub/istiqamət ideyası göstərilmir. Hər ikisində fasilə qeyd olunur."""
     import json
 
     import goldbt.cli as cli
-    from goldbt.technical.setup import cooldowns
+    from goldbt.technical.setup import cooldown_blocks, cooldowns
 
+    base = load_config()
+    assert not cooldown_blocks(base) and cooldowns(base)["swing"] == pd.Timedelta(hours=24)  # config.yaml: warn, 6 bar
     cfg = load_config()
     cfg.setup = {k: v for k, v in cfg.setup.items() if k != "by_horizon"}  # sintetik datada ideya olsun deyə
     ctx0 = run_analysis(cfg, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True)
@@ -91,16 +93,19 @@ def test_idea_after_stop(tmp_path, monkeypatch, pause):
     monkeypatch.setattr(cli, "run_analysis", lambda *a, **k: run_analysis(
         cfg, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True))
     monkeypatch.setattr(cli, "restore_from_site", lambda prev, url: prev)
-    assert cooldowns(load_config()) == {}  # config.yaml: fasilə yoxdur
-    if pause:
-        monkeypatch.setattr(cli, "cooldowns", lambda c: {s.horizon_key: pd.Timedelta(hours=6)})
+    monkeypatch.setattr(cli, "cooldown_blocks", lambda c: mode == "block")
     assert main(["analyze", "--mode", "print", "--no-ai", "--no-send",
                  "--out", str(tmp_path / "out"), "--state", str(state_path)]) == 0
     latest = json.loads((tmp_path / "out" / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
-    keys = {f"{x['horizon_key']}:{x['direction']}" for x in latest["setups"]}
-    if not pause:
-        assert f"{s.horizon_key}:{s.direction}" in keys and not latest.get("paused")
-        return
-    assert f"{s.horizon_key}:{s.direction}" not in keys
-    assert [(p["horizon_key"], p["direction"]) for p in latest["paused"]] == [(s.horizon_key, s.direction)]
+    key = f"{s.horizon_key}:{s.direction}"
+    shown = {f"{x['horizon_key']}:{x['direction']}": x for x in latest["setups"]}
+    assert [(p["horizon_key"], p["direction"], p["blocks"]) for p in latest["paused"]] == [
+        (s.horizon_key, s.direction, mode == "block")]
     assert latest["paused"][0]["until"] > closed
+    if mode == "block":
+        assert key not in shown
+        return
+    assert key in shown and shown[key]["paused_until"] == latest["paused"][0]["until"]
+    # fasilədə olmayan ideyalarda xəbərdarlıq yoxdur
+    assert all(x["paused_until"] is None for k, x in shown.items() if k != key)
+    assert latest["setup_rules"]["cooldown_mode"] == "warn"

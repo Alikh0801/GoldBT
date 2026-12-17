@@ -130,9 +130,9 @@ def test_config_horizon_rules_and_cooldowns():
     sw = horizon_params(cfg, "swing")
     assert sw["min_score"] == 45 and sw["avoid_extreme"] and "by_horizon" not in sw
     assert horizon_params(cfg, "position")["min_score"] == cfg.setup["min_score"]  # mövqe dəyişməyib
-    assert cooldowns(cfg) == {}  # stopdan sonrakı fasilə söndürülüb (17 dek 2026)
-    # Fasilə yenidən yazılsa: cooldown_bars × giriş TF-in müddəti.
-    cfg.setup = {**cfg.setup, "by_horizon": {k: {**v, "cooldown_bars": 6} for k, v in cfg.setup["by_horizon"].items()}}
+    # Fasilə: cooldown_bars × giriş TF-in müddəti; ideyanı gizlətmir, yalnız xəbərdarlıqdır (warn).
+    from goldbt.technical.setup import cooldown_blocks
+    assert not cooldown_blocks(cfg)
     cd = cooldowns(cfg)
     assert cd["intraday"] == pd.Timedelta(hours=6) and cd["swing"] == pd.Timedelta(hours=24)
     assert "position" not in cd

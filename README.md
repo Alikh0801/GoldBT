@@ -151,17 +151,17 @@ Araşdırma Twelve Data-dan uzun tarixçə götürür: M15 ~7 ay, H1 ~2 il, D1 ~
 
 | Üslub | Əvvəlki qaydalar | Yeni qaydalar | Filtrlər |
 |---|---|---|---|
-| Swing (21 ay) | +0.26 / −0.07, ayda 12 ideya, maks. geriləmə 22.5R | +0.60 / +0.16, ayda 5 ideya, maks. geriləmə 10.1R | bal ≥45, uyğunluq ≥75%; H4 RSI həddən artıq zonada deyil; ölçüləndə stopdan sonra 6 H4 şamı (24 saat) fasilə də var idi |
-| Intraday (6.7 ay) | +0.10 / −0.18, ayda 65 ideya, maks. geriləmə 43.7R | +0.32 / +0.03, ayda 25 ideya, maks. geriləmə 11.1R | D1 balı ideya istiqamətində (≥15); H1 RSI həddən artıq zonada deyil; ölçüləndə stopdan sonra 6 H1 şamı fasilə də var idi |
+| Swing (21 ay) | +0.26 / −0.07, ayda 12 ideya, maks. geriləmə 22.5R | +0.60 / +0.16, ayda 5 ideya, maks. geriləmə 10.1R | bal ≥45, uyğunluq ≥75%; H4 RSI həddən artıq zonada deyil; stopdan sonra 6 H4 şamı (24 saat) fasilə: ölçüləndə bloklayırdı, indi yalnız xəbərdarlıqdır |
+| Intraday (6.7 ay) | +0.10 / −0.18, ayda 65 ideya, maks. geriləmə 43.7R | +0.32 / +0.03, ayda 25 ideya, maks. geriləmə 11.1R | D1 balı ideya istiqamətində (≥15); H1 RSI həddən artıq zonada deyil; stopdan sonra 6 H1 şamı fasilə: ölçüləndə bloklayırdı, indi yalnız xəbərdarlıqdır |
 
 - **Swing:** sərt hədd və fasilə 2-ci yarıda da işləyib: sərt həddli 80 variantdan 69-u hər iki yarıda müsbətdir. Yenə də 2-ci yarıda cəmi 40 ideya var: bu, üstünlüyün sübutu deyil, yalnız ən dayanıqlı seçimdir.
 - **Intraday:** heç bir variant 2-ci yarıda etibarlı müsbət olmayıb. Filtr itkini azaldır, amma üstünlük yaratmır. Qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
 - Mövqe (D1) qaydaları dəyişməyib: həftəlik yoxlamada 12 ildə ideya başına +0.22R.
-- **Stopdan sonrakı fasilə söndürülüb (17 dek 2026):** əvvəl ideya stopla bağlananda həmin üslub və istiqamətdə 6 şam yeni ideya verilmirdi. İndi stopdan dərhal sonra da ideya göstərilir. Araşdırmada fasilə Swing-də ən faydalı filtr idi: fasiləli variantların 61/80-i hər iki yarıda müsbət olub, fasiləsizlərin 32/80-i (orta xalis R: +0.39 / +0.06 əvəzinə +0.26 / −0.01). Intraday-də təsiri kiçik idi. Qaytarmaq üçün `config.yaml`-da `cooldown_bars: 6` yazın; onda fasilədə olan ideya saytda yazılır ("… ideyası fasilədədir"). Həftəlik keçmiş data yoxlaması da `config.yaml`-dakı qaydalarla aparılır.
+- **Stopdan sonrakı fasilə xəbərdarlıqdır, ideyanı gizlətmir (17 dek 2026-dan, `setup.cooldown_mode: warn`):** ideya stopla bağlananda həmin üslub və istiqamət üçün 6 şamlıq fasilə başlayır (Intraday 6 saat, Swing 24 saat). Bu vaxt yeni ideya yenə göstərilir, amma kartda **"Xəbərdarlıq: stopdan sonrakı fasilə"** yazılır, fasilənin bitmə vaxtı ilə; yoxlama siyahısında "Stopdan sonrakı fasilədədir" ödənməyən şərt kimi çıxır, qrafikin altındakı siyahıda isə "stopdan sonra" işarəsi olur. Səbəb: araşdırmada fasilə Swing-də ən faydalı filtr idi (bloklayanda fasiləli variantların 61/80-i hər iki yarıda müsbət olub, fasiləsizlərin 32/80-i; orta xalis R +0.39 / +0.06 əvəzinə +0.26 / −0.01), Intraday-də təsiri kiçik idi. Keçmiş data yoxlaması fasilədə verilən ideyaların nəticəsini ayrıca göstərir və kartdakı xəbərdarlıq bu rəqəmləri yazır. Əvvəlki kimi gizlətmək üçün `config.yaml`-da `cooldown_mode: block` yazın; onda saytda "… ideyası fasilədədir" yazılır.
 
 ### İdeya jurnalı və hesab qaydası
 
-Bot verdiyi hər ideyanı daxildə qeyd edir və sonrakı şamlarla nəticəsini izləyir. Saytda ayrıca bölmə kimi göstərilmir: lazım olduğu yer stopdan sonrakı fasilədir (`cooldown_bars` 0-dan böyük olanda ideya stopla bağlananda həmin üslub və istiqamət o qədər şam fasiləyə çıxır; hazırda söndürülüb). Keçmiş data yoxlaması da nəticəni eyni qaydayla hesablayır:
+Bot verdiyi hər ideyanı daxildə qeyd edir və sonrakı şamlarla nəticəsini izləyir. Saytda ayrıca bölmə kimi göstərilmir: lazım olduğu yer stopdan sonrakı fasilədir (ideya stopla bağlananda həmin üslub və istiqamət `cooldown_bars` qədər şam fasiləyə çıxır; `cooldown_mode: warn` olanda bu vaxt verilən ideya xəbərdarlıqla göstərilir və jurnalda `warned` kimi qeyd olunur). Keçmiş data yoxlaması da nəticəni eyni qaydayla hesablayır:
 
 - Giriş ideyanın verildiyi andakı qiymətdir; səviyyələr ideya ilk göründüyü andakı kimi saxlanır.
 - TP1-dən əvvəl stop: −1R (R, giriş ilə stop arasındakı məsafədir).

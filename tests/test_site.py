@@ -62,6 +62,8 @@ def test_build_site_writes_valid_json(tmp_path):
     assert re.search(r'<section[^>]*id="ai-block"[^>]*hidden', html)
     # Hesab 1:300: leverec yalnız marjanı dəyişir; zərər/mənfəət 0.01 lot üçündür.
     assert "const LEVERAGE = 300;" in app and "margin: T.entry / LEVERAGE" in app and "Hesab 1:300" in html
+    # Stopdan sonrakı fasilə: ideya gizlədilmir, kartda xəbərdarlıq və yoxlama siyahısında şərt olur.
+    assert "function pauseNote" in app and "s.paused_until ? pauseNote(s)" in app and "Stopdan sonrakı fasilədədir" in app
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html

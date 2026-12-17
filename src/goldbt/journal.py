@@ -70,6 +70,7 @@ def new_entry(setup, opened: pd.Timestamp, price: float, max_hours: float) -> di
         "result_r": None,
         "best_r": 0.0,          # ən yaxşı və ən pis an, R ilə
         "worst_r": 0.0,
+        "warned": getattr(setup, "paused_until", None) is not None,  # stopdan sonrakı fasilədə verilib
     }
 
 

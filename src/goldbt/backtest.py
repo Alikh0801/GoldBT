@@ -22,7 +22,7 @@ from goldbt.data.twelvedata import TwelveDataClient
 from goldbt.journal import MAX_HOURS, advance, iso, new_entry, summarize
 from goldbt.technical.mtf import HorizonView, MTFResult, _weighted
 from goldbt.technical.scoring import MIN_BARS, analyze_tf, label_for
-from goldbt.technical.setup import build_setups, cooldowns, horizon_params
+from goldbt.technical.setup import build_setups, cooldown_blocks, cooldowns, horizon_params
 
 log = logging.getLogger(__name__)
 
@@ -134,6 +134,7 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
     track_ends = bar_ends(track, track_tf)
     p = horizon_params(cfg, horizon.key)
     pause = cooldowns(cfg).get(horizon.key)
+    block = cooldown_blocks(cfg)
     need = set(horizon.tfs) | ({p["trend_tf"]} if p.get("trend_tf") in rolls else set())
     times = rolls[horizon.setup_tf].index
     t_first = max(rolls[tf].index[0] for tf in horizon.tfs if len(rolls[tf]))
@@ -159,9 +160,13 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
         price = results[horizon.setup_tf].close
         for s in build_setups(results, mtf, price, cfg, None):
             key = f"{s.horizon_key}:{s.direction}"
-            if key in opened or (key in blocked and t < blocked[key]):
+            if key in opened:
+                continue
+            warned = key in blocked and t < blocked[key]
+            if warned and block:
                 continue
             e = new_entry(s, t, price, max_hours)
+            e["warned"] = warned
             entries.append(e)
             opened[key] = e
     for e in opened.values():  # qalan data ilə sona qədər
@@ -174,6 +179,9 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
         "stats": summarize(entries),
         "long": summarize([e for e in entries if e["direction"] == "ALIŞ"]),
         "short": summarize([e for e in entries if e["direction"] == "SATIŞ"]),
+        # cooldown_mode: warn — stopdan sonrakı fasilədə verilən (xəbərdarlıqlı) ideyalar və qalanları ayrıca
+        "warned": summarize([e for e in entries if e.get("warned")]) if pause is not None and not block else None,
+        "clean": summarize([e for e in entries if not e.get("warned")]) if pause is not None and not block else None,
     }
 
 
@@ -209,6 +217,7 @@ def run_backtest(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
         "simulation": sims,
         "rules": {"min_score": cfg.setup.get("min_score", 30), "min_alignment": cfg.setup.get("min_alignment", 0.6),
                   "tp1_r": cfg.setup.get("tp1_r", 1.5), "tp2_r": cfg.setup.get("tp2_r", 3.0),
+                  "cooldown_mode": "block" if cooldown_blocks(cfg) else "warn",
                   "by_horizon": cfg.setup.get("by_horizon") or {}},
     }
 

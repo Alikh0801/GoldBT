@@ -16,6 +16,7 @@ from goldbt.config import FETCH_TO_TF, RESAMPLED
 from goldbt.data.candles import TF_PERIOD, merge_weekend_daily, resample_ohlc
 from goldbt.journal import MAX_HOURS, stats
 from goldbt.technical import indicators as ind
+from goldbt.technical.setup import cooldown_blocks
 
 STATIC = Path(__file__).parent / "static"
 CANDLE_BARS = 300
@@ -167,6 +168,7 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
         "paused": ctx.paused,
         "setup_rules": {"min_score": cfg.setup.get("min_score", 30),
                         "min_alignment": cfg.setup.get("min_alignment", 0.6),
+                        "cooldown_mode": "block" if cooldown_blocks(cfg) else "warn",
                         "by_horizon": cfg.setup.get("by_horizon") or {}},
         "pivots": ctx.tech.pivots,
         "fundamental": {

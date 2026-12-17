@@ -1030,14 +1030,19 @@
       }
       if (r.trend_tf) parts.push(`${r.trend_tf} ${TREND_MODE[r.trend_mode || "score"] || TREND_MODE.score}`);
       if (r.avoid_extreme) parts.push("giriş TF-in RSI-ı həddən artıq zonada deyil");
-      if (r.cooldown_bars) parts.push(`stopdan sonra ${r.cooldown_bars} ${hz[k] ? hz[k].setup_tf : ""} şamı fasilə`.replace("  ", " "));
+      if (r.cooldown_bars) {
+        const n = `${r.cooldown_bars} ${hz[k] ? hz[k].setup_tf : ""} şamı`.replace("  ", " ");
+        parts.push(rules.cooldown_mode === "warn"
+          ? `stopdan sonra ${n} ərzində ideya xəbərdarlıqla göstərilir` : `stopdan sonra ${n} fasilə`);
+      }
       return parts.length ? `${hz[k] ? hz[k].name : k}: ${parts.join("; ")}.` : null;
     }).filter(Boolean);
   }
   function ideasFooter() {
     const L = S.latest;
-    const paused = (L.paused || []).map((x) => h("p", {},
-      `${x.horizon_name} ${x.direction === "ALIŞ" ? "alış" : "satış"} ideyası fasilədədir: bu istiqamətdə son ideya stopla bağlanıb. Fasilə ${when(x.until)} bitir.`));
+    const paused = (L.paused || []).map((x) => h("p", {}, x.blocks === false
+      ? `${x.horizon_name} ${x.direction === "ALIŞ" ? "alış" : "satış"}: bu istiqamətdə son ideya stopla bağlanıb. ${when(x.until)}-dək bu istiqamətdə ideyalar xəbərdarlıqla göstərilir.`
+      : `${x.horizon_name} ${x.direction === "ALIŞ" ? "alış" : "satış"} ideyası fasilədədir: bu istiqamətdə son ideya stopla bağlanıb. Fasilə ${when(x.until)} bitir.`));
     const rules = styleRules(L.setup_rules);
     if (!paused.length && !rules.length) return null;
     return h("div", { class: "ideas__foot" }, paused,
@@ -1060,7 +1065,8 @@
         "aria-label": `${long ? "Alış" : "Satış"}, ${s.horizon_name}, ${s.tf}: ${s.tf} qrafikini göstər`, onclick: () => setTF(s.tf),
       },
       h("span", { class: "chartidea__dir " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
-      h("span", { class: "chartidea__who" }, `${s.horizon_name}, ${s.tf}`),
+      h("span", { class: "chartidea__who" }, `${s.horizon_name}, ${s.tf}`,
+        s.paused_until ? h("span", { class: "chartidea__pause" }, "stopdan sonra") : null),
       h("span", { class: "chartidea__lv", "aria-hidden": "true" },
         lv("Giriş", `${px(s.entry_low)}–${px(s.entry_high)}`), lv("SL", px(s.stop_loss)), lv("TP1", px(s.tp1)), lv("TP2", px(s.tp2))));
     }), h("p", { class: "chartideas__foot" },
@@ -1100,11 +1106,27 @@
             h("div", {}, h("dt", {}, "TP2"), h("dd", { class: "is-buy" }, px(s.tp2))),
             h("div", {}, h("dt", {}, "Risk, $/unsiya"), h("dd", {}, `${px(s.risk)}`, h("span", { class: "muted" }, ` 1:${rr}`)))),
           track(s),
+          s.paused_until ? pauseNote(s) : null,
           h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
           s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null,
           h("div", { class: "idea__help", "data-key": `${s.horizon_key}:${s.direction}` })));
     }), ideasFooter());
     renderIdeasLive();
+  }
+  // Stopdan sonrakı fasilə (cooldown_mode: warn): ideya göstərilir, amma xəbərdarlıqla.
+  // Keçmiş data yoxlaması fasilədə verilən ideyaların nəticəsini ayrıca hesablayır.
+  const simOf = (key) => (S.backtest && S.backtest.simulation ? S.backtest.simulation.find((m) => m.key === key) : null) || null;
+  function pauseHistory(m) {
+    const w = m && m.warned, c = m && m.clean;
+    if (!w || !w.closed) return "";
+    return ` Keçmiş data yoxlamasında belə ideyalar: ${w.closed} ideya, orta ${r2(w.avg_r)}` +
+      (c && c.closed ? `; qalan ideyalar: orta ${r2(c.avg_r)}.` : ".");
+  }
+  function pauseNote(s) {
+    const dir = s.direction === "ALIŞ" ? "alış" : "satış";
+    return h("p", { class: "idea__pause" }, h("strong", {}, "Xəbərdarlıq: stopdan sonrakı fasilə."),
+      ` Bu istiqamətdə son ${s.horizon_name} ${dir} ideyası stopla bağlanıb, fasilə ${when(s.paused_until)} bitir. ` +
+      "İdeya göstərilir, amma belə vaxtda girişə ehtiyatla yanaşın." + pauseHistory(simOf(s.horizon_key)));
   }
   // İdeya kartında: qiymətin stop və TP1-ə məsafəsi.
   function renderIdeasLive() {
@@ -1182,7 +1204,13 @@
     if (ev === undefined) items.push({ ok: null, text: "Xəbər təqvimi alınmayıb" });
     else if (ev) items.push({ ok: false, text: `Yüksək təsirli xəbər: ${ev.title}, ${ev.ms > Date.now() ? inHours(ev.time) : "indicə çıxıb"}` });
     else items.push({ ok: true, text: `Yaxın ${NEWS_AHEAD_H} saatda yüksək təsirli ABŞ xəbəri yoxdur` });
-    const sim = S.backtest && S.backtest.simulation ? S.backtest.simulation.find((m) => m.key === s.horizon_key) : null;
+    const own = ((S.latest.setup_rules || {}).by_horizon || {})[s.horizon_key];
+    if (own && own.cooldown_bars) {
+      items.push(s.paused_until
+        ? { ok: false, text: `Stopdan sonrakı fasilədədir: bu istiqamətdə son ideya stopla bağlanıb (${when(s.paused_until)} bitir)` }
+        : { ok: true, text: "Stopdan sonrakı fasilədə deyil" });
+    }
+    const sim = simOf(s.horizon_key);
     if (!sim || !sim.stats.closed) items.push({ ok: null, text: "Bu üslub keçmiş data ilə yoxlanmayıb" });
     else {
       const good = sim.stats.avg_r > 0;
@@ -2059,6 +2087,11 @@
         h("td", { class: tone(m.long.avg_r, 0.01) }, m.long.closed ? `${r2(m.long.avg_r)} (${m.long.closed})` : "—"),
         h("td", { class: tone(m.short.avg_r, 0.01) }, m.short.closed ? `${r2(m.short.avg_r)} (${m.short.closed})` : "—"))))));
 
+    const pausedRows = B.simulation.filter((m) => m.warned && m.clean && m.stats.closed).map((m) =>
+      `${m.name}: fasilədə ${m.warned.closed} ideya, orta ${r2(m.warned.avg_r)}; qalanları ${m.clean.closed} ideya, orta ${r2(m.clean.avg_r)}.`);
+    const pausedNote = pausedRows.length ? h("p", { class: "note" },
+      "Stopdan sonrakı fasilədə verilən ideyalar (saytda xəbərdarlıqla göstərilir) cədvələ daxildir. Ayrıca: " + pausedRows.join(" ")) : null;
+
     const calib = B.calibration.map((c) => h("div", { class: "bt__tf" },
       edgeText(c),
       h("div", { class: "datatable-wrap" }, h("table", { class: "datatable" },
@@ -2078,6 +2111,7 @@
         styleRules(B.rules).join(" ") + (styleRules(B.rules).length ? " " : "") +
         "Dövr pulsuz planın verdiyi tarixçə ilə məhdudlaşır. Scalping üçün keçmiş data azdır, ona görə yoxlanmır."),
       sims,
+      pausedNote,
       h("h3", {}, "Bal sonrakı hərəkəti nə qədər göstərir"),
       h("p", { class: "note" }, "\"Adi hal\" bütün barlar üzrə qalxma payıdır. Bal ondan nəzərəçarpacaq dərəcədə yaxşı deyilsə, siqnalın üstünlüyü yoxdur."),
       calib,

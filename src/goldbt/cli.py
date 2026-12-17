@@ -13,7 +13,7 @@ import pandas as pd
 from goldbt.analysis import ai_payload, run_analysis
 from goldbt.config import load_config
 from goldbt.journal import paused_keys, update_journal
-from goldbt.technical.setup import cooldowns
+from goldbt.technical.setup import cooldown_blocks, cooldowns
 from goldbt.report import telegram_msg as tm
 from goldbt.site.build import (HISTORY_POINTS, append_history, build_site, candles_payload, history_point,
                                journal_payload, latest_payload)
@@ -111,18 +111,25 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     # ---------- ideya jurnalı ----------
     record = not args.offline and (ctx.market_open or args.mode == "full")
     # Əvvəlcə açıq ideyalar yeni şamlarla yoxlanılır; sonra stopdan sonra fasilədə olan
-    # üslub/istiqamət ideyaları çıxarılır (config.yaml: setup.by_horizon.*.cooldown_bars).
+    # üslub/istiqamət ideyaları ya çıxarılır (cooldown_mode: block), ya da xəbərdarlıqla qalır (warn).
+    # config.yaml: setup.cooldown_mode, setup.by_horizon.*.cooldown_bars.
     journal, journal_events = update_journal(
         prev.get("journal", []), ctx.frames, [], now, ctx.price, cfg.journal.get("max_hours"), record=False)
     paused = paused_keys(journal, now, cooldowns(cfg))
     if paused:
+        block = cooldown_blocks(cfg)
         names = {h.key: h.name for h in cfg.horizons}
         ctx.paused = [{"horizon_key": k.split(":")[0], "horizon_name": names.get(k.split(":")[0], k),
-                       "direction": k.split(":")[1], "until": until} for k, until in sorted(paused.items())]
-        dropped = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" in paused]
-        ctx.setups = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" not in paused]
-        for s in dropped:
-            log.info("İdeya fasilədədir (stopdan sonra): %s %s", s.horizon_name, s.direction)
+                       "direction": k.split(":")[1], "until": until, "blocks": block}
+                      for k, until in sorted(paused.items())]
+        hit = [s for s in ctx.setups if f"{s.horizon_key}:{s.direction}" in paused]
+        if block:
+            ctx.setups = [s for s in ctx.setups if s not in hit]
+        for s in hit:
+            if not block:
+                s.paused_until = paused[f"{s.horizon_key}:{s.direction}"]
+            log.info("İdeya stopdan sonrakı fasilədədir (%s): %s %s",
+                     "gizlədildi" if block else "xəbərdarlıqla göstərilir", s.horizon_name, s.direction)
     journal, _ = update_journal(journal, ctx.frames, ctx.setups, now, ctx.price,
                                 cfg.journal.get("max_hours"), record=record and args.mode != "print")
     if args.offline:  # sintetik data ilə jurnal saxlanmır
