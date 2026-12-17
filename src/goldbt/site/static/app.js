@@ -1486,6 +1486,7 @@
         ideasFooter());
       return;
     }
+    const focused = document.activeElement && document.activeElement.classList.contains("lotpick__in") ? document.activeElement.id : null;
     fill($("ideas"), L.setups.map((s) => {
       const long = s.direction === "ALIŞ";
       const rr = (Math.abs(s.tp2 - (s.entry_low + s.entry_high) / 2) / s.risk).toFixed(1);
@@ -1510,6 +1511,7 @@
           s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null,
           h("div", { class: "idea__help", "data-key": `${s.horizon_key}:${s.direction}` })));
     }), ideasFooter());
+    if (focused && $(focused)) $(focused).focus({ preventScroll: true });
     renderIdeasLive();
   }
   // Stopdan sonrakı fasilə (cooldown_mode: warn): ideya göstərilir, amma xəbərdarlıqla.
@@ -1631,7 +1633,7 @@
   function ideaHelp(s, p) {
     const st = entryState(s, p);
     const keep = h("p", { class: "idea__keep" }, "Kart hər yeni analizlə dəyişir. Əməliyyat açsanız, Qrafik bölməsində ",
-      h("button", { type: "button", class: "linkbtn", onclick: openTradeForm }, "\"Əməliyyat əlavə et\""), " düyməsi ilə səviyyələrini yazın.");
+      h("button", { type: "button", class: "linkbtn", onclick: () => openTradeForm(s) }, "\"Əməliyyat əlavə et\""), " düyməsi ilə səviyyələrini yazın.");
     const head = h("p", { class: "idea__entry " + st.cls }, h("strong", {}, st.head), st.text ? " " + st.text : null);
     if (st.key === "stop" || st.key === "tp1") return [head, keep];
     const items = checklist(s, st);
@@ -1872,16 +1874,70 @@
       ? `Tövsiyə olunan lot: ${fmtLot(rec)} (${hz.name}, ${hz.setup_tf}). Qızılda 0.01 lotla eyni dollar riski verir.`
       : "";
   }
-  // İdeya kartında: tövsiyə olunan lotla stop və TP-lərin dollarla dəyəri.
+  // İdeya kartında lot seçici: lotu azaldıb-artırdıqca stop, TP1, TP2 və marja dollarla dərhal yenilənir.
+  // Başlanğıc dəyər tövsiyə olunan lotdur (qızılda 0.01). Seçim kart yenidən qurulanda qalır,
+  // səhifə yenilənəndə tövsiyəyə qayıdır; kartdan "Əməliyyat əlavə et" basılanda formaya keçir.
+  S.ideaLots = {}; // ideya açarı → xanada yazılan mətn
+  const ideaKey = (s) => `${s.horizon_key}:${s.direction}`;
+  const ideaRec = (s) => recLot(s.tf) || LOT_MIN;
+  function ideaLotOf(s) {
+    const raw = S.ideaLots[ideaKey(s)];
+    if (raw === undefined) return ideaRec(s);
+    const v = parseFloat(raw);
+    return lotOk(v) ? v : null;
+  }
   function ideaLot(s) {
     const rec = recLot(s.tf);
-    const lot = rec || LOT_MIN;
+    const base = PAIR === BASE_PAIR;
+    const key = ideaKey(s);
+    const id = `il-${s.horizon_key}-${s.direction === "ALIŞ" ? "buy" : "sell"}`;
     const mid = (s.entry_low + s.entry_high) / 2;
-    const amounts = `stop −${usd(s.risk, lot)}$, TP1 +${usd(Math.abs(s.tp1 - mid), lot)}$, TP2 +${usd(Math.abs(s.tp2 - mid), lot)}$`;
-    if (PAIR === BASE_PAIR) return h("p", { class: "idea__lot" }, `${fmtLot(lot)} lotla: ${amounts}.`);
-    if (!rec) return h("p", { class: "idea__lot" }, `${fmtLot(lot)} lotla: ${amounts}. Tövsiyə olunan lot qızılın son analizi ilə hesablanır, o yüklənmədi.`);
-    return h("p", { class: "idea__lot" }, h("strong", {}, `Tövsiyə olunan lot: ${fmtLot(lot)}`),
-      ` (qızılda 0.01 lotla eyni risk). Bu lotla: ${amounts}.`);
+    const input = h("input", { type: "number", id, class: "lotpick__in", inputmode: "decimal", min: String(LOT_MIN), max: String(LOT_MAX),
+      step: "0.01", autocomplete: "off", value: key in S.ideaLots ? S.ideaLots[key] : fmtLot(ideaRec(s)), "aria-describedby": `${id}-out` });
+    const val = (dd) => h("dd", {}, dd);
+    const cells = { sl: val(""), tp1: val(""), tp2: val(""), margin: val(""), step: val("") };
+    const out = h("dl", { class: "lotpick__out", id: `${id}-out` },
+      h("div", {}, h("dt", {}, "Stop"), cells.sl), h("div", {}, h("dt", {}, "TP1"), cells.tp1), h("div", {}, h("dt", {}, "TP2"), cells.tp2),
+      h("div", {}, h("dt", {}, `Marja, 1:${LEVERAGE}`), cells.margin),
+      h("div", {}, h("dt", {}, PIP ? "1 pip" : `1$ tərpəniş`), cells.step));
+    const err = h("p", { class: "lotpick__err", hidden: true }, `Lot ${fmtLot(LOT_MIN)} ilə ${LOT_MAX} arasında, 0.01 addımla yazılır.`);
+    const reset = h("button", { type: "button", class: "linkbtn lotpick__reset", onclick: () => { set(fmtLot(ideaRec(s))); input.focus(); } },
+      base ? "0.01-ə qaytar" : `Tövsiyəyə qaytar (${fmtLot(ideaRec(s))})`);
+    const upd = () => {
+      const lot = ideaLotOf(s);
+      err.hidden = lot !== null;
+      const money = (d, sign) => (lot === null ? "—" : `${sign}${usd(d, lot)}$`);
+      cells.sl.textContent = money(s.risk, "−");
+      cells.sl.className = "is-sell";
+      cells.tp1.textContent = money(Math.abs(s.tp1 - mid), "+");
+      cells.tp1.className = "is-buy";
+      cells.tp2.textContent = money(Math.abs(s.tp2 - mid), "+");
+      cells.tp2.className = "is-buy";
+      cells.margin.textContent = lot === null ? "—" : `${((mid * lot * INST.lot_size) / LEVERAGE).toFixed(2)}$`;
+      cells.step.textContent = money(PIP || 1, "");
+      reset.hidden = lot !== null && Math.abs(lot - ideaRec(s)) < 1e-9;
+    };
+    const set = (v) => { input.value = v; S.ideaLots[key] = v; upd(); };
+    const nudge = (d) => {
+      const cur = ideaLotOf(s);
+      set(fmtLot(Math.min(LOT_MAX, Math.max(LOT_MIN, roundLot((cur === null ? ideaRec(s) : cur) + d)))));
+    };
+    input.addEventListener("input", () => { S.ideaLots[key] = input.value; upd(); });
+    upd();
+    const note = base
+      ? "Qızılda standart lot 0.01-dir. Lotu dəyişin: stop, TP və marja həmin lotla hesablanır."
+      : rec
+        ? [h("strong", {}, `Tövsiyə olunan lot: ${fmtLot(rec)}`), " (qızılda 0.01 lotla eyni risk). Lotu dəyişin: stop, TP və marja həmin lotla hesablanır."]
+        : "Tövsiyə olunan lot qızılın son analizi ilə hesablanır, o yüklənmədi. Lotu dəyişin: stop, TP və marja həmin lotla hesablanır.";
+    return h("div", { class: "lotpick" },
+      h("div", { class: "lotpick__row" },
+        h("label", { for: id, class: "lotpick__label" }, "Lot"),
+        h("div", { class: "lotpick__step" },
+          h("button", { type: "button", class: "lotpick__btn", "aria-label": "Lotu 0.01 azalt", onclick: () => nudge(-0.01) }, "−"),
+          input,
+          h("button", { type: "button", class: "lotpick__btn", "aria-label": "Lotu 0.01 artır", onclick: () => nudge(0.01) }, "+")),
+        h("p", { class: "lotpick__note" }, note, " ", reset)),
+      err, out);
   }
   function tradeStyles() { return (S.latest.horizons || []).filter((x) => x && x.key && x.setup_tf); }
   function tradeStyle(long, key) {
@@ -2042,8 +2098,9 @@
     // Lot: düzəldiləndə əməliyyatınkı; yenidə tövsiyə olunan lot (üslubun giriş TF-inə görə), yoxdursa 0.01.
     // Yeni əməliyyatda lotu əl ilə dəyişməyincə lot seçilmiş üslubun tövsiyəsini izləyir (renderLotHint).
     const hz = tradeStyle(true, S.draft.style);
-    S.draft.lot = t ? lotOf(t) : (hz && recLot(hz.setup_tf)) || LOT_MIN;
-    S.draft.lotAuto = !t;
+    const seedLot = !t && lotOk(seed.lot) ? seed.lot : null; // ideya kartında seçilmiş lot
+    S.draft.lot = t ? lotOf(t) : seedLot || (hz && recLot(hz.setup_tf)) || LOT_MIN;
+    S.draft.lotAuto = !t && !seedLot;
     S.closing = null;
     for (const [k, id] of Object.entries(TRADE_FIELDS)) $(id).value = isNum(S.draft[k]) ? String(S.draft[k]) : "";
     $("mt-lot").value = fmtLot(S.draft.lot);
@@ -2762,10 +2819,12 @@
     }));
   }
   // İdeya kartındakı keçid: Qrafik bölməsində "Əməliyyat əlavə et" formasını açır.
-  function openTradeForm() {
+  // Formada kartın üslubu və kartda seçilmiş lot olur.
+  function openTradeForm(s) {
     setPanel("qrafik");
-    if (S.draft) showForm("start"); // forma artıq açıqdır: yazılanlar itmir
-    else openForm(null, { scroll: "start" });
+    if (S.draft) { showForm("start"); return; } // forma artıq açıqdır: yazılanlar itmir
+    if (s && s.horizon_key) S.draftSeed = { style: s.horizon_key, lot: ideaLotOf(s) };
+    openForm(null, { scroll: "start" });
   }
   function bindPanels() {
     for (const p of PANELS) $("t-" + p).addEventListener("click", () => setPanel(p));

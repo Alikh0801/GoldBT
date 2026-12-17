@@ -501,9 +501,29 @@ button { font: inherit; color: inherit; }
 .idea__nums { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-3); }
 .idea__nums dt { color: var(--pewter); font-size: 0.8125rem; }
 .idea__nums dd { font: 600 1.125rem/1.3 var(--sans); }
-/* Lot: qızılda 0.01, başqa alətdə qızılın 0.01-i ilə eyni risk verən lot; stop və TP-lər dollarla. */
-.idea__lot { margin-top: var(--s-3); font-size: 0.9375rem; color: var(--pewter); font-variant-numeric: tabular-nums; }
-.idea__lot strong { color: var(--gold); font-weight: 600; }
+/* Lot seçici: qızılda 0.01, başqa alətdə tövsiyə olunan lotla başlayır; lotu dəyişdikcə stop, TP və marja dollarla yenilənir. */
+.lotpick { margin-top: var(--s-4); padding: var(--s-3) var(--s-4); background: var(--vault); border-radius: 4px; display: grid; gap: var(--s-3); }
+.lotpick__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
+.lotpick__label { font-weight: 600; }
+.lotpick__step { display: inline-flex; align-items: stretch; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.lotpick__step:focus-within { border-color: var(--gold); }
+.lotpick__btn { width: 2.5rem; border: 0; background: var(--ledger); color: var(--parchment); font: 600 1.25rem/1 var(--sans); cursor: pointer; }
+.lotpick__btn:hover { background: var(--ledger-2); color: var(--gold); }
+.lotpick__btn:focus-visible { outline-offset: -2px; }
+.lotpick__in {
+  width: 5.5rem; padding: 0.45rem 0.3rem; border: 0; border-inline: 1px solid var(--rule); background: var(--vault); color: var(--parchment);
+  font: 600 1.0625rem/1.3 var(--sans); font-variant-numeric: tabular-nums; text-align: center; -moz-appearance: textfield; appearance: textfield;
+}
+.lotpick__in::-webkit-inner-spin-button, .lotpick__in::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.lotpick__in:focus-visible { outline: none; }
+.lotpick__note { flex: 1 1 18rem; font-size: 0.875rem; color: var(--pewter); }
+.lotpick__note strong { color: var(--gold); font-weight: 600; }
+.lotpick__reset { white-space: nowrap; }
+.lotpick__reset[hidden], .lotpick__err[hidden] { display: none; }
+.lotpick__err { color: var(--sell); font-size: 0.875rem; }
+.lotpick__out { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); }
+.lotpick__out dt { color: var(--pewter); font-size: 0.75rem; }
+.lotpick__out dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .idea__notes { margin-top: var(--s-4); }
 .idea__notes li { color: var(--pewter); font-size: 0.9375rem; padding-left: var(--s-3); border-left: 2px solid var(--rule); margin-bottom: 0.35rem; }
 .track { position: relative; height: 2.25rem; margin-top: var(--s-4); }

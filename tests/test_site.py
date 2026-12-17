@@ -71,6 +71,9 @@ def test_build_site_writes_valid_json(tmp_path):
     assert 'const BASE_PAIR = "xauusd";' in app and "function recLot" in app and "function loadBase" in app
     assert "(LOT_MIN * baseAtr * base.lot_size) / (atr * INST.lot_size)" in app
     assert "ideaLot(s)," in app and "function renderLotHint" in app
+    # İdeya kartında lot seçici: − / + və xana; lot dəyişdikcə stop, TP və marja yenilənir, seçim formaya keçir.
+    assert 'class: "lotpick"' in app and '"aria-label": "Lotu 0.01 artır"' in app and '"aria-label": "Lotu 0.01 azalt"' in app
+    assert "S.draftSeed = { style: s.horizon_key, lot: ideaLotOf(s) }" in app and ".lotpick__in" in (site / "style.css").read_text(encoding="utf-8")
     assert "lot: lot(t.lot)" in (site / "api" / "_sync.js").read_text(encoding="utf-8")
     # Bir sayt, bir neçə alət: başlıqda seçim, data alətin qovluğundan, başqa alətin datası göstərilmir.
     assert 'id="pairs"' in html and "function renderPairs" in app and 'getJSON("data/instruments.json")' in app

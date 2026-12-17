@@ -39,7 +39,7 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 - Intraday və Swing ideyalarının qaydaları EUR/USD-nin öz keçmiş data araşdırması ilə seçilib və qızıldakından fərqlidir (`config.eurusd.yaml`; rəqəmlər aşağıda, "EUR/USD araşdırması" bölməsində).
 - Fundamental balın öz modeli var: faiz fərqi, FED və ECB gözləntisi, Euro FX üzrə COT (aşağıda, "EUR/USD-nin fundamental modeli"). Fundamental bölmədə ABŞ və avrozona üzrə yüksək təsirli xəbərlər və EUR/USD başlıqları da göstərilir.
 - Məbləğlər dollarladır: 0.01 lot = 1000 avro, yəni 0.01 lotda 1 pip (0.0001) = 0.10$. Məsafələr pip-lə yazılır. Marja = giriş × lot × 100 000 / 300.
-- **Tövsiyə olunan lot** (ideya kartında və əməliyyat formasında): qızılda 0.01 lotla eyni dollar riski verən lot, hazırda təxminən 0.12–0.14. Aşağıda: "Lot".
+- **Tövsiyə olunan lot** (ideya kartının lot seçicisində və əməliyyat formasında): qızılda 0.01 lotla eyni dollar riski verən lot, hazırda təxminən 0.12–0.14. Aşağıda: "Lot seçici".
 
 ## Nə edir
 
@@ -129,11 +129,13 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 - **Giriş vəziyyəti:** qiymət giriş zonasındadır; zonadan ideya istiqamətində uzaqlaşıb (indi girsəniz risk/mənfəət nə olur və zonaya hansı limit order qoymaq olar); stopa tərəf çıxıb; və ya stop/TP1 artıq keçilib, yəni ideya köhnəlib.
 - **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
-- **Lot:** qızılda kart stop, TP1 və TP2-nin 0.01 lotla dollarla dəyərini yazır. EUR/USD-də **tövsiyə olunan lotu** və həmin lotla eyni məbləğləri yazır, məs. "Tövsiyə olunan lot: 0.12 (qızılda 0.01 lotla eyni risk). Bu lotla: stop −14.64$, TP1 +22.98$, TP2 +44.82$".
+- **Lot seçici:** kartda "Lot" xanası və − / + düymələri var. Lotu azaldıb-artırdıqca və ya yazdıqca stop, TP1, TP2, marja (1:300) və 1 pip-in (qızılda 1$ tərpənişin) dollarla dəyəri dərhal dəyişir. Seçici qızılda 0.01-dən, EUR/USD-də **tövsiyə olunan lotdan** başlayır; yanında tövsiyə yazılır, lotu dəyişəndə "Tövsiyəyə qaytar" çıxır.
+  - Məsələn, EUR/USD Scalping ideyası: 0.12 lotla stop −14.64$, TP1 +22.98$, TP2 +44.82$; 0.05 lotla isə stop −6.10$, TP1 +9.58$, TP2 +18.68$.
+  - Seçim yalnız baxmaq üçündür: yeni analizdə kart yenilənəndə qalır, səhifə yenilənəndə tövsiyəyə qayıdır. Kartın altındakı "Əməliyyat əlavə et" basılanda forma həmin kartın üslubu və seçdiyiniz lotla açılır.
   - Səbəb: EUR/USD-də 0.01 lot 1000 avrodur və 1 pip cəmi 0.10$ edir, ona görə 0.01 lotla stop və TP məbləğləri qızıldakından təxminən 13 dəfə kiçik olur.
   - Hesablama: hər iki alətin eyni taymfreymdəki (ideyanın giriş TF-i) ATR-i, yəni orta şam hərəkəti, müqayisə olunur. Lot = 0.01 × (qızılın ATR-i × 1 unsiya) / (EUR/USD-nin ATR-i × 1000 avro), 0.01-ə yuvarlanır. Stop ATR-ə görə qoyulduğu üçün bu lotla stop, TP və adi tərpəniş dollarla qızılın 0.01 lotuna yaxın olur. 17 dekabr 2026-da: M15 0.12, H1 0.13, H4 və D1 0.14.
   - Qızılın ATR-i onun son analizindən (`data/xauusd/latest.json`) götürülür. Qızıl heç analiz olunmayıbsa, tövsiyə göstərilmir və məbləğlər 0.01 lotla yazılır.
-  - Bu, riski qızıldakı kimi saxlamaq üçün tövsiyədir, məcburi deyil: hesabınıza görə daha kiçik lot seçə bilərsiniz.
+  - Bu, riski qızıldakı kimi saxlamaq üçün tövsiyədir, məcburi deyil: hesabınıza görə seçicidə daha kiçik və ya böyük lot seçə bilərsiniz.
 Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir, ona görə açdığınız əməliyyatı Qrafik bölməsindəki **"Mənim əməliyyatlarım"** hissəsinə yazın (kartdakı keçid formanı açır):
 
 - **Əlavə et:** "Əməliyyat əlavə et" düyməsi formanı açır: giriş, Stop Loss, Take Profit, **lot** və üslub. Lot brokerdə açdığınız həcmdir (0.01–100, 0.01 addımla). Qızılda standart 0.01-dir, EUR/USD-də forma tövsiyə olunan lotla açılır və altında tövsiyə yazılır; lotu özünüz dəyişməyincə üslubu dəyişəndə lot da həmin üslubun tövsiyəsinə keçir. Lotu brokerdəki ilə eyni yazın. İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Yazdıqca xətlər qrafikdə görünür və zərər/mənfəət nisbəti hesablanır; rəqəm səhvdirsə (SL TP-nin o biri tərəfində deyil, qiymətdən çox uzaqdır), forma bunu deyir və əməliyyat saxlanmır.
