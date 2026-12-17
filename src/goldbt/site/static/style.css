@@ -64,7 +64,38 @@ button { font: inherit; color: inherit; }
 .pairs__item:hover { color: var(--parchment); }
 .pairs__item[aria-current="page"] { background: var(--gold); color: var(--vault); }
 .pairs__name { font-weight: 600; font-size: 0.875rem; letter-spacing: 0.02em; }
-.pairs__sub { font-size: 0.6875rem; opacity: 0.85; }
+.pairs__sub { display: flex; align-items: center; gap: 0.3rem; font-size: 0.6875rem; opacity: 0.85; }
+/* Rejim nöqtəsi: online yaşıl, izləmə qızılı, offline boz; aktiv (qızılı) düymədə tünd haşiyə ilə seçilir. */
+.pairs__dot { width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--pewter); flex: none; }
+.pairs__sub.is-online .pairs__dot { background: var(--buy); }
+.pairs__sub.is-watch .pairs__dot { background: var(--gold); }
+.pairs__item[aria-current="page"] .pairs__dot { box-shadow: 0 0 0 1.5px var(--vault); }
+.pairs__item[aria-current="page"] .is-watch .pairs__dot { background: var(--vault); }
+
+/* ---------- rejim zolağı və izləmə ---------- */
+/* Səhifənin başında, hero-dan əvvəl: baxılan alət online deyilsə nə gizlədildiyi və bunu dəyişmək düyməsi. */
+.modebar, .watchbar { margin-top: var(--s-4); background: var(--ledger); border-left: 3px solid var(--pewter); border-radius: 0 4px 4px 0; }
+.modebar[hidden], .watchbar[hidden] { display: none; }
+.modebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); padding: var(--s-3) var(--s-4); }
+.modebar.is-watch, .watchbar { border-left-color: var(--gold); }
+.modebar.is-note { border-left-color: var(--buy); }
+.modebar__text { flex: 1 1 22rem; font-size: 0.9375rem; color: var(--pewter); }
+.modebar__text b { color: var(--parchment); font-weight: 600; }
+.modebar__text:focus-visible { outline-offset: 4px; }
+.modebar__btn {
+  border: 0; border-radius: 3px; padding: 0.5rem 1rem; cursor: pointer; white-space: nowrap;
+  background: var(--gold); color: var(--vault); font-weight: 600; font-size: 0.9375rem;
+}
+.modebar__btn:hover { background: #F0CC74; }
+.watchbar { padding: var(--s-2) var(--s-4); }
+.watch { padding-block: var(--s-2); font-size: 0.9375rem; }
+.watch + .watch { border-top: 1px solid var(--rule); }
+.watch__head { color: var(--pewter); }
+.watch__head b { color: var(--parchment); font-weight: 600; }
+.watch__list { margin-top: 0.2rem; display: grid; gap: 0.1rem; font-size: 0.875rem; color: var(--pewter); }
+.watch__list .is-buy { color: var(--buy); }
+.watch__list .is-sell { color: var(--sell); }
+.watch__list b { font-weight: 600; }
 
 /* ---------- bölmələr: qrafikin üstündəki tablar ---------- */
 /* Zolaq səhifə axınındadır (sabit deyil): yuxarıdakı ümumi qiymətləndirmə hər tabda yerində qalır. */
@@ -613,6 +644,9 @@ button { font: inherit; color: inherit; }
   .mtitem__body { padding-right: var(--s-3); }
   .mthist__row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dir lv res" "when when del"; }
   .runbar__btn { flex: 1 1 100%; }
+  .modebar { padding: var(--s-3); }
+  .modebar__btn { flex: 1 1 100%; }
+  .watchbar { padding-inline: var(--s-3); }
   .runbar__row .runbar__btn, .runbar__row .runbar__ghost { flex: 1 1 auto; }
   .runbar__code input { flex: 1 1 100%; width: 100%; }
   .scale__labels { font-size: 0.6875rem; }

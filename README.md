@@ -11,12 +11,27 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 
 Sayt bir, sistem iki: hər alətin öz ayarları (`config.yaml` qızıl, `config.eurusd.yaml` EUR/USD), datası, vəziyyəti, ideya jurnalı, keçmiş data yoxlaması və əməliyyatları var.
 
-- **Seçim:** səhifənin başlığında **XAU/USD | EUR/USD**. Seçim səhifəni həmin alətlə yenidən açır (ünvan: `goldbt.vercel.app/?pair=eurusd`), brauzer son baxılanı yadda saxlayır. Bir alətin qrafiki, rəqəmləri və taymerləri digərinə keçmir.
-- **Canlı qiymət yalnız baxdığınız alət üçün** soruşulur: digərinə kredit xərclənmir.
-- **"Yeni analiz et"** baxdığınız aləti analiz edir. Analizlər növbə ilə gedir: bir alətin analizi gedərkən digəri üçün düymə gözləyir və "… analizi gedir" yazır. GitHub-da **Run workflow** pəncərəsində `pair` seçilir.
+- **Seçim:** səhifənin başlığında **XAU/USD | EUR/USD**, hər birinin altında rejimi (online, izləmədə, offline). Seçim səhifəni həmin alətlə yenidən açır (ünvan: `goldbt.vercel.app/?pair=eurusd`). Sayt açılanda online alət göstərilir. Bir alətin qrafiki, rəqəmləri və taymerləri digərinə keçmir.
+- **Online, offline və izləmə** (aşağıda) hansı alət üçün ideya, canlı qiymət və analiz olduğunu təyin edir.
+- **"Yeni analiz et"** baxdığınız aləti analiz edir (offline alət üçün düymə bağlıdır). Analizlər növbə ilə gedir: bir alətin analizi gedərkən digəri üçün düymə gözləyir və "… analizi gedir" yazır. GitHub-da **Run workflow** pəncərəsində `pair` seçilir.
 - **Əməliyyatlarınız alətə bağlıdır:** EUR/USD səhifəsində əlavə edilən əməliyyat yalnız orada görünür və EUR/USD qiyməti ilə hesablanır. Əvvəl yazılmış əməliyyatlar qızıla aiddir.
 - **Qarışmaya qarşı qoruma:** hər faylda alətin simvolu yazılır və sayt onu yoxlayır; qiymət alətin mümkün aralığından kənardadırsa (qızıl 500–20000, EUR/USD 0.5–2.5), data göstərilmir. Canlı qiymət funksiyası yalnız siyahıdakı alətləri qəbul edir və hər alətin cavabını ayrıca saxlayır.
 - **Bir alətin analizi digərinin datasını silmir:** sayt bütövlükdə yerləşdirilir, ona görə digər alətin son datası canlı saytdan dəyişmədən götürülür. Götürmək alınmasa, sayt yerləşdirilmir (köhnə versiya qalır).
+
+### Online, offline və izləmə
+
+Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qızıl.
+
+| Rejim | Nə vaxt | İdeyalar | Canlı qiymət | "Yeni analiz et" |
+|---|---|---|---|---|
+| **Online** | siz seçdiniz | göstərilir | 45 saniyədən bir | işləyir |
+| **İzləmədə** | offline, amma açıq əməliyyatınız var | gizlidir | 15 dəqiqədən bir | işləyir (plan yoxlaması üçün) |
+| **Offline** | qalan hallar | gizlidir | yoxdur | bağlıdır |
+
+- **Aləti online etmək:** həmin alətin səhifəsinə keçin, yuxarıdakı zolaqda **Online et** düyməsini basın. Əvvəlki online alət açıq əməliyyatı varsa izləməyə, yoxsa offline keçir. Seçim analiz kodu yazılmış bütün cihazlarınızda eyni olur.
+- **Offline alətin** son analizi (bal, qrafik, makro) baxmaq üçün qalır; yuxarıdakı zolaq "Offline-dır: son analiz …" yazır.
+- **İzləmə:** məsələn, qızılda günlərlə açıq qalan Swing əməliyyatı var, siz isə EUR/USD-yə baxırsınız. EUR/USD online olur, qızıl izləməyə keçir. EUR/USD səhifəsinin yuxarısında qızıl əməliyyatlarının qısa vəziyyəti görünür: qızılın öz qiyməti, nəticə, stopa və TP-yə məsafə, "stop keçilib" xəbərdarlığı. Qızıl səhifəsində əməliyyatın plan yoxlaması əvvəlki kimi işləyir. Əməliyyat bağlananda qızıl özü offline olur.
+- İzləmə qiyməti həftə sonu (bazar bağlı olanda) soruşulmur. Bir qızıl əməliyyatının izlənməsi saatda ən çox 4 kredit xərcləyir.
 
 **EUR/USD hazırda (1-ci mərhələ):**
 
@@ -126,7 +141,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saatın 1 dəqiqəlik şamlarını alır. Açar yalnız serverdə qalır, brauzerə düşmür; yerləşdirmə zamanı GitHub Secrets-dən ötürülür, sizdən əlavə heç nə tələb olunmur.
 
-- Sayt canlı qiyməti 45 saniyədə bir soruşur. Cavab Vercel-in CDN-ində 40 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 45 saniyədə təxminən 1 sorğu (1 kredit) gedir.
+- Sayt canlı qiyməti yalnız online alət üçün 45 saniyədə bir soruşur (izləmədəki alət üçün 15 dəqiqədə bir, offline alət üçün heç). Cavab Vercel-in CDN-ində 40 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 45 saniyədə təxminən 1 sorğu (1 kredit) gedir.
 - Sorğu yalnız sayt ekranda görünəndə gedir: tab arxa plandadırsa, pəncərə kiçildilibsə və ya telefonun ekranı kilidlidirsə, kredit xərclənmir. Sayt ekranda açıq qaldığı hər saat ~80 kredit edir.
 - Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur. Həftə sonu analiz bazarı bağlı göstərir, canlı sorğu getmir.
 - **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günlük limitdən 150 sorğu qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Bu ehtiyat düymə ilə başladılan analizlər üçündür (gündə ən çox 25 analiz × 5 sorğu).
@@ -310,7 +325,9 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
 | Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi 50 dəqiqədə ən çox bir dəfə soruşur. |
 | Saytda "… datası yoxlamadan keçmədi" | Gələn fayl başqa alətə aiddir və ya qiyməti alətin aralığından kənardadır. Sayt onu göstərmir. Bir neçə dəqiqə sonra səhifəni yeniləyin; təkrarlansa, həmin alət üçün analizi yenidən başladın. |
-| Saytda "EUR/USD üçün hələ analiz yoxdur" | Bu alət hələ bir dəfə də analiz olunmayıb. "Yeni analiz et" düyməsini basın. |
+| Saytda "EUR/USD üçün hələ analiz yoxdur" | Bu alət hələ bir dəfə də analiz olunmayıb. Aləti online edin, sonra "Yeni analiz et" düyməsini basın. |
+| İdeyalar bölməsi boşdur: "İdeyalar yalnız online alət üçün göstərilir" | Baxdığınız alət offline və ya izləmədədir. Yuxarıdakı zolaqda "Online et" düyməsini basın. |
+| "Yeni analiz et" düyməsi bağlıdır: "… offline-dır" | Offline alət analiz olunmur. Əvvəlcə onu online edin. |
 | Analiz xəta ilə bitdi, logda "Digər alətin datası canlı saytdan alınmadı" | Sayt yerləşdirilmədi ki, digər alətin datası itməsin; köhnə versiya qalır. Bir az sonra analizi yenidən başladın. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |
 

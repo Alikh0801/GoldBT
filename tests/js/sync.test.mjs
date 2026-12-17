@@ -109,7 +109,7 @@ test("bağlanma (closed, exit) saxlanır və tarixçə 300 ilə məhdudlaşır",
 test("qatlar və görünüş: sonra dəyişdirilən qalib gəlir", async () => {
   await post({ code: CODE, doc: { prefs: { layers: { st: true, ema20: false }, view: "tv", upd: "2026-12-14T10:00:00.000Z" } } });
   const older = await (await post({ code: CODE, doc: { prefs: { layers: { st: false }, view: "bot", upd: "2026-12-14T09:00:00.000Z" } } })).json();
-  assert.deepEqual(older.doc.prefs, { layers: { ema20: false, st: true }, view: "tv", upd: "2026-12-14T10:00:00.000Z" });
+  assert.deepEqual(older.doc.prefs, { layers: { ema20: false, st: true }, view: "tv", online: null, upd: "2026-12-14T10:00:00.000Z" });
   const newer = await (await post({ code: CODE, doc: { prefs: { layers: { st: false }, view: "bot", upd: "2026-12-14T11:00:00.000Z" } } })).json();
   assert.equal(newer.doc.prefs.view, "bot");
 });
@@ -130,7 +130,7 @@ test("pozulmuş və ya artıq sahələr atılır", () => {
   assert.equal(d.trades[0].style, null);
   assert.equal("evil" in d.trades[0], false);
   assert.deepEqual(d.gone, []);
-  assert.deepEqual(d.prefs, { layers: { idea: false, rsi: false }, view: null, upd: null });
+  assert.deepEqual(d.prefs, { layers: { idea: false, rsi: false }, view: null, online: null, upd: null });
 });
 
 test("eyni anda iki cihaz yazanda heç biri itmir", async () => {
@@ -212,4 +212,24 @@ test("tarixçə həddi hər alət üçün ayrıdır", async () => {
   const count = (p) => merged.trades.filter((t) => t.closed && (t.pair || "xauusd") === p).length;
   assert.equal(count("eurusd"), HIST_MAX);
   assert.equal(count("xauusd"), HIST_MAX);
+});
+
+test("online alət cihazlar arasında: sonra seçilən qalib gəlir, səhv dəyər atılır", async () => {
+  await post({ code: CODE, doc: { prefs: { view: "bot", online: "xauusd", upd: "2026-12-14T10:00:00.000Z" } } });
+  const r = await (await post({ code: CODE, doc: { prefs: { view: "bot", online: "eurusd", upd: "2026-12-14T11:00:00.000Z" } } })).json();
+  assert.equal(r.doc.prefs.online, "eurusd");
+  const old = await (await post({ code: CODE, doc: { prefs: { view: "tv", online: "xauusd", upd: "2026-12-14T09:00:00.000Z" } } })).json();
+  assert.equal(old.doc.prefs.online, "eurusd");
+  assert.equal(cleanDoc({ prefs: { online: "<b>x</b>" } }).prefs, null);
+  assert.deepEqual(cleanDoc({ prefs: { online: "eurusd" } }).prefs, { layers: {}, view: null, online: "eurusd", upd: null });
+});
+
+test("köhnə sayt online sahəsini bilmir: daha yeni prefs gəlsə də online alət itmir", async () => {
+  await post({ code: CODE, doc: { prefs: { view: "bot", online: "eurusd", upd: "2026-12-14T10:00:00.000Z" } } });
+  const r = await (await post({ code: CODE, doc: { prefs: { layers: { st: true }, view: "tv", upd: "2026-12-14T12:00:00.000Z" } } })).json();
+  assert.equal(r.doc.prefs.view, "tv");
+  assert.equal(r.doc.prefs.online, "eurusd");
+  const a = cleanDoc({ prefs: { view: "bot", online: "eurusd", upd: "2026-12-14T10:00:00.000Z" } });
+  const b = cleanDoc({ prefs: { view: "tv", upd: "2026-12-14T12:00:00.000Z" } });
+  assert.deepEqual(mergeDocs(a, b), mergeDocs(b, a));
 });

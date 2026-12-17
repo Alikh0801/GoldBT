@@ -14,6 +14,8 @@
   };
   const REFRESH_MS = 5 * 60 * 1000;
   const LIVE_MS = 45 * 1000; // canlı qiymət 45 saniyədə bir (sayt ekranda açıq olanda saatda ~80 kredit)
+  // İzləmədəki alət (offline, amma açıq əməliyyatı var): qiymət 15 dəqiqədən bir, saatda 4 kredit.
+  const WATCH_MS = 15 * 60 * 1000;
   const INTRADAY = new Set(["M1", "M5", "M15", "M30", "H1", "H4"]);
   const PERIOD_S = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
@@ -21,7 +23,8 @@
     latest: null, candles: null, history: null, backtest: null,
     tf: null, chart: null, series: null, lines: [], liveLine: null, lastShown: null, hist: null,
     view: "bot", tvKey: null, panel: null,
-    live: null, liveBars: null, liveTimer: null, tradeLines: [],
+    live: null, liveBars: null, liveTimer: null, liveAt: 0, tradeLines: [],
+    online: null, viewMode: null, modeSig: null, modeNote: null, watch: {}, watchBusy: false,
   };
   // İkinci görünüş: TradingView vidceti (öz alətləri ilə). Botun xətləri öz qrafikimizdədir. Simvol alətdən gəlir.
   const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
@@ -32,7 +35,11 @@
   // ---------- alət (cüt) ----------
   // Sayt bir neçə aləti göstərir, amma hər dəfə yalnız birini: seçilmiş alətin datası, canlı qiyməti və əməliyyatları.
   // Alət dəyişəndə səhifə yenidən yüklənir: bir alətin qrafiki, taymerləri və rəqəmləri digərinə qarışmır.
-  const PAIR_KEY = "goldbt.pair";
+  // Rejim: istifadəçi bir aləti əl ilə "online" edir, ideyalar və 45 saniyəlik canlı qiymət yalnız onun üçündür.
+  // Qalan alətlər offline-dır; açıq əməliyyatı olan offline alət "izləmədədir": əməliyyatları seyrək qiymətlə izlənir.
+  const ONLINE_KEY = "goldbt.online";
+  const OLD_PAIR_KEY = "goldbt.pair"; // əvvəlki versiya son baxılan aləti saxlayırdı; indi sayt online alətlə açılır
+  const MODE_TEXT = { online: "online", watch: "izləmədə", offline: "offline" };
   const PAIR_RE = /^[a-z]{6}$/;
   const LEGACY_PAIR = "xauusd"; // alət sahəsi olmayan köhnə əməliyyatlar qızıldır (sayt əvvəl yalnız onu göstərirdi)
   // data/instruments.json alınmasa: yalnız qızıl, köhnə data yolu ilə.
@@ -167,7 +174,8 @@
   }
 
   // ---------- alət seçimi ----------
-  // Ünvandakı ?pair=, sonra bu brauzerdə son baxılan alət, sonra standart. Siyahıda olmayan dəyər qəbul edilmir.
+  // Ünvandakı ?pair=, sonra online alət, sonra standart. Siyahıda olmayan dəyər qəbul edilmir.
+  const pickPair = (k) => (k ? PAIRS.find((x) => x.key === k) || null : null);
   async function boot() {
     let index = null;
     try { index = await getJSON("data/instruments.json"); } catch (err) { console.warn(err); }
@@ -176,13 +184,13 @@
     const url = new URL(location.href);
     const asked = url.searchParams.get("pair");
     let saved = null;
-    try { saved = localStorage.getItem(PAIR_KEY); } catch { /* yaddaş bağlıdır */ }
-    const pick = (k) => (k ? PAIRS.find((x) => x.key === k) : null);
-    const inst = pick(asked) || pick(saved) || pick(index && index.default) || PAIRS[0];
+    try { saved = localStorage.getItem(ONLINE_KEY); localStorage.removeItem(OLD_PAIR_KEY); } catch { /* yaddaş bağlıdır */ }
+    const def = pickPair(index && index.default) || PAIRS[0];
+    S.online = (pickPair(saved) || def).key;
+    const inst = pickPair(asked) || pickPair(S.online) || def;
     // Siyahı alınmayıbsa köhnə quruluş: yalnız qızıl, data/ qovluğunun özündə.
     setInstrument(inst, list.length ? `data/${inst.key}/` : "data/");
     if (asked && asked !== PAIR) { url.searchParams.delete("pair"); history.replaceState(null, "", url); }
-    try { localStorage.setItem(PAIR_KEY, PAIR); } catch { /* yaddaş bağlıdır */ }
     renderInstrument();
     renderPairs();
   }
@@ -191,18 +199,23 @@
     url.searchParams.set("pair", key);
     return url.pathname + url.search + url.hash;
   }
-  // Başlıqdakı alət seçimi: keçid səhifəni yenidən yükləyir (yeni vərəqdə də açmaq olar).
+  // Başlıqdakı alət seçimi: keçid səhifəni yenidən yükləyir (yeni vərəqdə də açmaq olar). Altında alətin rejimi.
   function renderPairs() {
     const nav = $("pairs");
     nav.hidden = PAIRS.length < 2;
-    fill(nav, PAIRS.map((x) => h("a", {
-      class: "pairs__item", href: pairUrl(x.key), "aria-current": x.key === PAIR ? "page" : null,
-      onclick: (e) => {
-        if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        if (x.key !== PAIR) location.assign(pairUrl(x.key)); // # və taymfreym saxlanır
-      },
-    }, h("span", { class: "pairs__name" }, x.symbol || x.name), h("span", { class: "pairs__sub" }, x.title || ""))));
+    fill(nav, PAIRS.map((x) => {
+      const m = modeOf(x.key);
+      return h("a", {
+        class: "pairs__item", href: pairUrl(x.key), "aria-current": x.key === PAIR ? "page" : null,
+        title: `${x.title ? x.title + ": " : ""}${MODE_TEXT[m]}`,
+        onclick: (e) => {
+          if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          if (x.key !== PAIR) location.assign(pairUrl(x.key)); // # və taymfreym saxlanır
+        },
+      }, h("span", { class: "pairs__name" }, x.symbol || x.name),
+      h("span", { class: `pairs__sub is-${m}` }, h("i", { class: "pairs__dot", "aria-hidden": "true" }), MODE_TEXT[m]));
+    }));
   }
   // Səhifədəki alətə bağlı yazılar.
   function renderInstrument() {
@@ -228,13 +241,185 @@
     $("mt-tp").placeholder = ex(1.008);
   }
 
+  // ---------- rejim: online, izləmə, offline ----------
+  // Online alət: ideyalar, 45 saniyəlik canlı qiymət, analiz düyməsi. Bir anda yalnız bir alət online olur.
+  // İzləmə: offline alətdə açıq əməliyyat var; ideyalar gizlidir, qiymət 15 dəqiqədən bir gəlir, analiz etmək olar.
+  // Offline: nə ideya, nə canlı qiymət; son analiz yalnız baxmaq üçündür.
+  const openOf = (key) => S.trades.filter((t) => t.pair === key && !t.closed);
+  function modeOf(key) {
+    if (PAIRS.length < 2 || key === S.online) return "online";
+    return openOf(key).length ? "watch" : "offline";
+  }
+  const MODE = () => modeOf(PAIR);
+  const showIdeas = () => MODE() === "online";
+  // Bazar bağlıdır (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00): izləmə sorğusu getmir.
+  const weekendNow = () => Boolean(NY) && shutAt(nyWeekMinute(Date.now() / 1000));
+  // Başqa alətin rəqəmləri onun öz dəqiqliyi və lotu ilə yazılır (izləmə zolağı).
+  function fmtFor(inst) {
+    const d = inst.digits;
+    const pip = d >= 4 ? 10 ** -(d - 1) : null;
+    const unit = inst.lot_size / 100;
+    return {
+      px: (x) => (isNum(x) ? x.toFixed(d) : "—"),
+      dist: (x) => (pip ? `${(x / pip).toFixed(1)} pip` : `${x.toFixed(d)}$`),
+      money: (x) => `${signed(x * unit, 2)}$`,
+      inRange: (x) => isNum(x) && x >= inst.price_range[0] && x <= inst.price_range[1],
+    };
+  }
+  const MODE_NOTE_MS = 10 * 1000;
+  // Səhifənin yuxarısındakı zolaq: baxılan alət online deyilsə, nə gizlədildiyi və onu online etmək düyməsi.
+  function renderModebar() {
+    const bar = $("modebar");
+    const m = MODE();
+    const name = INST.symbol || INST.name;
+    const N = S.modeNote && Date.now() < S.modeNote.until ? S.modeNote : null;
+    bar.className = `modebar is-${N && m === "online" ? "note" : m}`;
+    if (m === "online") {
+      bar.hidden = !N;
+      fill(bar, N ? h("p", { class: "modebar__text", id: "mode-note", tabindex: "-1" }, N.msg) : null);
+      return;
+    }
+    bar.hidden = false;
+    const L = S.latest;
+    const on = pairName(S.online);
+    const n = openTrades().length;
+    const text = m === "watch"
+      ? [h("b", {}, `${name} izləmədədir`), `: ${n} açıq əməliyyat. İdeyalar gizlidir, qiymət 15 dəqiqədən bir yenilənir, `
+        + `əməliyyatlarınız Qrafik bölməsində izlənir. Online alət: ${on}.`]
+      : [h("b", {}, `${name} offline-dır`), `: ${L ? `son analiz ${when(L.generated_utc)}. ` : ""}`
+        + `İdeyalar gizlidir, canlı qiymət gəlmir. Online alət: ${on}.`];
+    fill(bar, h("p", { class: "modebar__text" }, text),
+      h("button", { type: "button", class: "modebar__btn", "aria-label": `${name} online et`, onclick: () => setOnline(PAIR) }, "Online et"));
+  }
+  // Başqa alətlərdə açıq əməliyyat varsa: hər birinin qısa vəziyyəti, həmin alətin öz qiyməti ilə.
+  function renderWatchbar() {
+    const bar = $("watchbar");
+    const list = PAIRS.filter((x) => x.key !== PAIR && modeOf(x.key) === "watch");
+    bar.hidden = !list.length;
+    fill(bar, list.map(watchItem));
+  }
+  function watchItem(inst) {
+    const F = fmtFor(inst);
+    const name = inst.symbol || inst.name;
+    const W = S.watch[inst.key];
+    const live = W && isNum(W.price) ? W : null;
+    const p = live ? live.price : isNum(inst.price) ? inst.price : null;
+    const at = live ? `canlı, ${fmtDate(new Date(live.t * 1000))}` : inst.generated_utc ? `analiz anında, ${when(inst.generated_utc)}` : "";
+    const trades = openOf(inst.key);
+    const MAX = 3;
+    const line = (t) => {
+      const s = t.tp > t.entry ? 1 : -1;
+      const head = h("span", { class: s > 0 ? "is-buy" : "is-sell" }, `${s > 0 ? "Alış" : "Satış"} ${F.px(t.entry)}`);
+      if (p === null) return h("li", {}, head, `: SL ${F.px(t.sl)}, TP ${F.px(t.tp)}`);
+      const toSL = s * (p - t.sl), toTP = s * (t.tp - p), move = s * (p - t.entry);
+      const state = toSL <= 0 ? h("b", { class: "is-sell" }, "stop səviyyəsi keçilib")
+        : toTP <= 0 ? h("b", { class: "is-buy" }, "TP səviyyəsi keçilib")
+          : `stopa ${F.dist(toSL)}, TP-yə ${F.dist(toTP)} qalır`;
+      return h("li", {}, head, ": ", h("span", { class: move > 0 ? "is-buy" : move < 0 ? "is-sell" : null }, F.money(move)), ", ", state);
+    };
+    return h("div", { class: "watch" },
+      h("p", { class: "watch__head" }, h("b", {}, `${name} izləmədədir`),
+        `: ${trades.length} açıq əməliyyat.`, p !== null ? ` Qiymət ${F.px(p)}${at ? ` (${at})` : ""}.` : "",
+        " ", h("a", { href: pairUrl(inst.key) }, "Əməliyyatlara bax")),
+      h("ul", { class: "watch__list" }, trades.slice(-MAX).map(line),
+        trades.length > MAX ? h("li", { class: "muted" }, `və daha ${trades.length - MAX} əməliyyat`) : null));
+  }
+  // İzləmədəki digər alətlərin qiyməti: hər biri 15 dəqiqədən bir, yalnız səhifə görünəndə və bazar açıq olanda.
+  async function pollWatch() {
+    if (S.watchBusy || document.hidden || weekendNow()) return;
+    S.watchBusy = true;
+    try {
+      for (const inst of PAIRS.filter((x) => x.key !== PAIR && modeOf(x.key) === "watch")) {
+        const key = inst.key;
+        const W = S.watch[key];
+        if (W && Date.now() - W.at < WATCH_MS - 30 * 1000) continue;
+        S.watch[key] = { ...(W || {}), at: Date.now() };
+        try {
+          const r = await fetch(`api/live?pair=${key}`);
+          if (!r.ok) throw new Error(`api/live: ${r.status}`);
+          const b = await r.json();
+          // Cavab başqa alətə aiddirsə və ya qiymət həmin alətin aralığından kənardadırsa, götürülmür.
+          if (b.pair !== key) throw new Error(`api/live: ${key} gözlənilirdi, ${b.pair} gəldi`);
+          const bars = b.ok && b.bars && Array.isArray(b.bars.c) && b.bars.c.length ? b.bars : null;
+          if (!bars) continue;
+          const i = bars.c.length - 1;
+          if (!fmtFor(inst).inRange(bars.c[i])) throw new Error("api/live: qiymət aralıqdan kənardadır");
+          S.watch[key] = { at: Date.now(), price: bars.c[i], t: bars.t[i] + 60 };
+        } catch (err) {
+          console.warn(err);
+        }
+      }
+    } finally {
+      S.watchBusy = false;
+    }
+    renderWatchbar();
+  }
+  // Rejim əməliyyatlardan və online seçimindən asılıdır: onlar dəyişəndə çağırılır.
+  function applyMode() {
+    if (!S.online) return;
+    renderModebar();
+    renderWatchbar();
+    const sig = PAIRS.map((x) => `${x.key}:${modeOf(x.key)}`).join(",");
+    if (sig === S.modeSig) return;
+    S.modeSig = sig;
+    renderPairs();
+    const m = MODE();
+    if (m !== S.viewMode) {
+      const first = S.viewMode === null;
+      S.viewMode = m;
+      if (m === "offline") { S.live = null; S.liveBars = null; }
+      if (!first && S.latest) {
+        renderStatus();
+        renderIdeas();
+        if (S.tf) setTF(S.tf); // qrafikdəki ideya qutuları
+        applyLive();
+      }
+      if (!first && !S.latest && S.noData) renderEmpty();
+      renderRun();
+      scheduleLive();
+    }
+    pollWatch();
+  }
+  // İstifadəçi aləti online edir: əvvəlki online alət açıq əməliyyatı varsa izləməyə, yoxsa offline keçir.
+  function setOnline(key, focusEl = null) {
+    if (!pickPair(key) || key === S.online) return;
+    const prev = S.online;
+    S.online = key;
+    try { localStorage.setItem(ONLINE_KEY, key); } catch { /* yaddaş bağlıdır */ }
+    prefsChanged();
+    const pm = modeOf(prev);
+    S.modeNote = {
+      msg: `${pairName(key)} online oldu: ideyalar və canlı qiymət yalnız onun üçündür. ` + (pm === "watch"
+        ? `${pairName(prev)} izləmədədir: açıq əməliyyatları 15 dəqiqədən bir yenilənən qiymətlə izlənir.`
+        : `${pairName(prev)} offline oldu.`),
+      until: Date.now() + MODE_NOTE_MS,
+    };
+    clearTimeout(S.modeNoteTimer);
+    S.modeNoteTimer = setTimeout(renderModebar, MODE_NOTE_MS + 100);
+    applyMode();
+    const target = focusEl || $("mode-note");
+    if (key === PAIR && target) target.focus();
+  }
+  // Başqa cihaz və ya vərəq online aləti dəyişib.
+  function remoteOnline(key) {
+    if (!pickPair(key) || key === S.online) return;
+    S.online = key;
+    try { localStorage.setItem(ONLINE_KEY, key); } catch { /* yaddaş bağlıdır */ }
+    applyMode();
+  }
+
   // ---------- status ----------
   function renderStatus() {
     const L = S.latest;
     if (!L) return;
     const ageMin = (Date.now() - new Date(L.generated_utc).getTime()) / 60000;
+    const m = MODE();
     let dot = "dot", text;
-    if (!L.market_open) {
+    if (m !== "online") {
+      // Offline alətin analizi təbii olaraq köhnəlir: xəbərdarlıq yox, sadəcə vaxtı.
+      if (m === "watch") dot = "dot dot--late";
+      text = [m === "watch" ? "İzləmədə. " : "Offline. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
+    } else if (!L.market_open) {
       text = ["Bazar bağlıdır. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
     } else if (ageMin > 60) {
       dot = "dot dot--late";
@@ -274,19 +459,24 @@
   }
 
   // ---------- canlı qiymət ----------
+  // Son bar bu qədər köhnədirsə canlı sayılmır (izləmədə sorğular seyrəkdir, ona görə hədd böyükdür).
   function liveFresh() {
     const b = S.liveBars;
-    return Boolean(b && b.t.length && Date.now() / 1000 - b.t[b.t.length - 1] < 15 * 60);
+    const max = MODE() === "watch" ? WATCH_MS / 1000 + 5 * 60 : 15 * 60;
+    return Boolean(b && b.t.length && Date.now() / 1000 - b.t[b.t.length - 1] < max);
   }
   const livePrice = () => (liveFresh() ? S.liveBars.c[S.liveBars.c.length - 1] : null);
   const curPrice = () => livePrice() ?? S.latest.price;
   function liveNote() {
     const L = S.latest;
-    if (!L.market_open) return "Bazar bağlıdır.";
+    const m = MODE();
+    if (m === "offline") return "Alət offline-dır: canlı qiymət gəlmir.";
+    if (m === "watch" ? weekendNow() : !L.market_open) return "Bazar bağlıdır.";
     const r = S.live && !S.live.ok ? S.live.reason : null;
     if (r === "budget") return "Canlı yenilənmə bu gün üçün dayandırılıb: günlük sorğu limitinin qalanı analizlərə saxlanılır.";
     if (r === "no_key") return "Canlı qiymət qoşulmayıb.";
     if (r || S.live === false) return "Canlı qiymət müvəqqəti alınmadı, bir az sonra yenidən yoxlanacaq.";
+    if (m === "watch") return "İzləmə rejimi: qiymət 15 dəqiqədən bir yenilənir.";
     return "";
   }
   function renderPrice() {
@@ -296,13 +486,19 @@
     const at = `${px(L.price)} (${when(L.generated_utc)})`;
     if (live !== null) {
       const t = S.liveBars.t[S.liveBars.t.length - 1] + 60;
-      $("price-text").textContent = `Canlı qiymət, ${fmtDate(new Date(t * 1000)).split(", ")[1]} yerli vaxtla. Analiz anında: ${at}.`;
+      const every = MODE() === "watch" ? " (izləmə rejimi: 15 dəqiqədən bir yenilənir)" : "";
+      $("price-text").textContent = `Canlı qiymət, ${fmtDate(new Date(t * 1000)).split(", ")[1]} yerli vaxtla${every}. Analiz anında: ${at}.`;
     } else {
       $("price-text").textContent = `Analiz anındakı qiymət: ${at}, yerli vaxtla. ${liveNote()}`.trim();
     }
   }
   async function pollLive() {
-    if (document.hidden || !S.latest || !S.latest.market_open) return;
+    if (document.hidden || !S.latest) return;
+    const m = MODE();
+    if (m === "offline" || (m === "online" && !S.latest.market_open)) return;
+    // İzləmədə: həftə sonu sorğu yoxdur; vərəqə qayıdanda da 15 dəqiqədən tez soruşulmur.
+    if (m === "watch" && (weekendNow() || Date.now() - S.liveAt < WATCH_MS - 30 * 1000)) return;
+    S.liveAt = Date.now();
     try {
       const r = await fetch(`api/live?pair=${PAIR}`);
       if (!r.ok) throw new Error(`api/live: ${r.status}`);
@@ -325,10 +521,18 @@
     renderIdeasLive();
     renderTrade();
   }
-  function startLive() {
-    if (S.liveTimer) return;
+  // Sorğu tezliyi rejimdən asılıdır: online 45 saniyə, izləmə 15 dəqiqə, offline heç.
+  function scheduleLive() {
+    clearInterval(S.liveTimer);
+    S.liveTimer = null;
+    const m = MODE();
+    if (!S.latest || m === "offline") return;
+    S.liveAt = 0;
     pollLive();
-    S.liveTimer = setInterval(pollLive, LIVE_MS);
+    S.liveTimer = setInterval(pollLive, m === "watch" ? 60 * 1000 : LIVE_MS); // izləmədə pollLive özü 15 dəqiqəni gözləyir
+  }
+  function startLive() {
+    if (!S.liveTimer) scheduleLive();
   }
 
   // ---------- analiz düyməsi ----------
@@ -354,8 +558,10 @@
     const R = S.run;
     const L = S.latest;
     const busy = R.phase === "sending" || R.phase === "running";
+    // Offline alət üçün analiz başladılmır: əvvəlcə online edilməlidir (izləmədə plan yoxlaması üçün olar).
+    const off = S.online !== null && MODE() === "offline";
     const btn = $("run-btn");
-    btn.disabled = busy || S.runConfigured === false;
+    btn.disabled = busy || S.runConfigured === false || off;
     btn.textContent = R.phase === "running" ? "Analiz gedir…" : R.phase === "sending" ? "Başladılır…" : "Yeni analiz et";
     $("run-code").hidden = R.phase !== "asking";
     let msg = R.msg || "";
@@ -364,6 +570,8 @@
       msg = `${pairName(R.pair)} analizi gedir: ${elapsed(Date.now() - R.since)} keçib. Bitəndən sonra ${INST.symbol || INST.name} üçün başlada bilərsiniz.`;
     } else if (R.phase === "running") {
       msg = `Analiz gedir: ${elapsed(Date.now() - R.since)} keçib. Adətən 2–3 dəqiqə çəkir, hazır olanda səhifə özü yenilənəcək.`;
+    } else if (!msg && off) {
+      msg = `${INST.symbol || INST.name} offline-dır: yeni analiz yalnız online alət üçün başladılır. Səhifənin yuxarısındakı "Online et" düyməsini basın.`;
     } else if (!msg && R.phase === "asking") {
       msg = "Analiz kodunu yazın.";
     } else if (!msg && S.runConfigured === false) {
@@ -499,6 +707,7 @@
   }
   function bindRun() {
     $("run-btn").addEventListener("click", () => {
+      if (MODE() === "offline") return;
       const code = getCode();
       if (code) return startRun(code);
       S.run = { phase: "asking" };
@@ -1040,7 +1249,7 @@
     const gen = Date.parse(S.latest.generated_utc) / 1000;
     let from = bars.length - 1;
     while (from > 0 && bars[from].time > gen) from--;
-    const ideas = S.latest.setups.filter((s) => s.tf === S.tf && [s.stop_loss, s.entry_low, s.entry_high, s.tp1, s.tp2].every(isNum))
+    const ideas = (showIdeas() ? S.latest.setups : []).filter((s) => s.tf === S.tf && [s.stop_loss, s.entry_low, s.entry_high, s.tp1, s.tp2].every(isNum))
       .map((s) => ({ long: s.direction === "ALIŞ", from, sl: s.stop_loss, el: s.entry_low, eh: s.entry_high, tp1: s.tp1, tp2: s.tp2 }));
     S.overlay.set(levels, ideas);
     applyLayers();
@@ -1079,7 +1288,7 @@
   function renderLegend() {
     const box = $("chart-legend");
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-    const hasIdea = S.latest.setups.some((x) => x.tf === S.tf);
+    const hasIdea = showIdeas() && S.latest.setups.some((x) => x.tf === S.tf);
     const sw = (kind, color) => h("i", { class: `sw sw--${kind}`, style: color ? `--c:${color}` : null, "aria-hidden": "true" });
     const layer = (k, kind, color, name, val) => h("button", {
       type: "button", class: "layer", "data-k": k, "aria-pressed": String(S.layers[k]), onclick: () => toggleLayer(k),
@@ -1208,10 +1417,21 @@
       rules.length ? h("p", { class: "note" }, "Üslubların əlavə qaydaları (keçmiş data yoxlaması ilə seçilib): ", rules.join(" ")) : null);
   }
   // Qrafik bölməsində ideyaların qısa siyahısı: səviyyələr kartlara keçmədən görünür.
+  // Alət online deyilsə ideyalar göstərilmir: səbəbi və onu online etmək yolu.
+  function hiddenIdeasText() {
+    const name = INST.symbol || INST.name;
+    return MODE() === "watch"
+      ? `İdeyalar yalnız online alət üçün göstərilir. ${name} izləmədədir: açıq əməliyyatlarınız Qrafik bölməsində izlənir. Online alət: ${pairName(S.online)}.`
+      : `İdeyalar yalnız online alət üçün göstərilir. ${name} offline-dır, online alət: ${pairName(S.online)}.`;
+  }
   function renderChartIdeas() {
     const L = S.latest;
     const box = $("chart-ideas");
     const toIdeas = (text) => h("button", { type: "button", class: "linkbtn", onclick: () => setPanel("ideyalar") }, text);
+    if (!showIdeas()) {
+      fill(box, h("p", { class: "chartideas__foot" }, h("span", {}, hiddenIdeasText())));
+      return;
+    }
     if (!L.setups.length) {
       fill(box, h("p", { class: "chartideas__foot" }, h("span", {}, "Hazırda şərtləri ödəyən ideya yoxdur."), toIdeas("Səbəbi İdeyalar bölməsində")));
       return;
@@ -1234,10 +1454,18 @@
   }
   function renderIdeas() {
     const L = S.latest;
-    const n = L.setups.length;
+    const n = showIdeas() ? L.setups.length : 0;
     $("ideas-count").textContent = n || "";
     $("t-ideyalar").setAttribute("aria-label", n ? `İdeyalar, ${n} ideya` : "İdeyalar");
     renderChartIdeas();
+    if (!showIdeas()) {
+      const name = INST.symbol || INST.name;
+      fill($("ideas"), h("div", { class: "empty" },
+        h("p", {}, hiddenIdeasText()),
+        h("p", {}, h("button", { type: "button", class: "modebar__btn", "aria-label": `${name} online et`,
+          onclick: () => setOnline(PAIR, $("p-ideyalar")) }, "Online et"))));
+      return;
+    }
     if (!L.setups.length) {
       const best = [...L.horizons].sort((a, b) => Math.abs(b.score) - Math.abs(a.score))[0];
       const r = L.setup_rules;
@@ -1472,6 +1700,7 @@
     if (drop.size) S.trades = S.trades.filter((t) => !drop.has(t.id));
     const ok = storeTrades();
     localChanged();
+    applyMode(); // açıq əməliyyat əlavə olunub və ya bağlanıb: alət izləməyə keçə və ya çıxa bilər
     return ok;
   }
   // Köhnə formada yazılmış əməliyyat siyahıya köçür; yarımçıqdırsa, "Əlavə et" formasına doldurulur.
@@ -2020,6 +2249,7 @@
     $("mytrade").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeDraft(); } });
     // Başqa vərəqdə dəyişiklik olanda bu vərəq də yenilənir.
     addEventListener("storage", (e) => {
+      if (e.key === ONLINE_KEY) return remoteOnline(e.newValue);
       if (e.key !== TRADES_KEY) return;
       loadTrades();
       refreshTrades(true);
@@ -2035,6 +2265,7 @@
     drawTrade();
     renderTrades({ force }); // xanaya yazı yazılırsa, siyahı sonra yenilənir
     renderTradeLog();
+    applyMode();
   }
 
   // ---------- cihazlar arası eyniləşdirmə ----------
@@ -2067,7 +2298,7 @@
   }
   const localDoc = () => ({
     v: 2, trades: S.trades, gone: S.gone,
-    prefs: { layers: S.layers, view: S.view, upd: S.prefsUpd },
+    prefs: { layers: S.layers, view: S.view, online: S.online, upd: S.prefsUpd },
   });
   async function syncNow(tryCode = "") {
     const code = tryCode || getCode();
@@ -2156,6 +2387,8 @@
         if (S.view === "bot") requestAnimationFrame(renderChart);
       }
     }
+    // Online alət: başqa cihazda dəyişibsə burada da dəyişir (siyahıda olmayan alət qəbul edilmir).
+    if (typeof p.online === "string") remoteOnline(p.online);
     S.prefsUpd = isoOr(p.upd);
     try { if (S.prefsUpd) localStorage.setItem(SYNC_KEY, S.prefsUpd); } catch { /* yaddaş bağlıdır */ }
   }
@@ -2463,6 +2696,7 @@
     if (!S.draft) $("mt-add").hidden = false;
     renderPlaceholders();
     renderStatus();
+    renderModebar(); // offline zolağında son analizin vaxtı var
     renderHero();
     renderHorizons();
     renderIdeas();
@@ -2497,7 +2731,8 @@
     $("verdict").textContent = "Analiz yoxdur";
     $("verdict").className = "verdict__label is-neutral";
     $("mt-add").hidden = true; // əməliyyatın rəqəmləri cari qiymətlə yoxlanılır: analiz olmadan forma açılmır
-    $("price-text").textContent = `${name} üçün hələ analiz aparılmayıb. Qrafik bölməsində "Yeni analiz et" düyməsini basın: 2–3 dəqiqə sonra hər şey burada görünəcək.`;
+    $("price-text").textContent = `${name} üçün hələ analiz aparılmayıb. ` + (MODE() === "offline" ? 'Yuxarıda "Online et", sonra ' : "") +
+      `Qrafik bölməsində "Yeni analiz et" düyməsini basın: 2–3 dəqiqə sonra hər şey burada görünəcək.`;
     renderRun();
   }
   async function load(initial) {
@@ -2540,12 +2775,13 @@
   // Alət bilinəndən sonra: əməliyyatlar, eyniləşdirmə və data alətə görədir.
   boot().then(() => {
     bindTrade();
+    applyMode(); // əməliyyatlar oxunandan sonra: hansı alət izləmədədir
     bindSync();
     setInterval(() => load(false), REFRESH_MS);
-    setInterval(() => { renderStatus(); renderRun(); }, 60 * 1000);
+    setInterval(() => { renderStatus(); renderRun(); pollWatch(); }, 60 * 1000);
     document.addEventListener("visibilitychange", () => {
       // Telefon arxa fondan qayıdanda şəbəkə bir anlıq hazır olmur: eyniləşdirmə qısa gecikmə ilə gedir.
-      if (!document.hidden) { load(false); pollLive(); syncSoon(); }
+      if (!document.hidden) { load(false); pollLive(); pollWatch(); syncSoon(); }
     });
     return load(true);
   }).then(refreshRunState);

@@ -203,6 +203,26 @@ def test_live_price_every_45_seconds():
     assert 30 <= fresh < 45
 
 
+def test_online_offline_watch_modes():
+    # Bir anda bir alət online: ideyalar, 45 saniyəlik canlı qiymət və analiz düyməsi yalnız onun üçündür.
+    # Offline alət canlı qiymət soruşmur; açıq əməliyyatı olan offline alət izləmədədir (qiymət 15 dəqiqədən bir).
+    static = Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static"
+    app = (static / "app.js").read_text(encoding="utf-8")
+    html = (static / "index.html").read_text(encoding="utf-8")
+    sync = (static / "api" / "_sync.js").read_text(encoding="utf-8")
+    assert 'id="modebar"' in html and 'id="watchbar"' in html
+    assert "const WATCH_MS = 15 * 60 * 1000;" in app
+    assert 'const ONLINE_KEY = "goldbt.online";' in app
+    assert 'return openOf(key).length ? "watch" : "offline";' in app
+    assert 'if (m === "offline" || (m === "online" && !S.latest.market_open)) return;' in app
+    assert "const showIdeas = () => MODE() === \"online\";" in app
+    assert "(showIdeas() ? S.latest.setups : [])" in app  # qrafikdəki ideya qutuları
+    assert "btn.disabled = busy || S.runConfigured === false || off;" in app
+    assert "prefs: { layers: S.layers, view: S.view, online: S.online, upd: S.prefsUpd }" in app
+    assert "fetch(`api/live?pair=${key}`)" in app and "if (b.pair !== key)" in app  # izləmə zolağı öz alətini yoxlayır
+    assert "const online = typeof p.online === \"string\" && PAIR_RE.test(p.online) ? p.online : null;" in sync
+
+
 def test_trades_kept_in_browser_and_old_trade_migrated():
     app = (Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static" / "app.js").read_text(encoding="utf-8")
     # Əməliyyatlar siyahı kimi saxlanır; köhnə formada yazılmış tək əməliyyat itmir, siyahıya köçürülür.

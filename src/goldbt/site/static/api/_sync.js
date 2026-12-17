@@ -1,9 +1,9 @@
 // "Mənim əməliyyatlarım"ın cihazlar arası eyniləşdirilməsi: yoxlama, birləşdirmə və sorğu emalı.
 // Yaddaş (Vercel Blob) api/sync.js-də qoşulur; burada yalnız təmiz məntiq var ki, testlərdə yoxlanılsın.
 //
-// Sənəd: { v: 2, trades: [...], gone: [{ id, upd }], prefs: { layers, view, upd } }
+// Sənəd: { v: 2, trades: [...], gone: [{ id, upd }], prefs: { layers, view, online, upd } }
 //   trades — açıq və bağlanmış əməliyyatlar; gone — silinmiş əməliyyatların izi (başqa cihaz geri qaytarmasın);
-//   prefs  — qrafikin qatları və görünüşü.
+//   prefs  — qrafikin qatları, görünüşü və online alət (ideyalar və canlı qiymət yalnız onun üçündür).
 // Birləşdirmə: hər əməliyyat üçün ən son dəyişdirilmiş variant qalır (upd vaxtı), silinmə də dəyişiklikdir.
 // Hər əməliyyat bir alətə aiddir (pair: "xauusd", "eurusd"). Sahəsi olmayan əməliyyat köhnə saytdan gəlir
 // (o vaxt yalnız qızıl idi). Köhnə sayt əməliyyatı alətsiz göndərsə, alət əvvəlki variantdan götürülür:
@@ -58,8 +58,9 @@ export function cleanPrefs(p) {
     for (const k of LAYER_KEYS) if (typeof p.layers[k] === "boolean") layers[k] = p.layers[k];
   }
   const view = VIEWS.has(p.view) ? p.view : null;
-  if (!Object.keys(layers).length && !view) return null;
-  return { layers, view, upd: iso(p.upd) };
+  const online = typeof p.online === "string" && PAIR_RE.test(p.online) ? p.online : null;
+  if (!Object.keys(layers).length && !view && !online) return null;
+  return { layers, view, online, upd: iso(p.upd) };
 }
 
 export function cleanDoc(d) {
@@ -115,7 +116,13 @@ export function mergeDocs(a, b) {
   const trades = all.filter((r) => keep.has(r.id)).sort(byTime("added"));
   const gone = all.filter((r) => r.del).map(({ id, upd }) => ({ id, upd })).sort(byTime("upd")).slice(-GONE_MAX);
   let prefs = a.prefs || b.prefs;
-  if (a.prefs && b.prefs) prefs = newer({ ...b.prefs, id: "p" }, { ...a.prefs, id: "p" }) ? b.prefs : a.prefs;
+  if (a.prefs && b.prefs) {
+    const bWins = newer({ ...b.prefs, id: "p" }, { ...a.prefs, id: "p" });
+    prefs = bWins ? b.prefs : a.prefs;
+    // Online alətsiz qalib (köhnə sayt bu sahəni bilmir) seçimi əvvəlki variantdan alır: online alət itmir.
+    const other = bWins ? a.prefs : b.prefs;
+    if (!prefs.online && other.online) prefs = { ...prefs, online: other.online };
+  }
   return { v: 2, trades, gone, prefs: prefs || null };
 }
 
