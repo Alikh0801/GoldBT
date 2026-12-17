@@ -225,7 +225,7 @@ Eyni araşdırma EUR/USD üçün ayrıca işlədilib: `python -m goldbt research
 
 - **Swing:** seçilmiş qaydalar hər iki yarıda müsbətdir. RSI və ATR filtrləri ən ardıcıl amillərdir: hər birinin olduğu 80 variantdan 20-si hər iki yarıda müsbətdir, olmayanlardan heç biri. 2-ci yarıda ən yaxşı trend filtri W1 balı olub. Yenə də 1-ci yarıda cəmi 26 ideya var: bu, üstünlüyün sübutu deyil, ən dayanıqlı seçimdir.
 - **Intraday:** 128 variantdan heç biri hər iki yarıda müsbət olmayıb. Seçilmiş qaydalar 1-ci yarıda zərərsizdir (qızılın qaydaları −0.32 idi), maks. geriləmə iki dəfə azalıb. 2-ci yarıda qızılın qaydaları bir az yaxşı olub (+0.28 / +0.20). Kiçik hədəflər (1R / 2R) 1-ci yarıda kömək edib, 2-ci yarıda orta hesabla zəiflədib: bu seçim bazar rejimindən asılıdır. EUR/USD-də də qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
-- **Sessiya filtri tətbiq olunmayıb:** heç bir sessiya ardıcıl yaxşı və ya pis olmayıb. London+NY saatları hər iki üslubda cəmi nəticəni pisləşdirib.
+- **Filtrlər yeni qaydalarla yenidən yoxlanılıb, heç biri tətbiq olunmayıb.** Intraday-də Asiya saatlarında (UTC 21:00–06:59) açılan ideyalar hər iki yarıda zərərli olub (39 ideya, −0.22 / −0.01), London saatlarındakılar (07:00–11:59) ən yaxşı olub (+0.11 / +0.39). Amma Asiya saatlarını çıxarmaq 1-ci yarını demək olar dəyişmir (−0.01), ona görə filtr qoyulmayıb: Asiya saatlarındakı Intraday ideyasına ehtiyatla yanaşın. London+NY saatları (12:00–16:59) hər iki üslubda cəmi nəticəni pisləşdirib, ADX filtrinin təsiri isə yarılar arasında ziddiyyətlidir.
 - Stopdan sonrakı fasilə qızıldakı kimidir: 6 şam, yalnız xəbərdarlıq. Mövqe (D1) qaydaları dəyişməyib.
 
 ### İdeya jurnalı və hesab qaydası
