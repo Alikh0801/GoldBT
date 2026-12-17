@@ -33,11 +33,11 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 - **İzləmə:** məsələn, qızılda günlərlə açıq qalan Swing əməliyyatı var, siz isə EUR/USD-yə baxırsınız. EUR/USD online olur, qızıl izləməyə keçir. EUR/USD səhifəsinin yuxarısında qızıl əməliyyatlarının qısa vəziyyəti görünür: qızılın öz qiyməti, nəticə, stopa və TP-yə məsafə, "stop keçilib" xəbərdarlığı. Qızıl səhifəsində əməliyyatın plan yoxlaması əvvəlki kimi işləyir. Əməliyyat bağlananda qızıl özü offline olur.
 - İzləmə qiyməti həftə sonu (bazar bağlı olanda) soruşulmur. Bir qızıl əməliyyatının izlənməsi saatda ən çox 4 kredit xərcləyir.
 
-**EUR/USD hazırda (2-ci mərhələ):**
+**EUR/USD hazırda (3-cü mərhələ):**
 
 - Texniki analiz qızılla eynidir: 9 taymfreym, üslublar, ideyalar, izləyici. Qiymətlər 5 rəqəmlə göstərilir.
 - Intraday və Swing ideyalarının qaydaları EUR/USD-nin öz keçmiş data araşdırması ilə seçilib və qızıldakından fərqlidir (`config.eurusd.yaml`; rəqəmlər aşağıda, "EUR/USD araşdırması" bölməsində).
-- Fundamental bal hələ hesablanmır: ümumi bal yalnız texnikidir. Fundamental bölmədə ABŞ və Avrozona üzrə yüksək təsirli xəbərlər və EUR/USD başlıqları göstərilir.
+- Fundamental balın öz modeli var: faiz fərqi, FED və ECB gözləntisi, Euro FX üzrə COT (aşağıda, "EUR/USD-nin fundamental modeli"). Fundamental bölmədə ABŞ və avrozona üzrə yüksək təsirli xəbərlər və EUR/USD başlıqları da göstərilir.
 - Məbləğlər 0.01 lot (1000 avro) üçün dollarladır: 1 pip (0.0001) = 0.10$. Məsafələr pip-lə yazılır. Marja = giriş × 1000 / 300.
 
 ## Nə edir
@@ -70,7 +70,23 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 | İqtisadi təqvim (USD, yüksək təsir) | ForexFactory | yaxın 4 saatda xəbər varsa, risk xəbərdarlığı |
 | Xəbər başlıqları | Google News | AI şərhi üçün kontekst |
 
-**Ümumi bias** = 65% texniki + 35% fundamental (`config.yaml`-da dəyişdirilə bilər).
+**EUR/USD-nin fundamental modeli** (açarsız; müsbət bal = avro dollara qarşı güclənir)
+
+| Amil | Mənbə | EUR/USD-yə təsiri | Çəki |
+|---|---|---|---|
+| ABŞ–avrozona 2 illik faiz fərqi, 20 iş günlük dəyişmə | FRED DGS2, ECB (AAA reytinqli dövlət istiqrazları, əsasən Almaniya) | fərq daralırsa, müsbət | 35% |
+| FED və ECB gözləntisi: 2 illik gəlirliyin cari faizdən fərqi | FRED DFF, ECBDFR, DGS2; ECB | bazar ECB-dən nisbətən sərt siyasət gözləyirsə, müsbət | 25% |
+| CFTC COT, Euro FX: spekulyantların xalis mövqeyi 3 illik normaya görə | CFTC (Legacy, qeyri-kommersiya) | normadan çox alışdadırlarsa, müsbət | 40% |
+| İqtisadi təqvim (USD və EUR, yüksək təsir) | ForexFactory | yaxın 4 saatda xəbər varsa, risk xəbərdarlığı | — |
+
+Model 2008–2026 datasında yoxlanılıb: üst-üstə düşməyən 20 günlük pəncərələr (224), bölgü dekabr 2017. Bal sonrakı 20 gündə EUR/USD-nin dəyişməsi ilə hər iki yarıda eyni istiqamətdədir: korrelyasiya +0.12 / +0.22; 10 gündə +0.11 / +0.10, 60 gündə +0.21 / +0.17. Bal ≥ +25 olanda sonrakı 20 gündə orta hesabla +27 / +38 pip, ≤ −25 olanda −84 / −79 pip olub. Bu, zəif, amma ardıcıl fondur; giriş anını göstərmir.
+
+- **COT qızıldakı kimi kontrarian deyil:** EUR/USD-də spekulyantların mövqe istiqaməti sonrakı 1–3 ayda davam edib, ifrat mövqelərdə də (korrelyasiya +0.19 / +0.12).
+- **Faiz fərqi və gözlənti** təkbaşına zəifdir (fərq −0.01 / +0.18, gözlənti +0.03 / +0.09), amma COT ilə birlikdə balı hər iki yarıda yaxşılaşdırır.
+- **Daxil edilməyib:** VIX (yarılar arasında ziddiyyətli: +0.02 / −0.17), dollar indeksi (yarısından çoxu elə avrodur), ABŞ 2 illik gəlirliyi təkbaşına (−0.08 / +0.01).
+- ECB mənbəyi cavab verməsə faiz fərqi və gözlənti çıxır, bal yalnız COT-dan hesablanır. Fundamental bölmədə "ECB: avrozonanın 2 illik gəlirliyi alınmadı" yazılır.
+
+**Ümumi bias** = 65% texniki + 35% fundamental (`config.yaml` və `config.eurusd.yaml`-da dəyişdirilə bilər).
 
 **AI şərhi:** Claude bütün rəqəmləri Azərbaycan dilində qısa şərhə çevirir: ümumi mənzərə, fundamental fon, texniki vəziyyət, ssenarilər və risklər.
 
@@ -337,6 +353,7 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | "Çox sayda yanlış kod yazılıb" | Son 10 dəqiqədə çox yanlış kod yazılıb. 10 dəqiqə gözləyib düz kodu yazın. |
 | "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
+| EUR/USD fundamental bölməsində "ECB: avrozonanın 2 illik gəlirliyi alınmadı" | ECB-nin data API-si (`data-api.ecb.europa.eu`) cavab vermədi. Bal bu dəfə yalnız COT-dan hesablanıb; növbəti analizdə özü bərpa olunur. |
 | Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi 50 dəqiqədə ən çox bir dəfə soruşur. |
 | Saytda "… datası yoxlamadan keçmədi" | Gələn fayl başqa alətə aiddir və ya qiyməti alətin aralığından kənardadır. Sayt onu göstərmir. Bir neçə dəqiqə sonra səhifəni yeniləyin; təkrarlansa, həmin alət üçün analizi yenidən başladın. |
 | Saytda "EUR/USD üçün hələ analiz yoxdur" | Bu alət hələ bir dəfə də analiz olunmayıb. Aləti online edin, sonra "Yeni analiz et" düyməsini basın. |

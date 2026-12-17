@@ -22,7 +22,7 @@ def test_registry_and_configs():
     assert list(reg) == list(PAIRS) == ["xauusd", "eurusd"]
     assert reg["xauusd"]["symbol"] == "XAU/USD" and reg["xauusd"]["digits"] == 2 and reg["xauusd"]["lot_size"] == 100
     assert reg["eurusd"]["symbol"] == "EUR/USD" and reg["eurusd"]["digits"] == 5 and reg["eurusd"]["lot_size"] == 100000
-    assert reg["eurusd"]["calendar_countries"] == ["USD", "EUR"] and reg["eurusd"]["fundamentals"] == "calendar"
+    assert reg["eurusd"]["calendar_countries"] == ["USD", "EUR"] and reg["eurusd"]["fundamentals"] == "eurusd"
     gold, eur = load_config("config.yaml"), load_config("config.eurusd.yaml")
     # Taymfreymlər və ümumi hədlər eynidir; üslubların öz qaydaları hər cütün öz araşdırması ilə seçilib.
     assert gold.timeframes == eur.timeframes and gold.fetch == eur.fetch

@@ -13,7 +13,7 @@ instrument:
   price_range: [0.5, 2.5]
   cost: 0.00012            # araşdırma: bir ideya üçün spred + komissiya (≈1.2 pip), $/avro
   week_open_ny: 17         # forex bazar günü 17:00-da (Nyu-York) açılır
-  fundamentals: calendar   # fundamental bal hələ hesablanmır: yalnız ABŞ və Avrozona təqvimi və xəbərlər
+  fundamentals: eurusd     # EUR/USD-nin öz fundamental modeli: faiz fərqi, FED və ECB gözləntisi, COT (Euro FX)
   calendar_countries: [USD, EUR]
   news_query: '"EUR/USD" OR EURUSD OR "euro dollar" OR ECB when:2d'
   tradingview: "OANDA:EURUSD"
@@ -51,8 +51,9 @@ horizons:
   swing:    {name: "Swing",     tfs: [H4, D1, W1],   setup_tf: H4}
   position: {name: "Mövqe",     tfs: [D1, W1, MN],   setup_tf: D1}
 
-# Texniki və fundamental balın ümumi biasdakı payı. EUR/USD-də fundamental bal hələ yoxdur:
-# bias yalnız texniki baldır, ideyaların etibarında fundamental hissə neytral (0.5) sayılır.
+# Texniki və fundamental balın ümumi biasdakı payı. EUR/USD-nin fundamental balı: ABŞ–avrozona 2 illik
+# faiz fərqinin dəyişməsi (35%), FED və ECB gözləntisi (25%), Euro FX-də spekulyantların mövqeyi (40%).
+# Fundamental data alınmasa bias yalnız texnikidir.
 blend:
   technical: 0.65
   fundamental: 0.35

@@ -85,7 +85,8 @@ def refresh_commentary(action: str, args, cfg, ctx, prev: dict) -> dict | None:
     from goldbt.ai.commentary import write_commentary
 
     model = cfg.ai.get("model", "claude-opus-5-5")
-    text = write_commentary(ai_payload(ctx), ctx.fund.headlines, cfg.anthropic_key, model, cfg.ai.get("effort", "medium"))
+    text = write_commentary(ai_payload(ctx), ctx.fund.headlines, cfg.anthropic_key, model, cfg.ai.get("effort", "medium"),
+                            instrument=cfg.instrument.key)
     if not text:
         return saved
     ctx.commentary = text
