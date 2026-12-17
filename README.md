@@ -147,6 +147,12 @@ python -m goldbt research --cache raw.pkl --out research.md   # və ya Actions �
 
 Araşdırma Twelve Data-dan uzun tarixçə götürür: M15 ~7 ay, H1 ~2 il, D1 ~19 il. Bu, ~10 sorğudur; data 72 saat keşdə saxlanır. Intraday üçün 128, Swing üçün 160 variant canlı botun kodu və jurnalın hesab qaydası ilə yoxlanılır, hər ideyadan 0.40$ spred çıxılır. Variantlar dövrün birinci yarısında seçilir, ikinci yarı yoxlamadır. Nəticə işin xülasəsində cədvəl kimi görünür (yalnız yekun rəqəmlər).
 
+İkinci araşdırma, `--study filters` (Actions-da "study: filters"), sessiya və volatillik filtrlərini yoxlayır:
+- **sessiya:** ideyanın yarandığı saat, UTC. Variantlar: hamısı; Asiyasız (07:00–20:59); London+NY (12:00–16:59).
+- **volatillik:** giriş TF-in ADX-i (≥20, ≥25) və ATR-in son 500 nöqtə içindəki yeri (30%-dən yuxarı; 80%-dən aşağı).
+
+Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üzərində yoxlanılır. Filtr yalnız öz bazasından həm 1-ci, həm 2-ci yarıda yaxşıdırsa faydalı sayılır. Hesabatda bir də sessiyalar üzrə bölgü var: hansı saatda açılan ideya necə nəticə verib. Canlı bota heç nə tətbiq olunmur.
+
 14 dekabr 2026 araşdırmasının nəticəsi (xalis R, ideya başına; 1-ci yarı / 2-ci yarı):
 
 | Üslub | Əvvəlki qaydalar | Yeni qaydalar | Filtrlər |
@@ -236,6 +242,7 @@ python -m goldbt analyze --mode print            # canlı analiz, ekrana çap (T
 python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkəsiz sınaq
 python -m goldbt backtest --max-age-days 0 --out bt.json   # keçmiş data yoxlaması (3 sorğu, 3–5 dəqiqə)
 python -m goldbt research --cache raw.pkl --out r.md       # üslub qaydalarının araşdırması (~10 sorğu, ~7 dəqiqə)
+python -m goldbt research --study filters --cache raw.pkl  # sessiya və volatillik filtrləri (eyni data)
 python -m http.server -d out/site 8000           # qurulmuş saytı lokal açmaq
 python -m pytest -q                              # testlər
 node --test tests/js/*.test.mjs                  # saytın server funksiyalarının testləri
@@ -280,10 +287,10 @@ src/goldbt/
   site/          build.py (data/*.json), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, api/sync.js, qrafik kitabxanası)
   journal.py     ideya jurnalı (nəticənin izlənməsi)
   backtest.py    keçmiş data yoxlaması
-  research.py    üslub qaydalarının variantlarla araşdırması
+  research.py    üslub qaydalarının, sessiya və volatillik filtrlərinin araşdırması
   analysis.py, state.py, cli.py
 .github/workflows/analyze.yml   əl ilə / düymə ilə: həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
-.github/workflows/research.yml  əl ilə: üslub qaydalarının araşdırması (sayta toxunmur)
+.github/workflows/research.yml  əl ilə: üslub qaydalarının və ya filtrlərin araşdırması (sayta toxunmur)
 .github/workflows/ci.yml        testlər
 ```
 

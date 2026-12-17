@@ -8,8 +8,9 @@ from goldbt.config import load_config
 from goldbt.data.candles import synthetic_raw
 from goldbt.data.twelvedata import TwelveDataError
 from goldbt.journal import summarize
-from goldbt.research import (build_rolls, decision_points, fetch_long, markdown, measure, run_research,
-                             run_variant, variants)
+from goldbt.research import (VOLATILITY, SESSIONS, add_features, build_rolls, decision_points, fetch_long,
+                             filter_study, in_hours, make_gate, markdown, measure, run_research, run_variant,
+                             variants)
 
 NOW = pd.Timestamp("2026-12-11 20:00", tz="UTC")
 
@@ -127,3 +128,63 @@ def test_run_research_small_synthetic(setup_data, monkeypatch):
         assert {e["factor"] for e in h["effects"]} <= {"confirm", "trend", "rsi", "strict", "geometry", "cooldown"}
     text = markdown(res)
     assert "## Intraday" in text and "| config.yaml |" in text and "Amillərin təsiri" in text
+
+
+def test_in_hours_wraps_midnight():
+    assert in_hours(7, 7, 21) and in_hours(20, 7, 21) and not in_hours(21, 7, 21) and not in_hours(6, 7, 21)
+    # Asiya: 21:00–06:59 (gecə yarısından keçir)
+    assert in_hours(21, 21, 7) and in_hours(0, 21, 7) and in_hours(6, 21, 7) and not in_hours(7, 21, 7)
+
+
+def test_features_use_only_past_and_gates(setup_data):
+    cfg, frames, rolls = setup_data
+    h = next(h for h in cfg.horizons if h.key == "intraday")
+    track = frames["M15"]
+    points = decision_points(rolls, cfg, h, track)
+    add_features(points, h.setup_tf, lookback=50, min_history=20)
+    assert all(p.feat["hour"] == p.t.hour for p in points)
+    assert all(p.feat["atr_rank"] is None for p in points[:20])
+    # dərəcə yalnız əvvəlki nöqtələrlə: sonrakı nöqtələri dəyişmək əvvəlkilərə təsir etmir
+    before = [p.feat["atr_rank"] for p in points[:60]]
+    add_features(points[:60], h.setup_tf, lookback=50, min_history=20)
+    assert [p.feat["atr_rank"] for p in points[:60]] == before
+    ranks = [p.feat["atr_rank"] for p in points if p.feat["atr_rank"] is not None]
+    assert ranks and all(0 <= r <= 1 for r in ranks)
+
+    assert make_gate("hamısı", "hamısı") is None
+    g = make_gate("Asiyasız", "ADX≥25")
+    for p in points:
+        ok = 7 <= p.feat["hour"] < 21 and p.feat["adx"] is not None and p.feat["adx"] >= 25
+        assert g(p) == ok
+
+    base = run_variant(points, cfg, h, track, "M15", 72, {})
+    assert summarize(run_variant(points, cfg, h, track, "M15", 72, {}, gate=lambda p: True)) == summarize(base)
+    assert run_variant(points, cfg, h, track, "M15", 72, {}, gate=lambda p: False) == []
+    gated = run_variant(points, cfg, h, track, "M15", 72, {}, gate=make_gate("London+NY", "hamısı"))
+    assert gated and all(12 <= pd.Timestamp(e["opened"]).hour < 17 for e in gated)
+
+
+def test_filter_study_rows_and_report(setup_data, monkeypatch):
+    import goldbt.research as R
+
+    cfg, frames, rolls = setup_data
+    monkeypatch.setattr(R, "ATR_MIN_HISTORY", 20)
+    h = next(h for h in cfg.horizons if h.key == "intraday")
+    track = frames["M15"]
+    points = decision_points(rolls, cfg, h, track)
+    t0, t1 = points[0].t, points[-1].t
+    res = filter_study(points, cfg, h, track, "M15", 72, t0 + (t1 - t0) / 2, 1.0)
+    assert len(res["rows"]) == 2 * len(SESSIONS) * len(VOLATILITY)
+    for base in ("config.yaml", "—"):
+        rows = [r for r in res["rows"] if r["base"] == base]
+        ref = next(r for r in rows if r["session"] == "hamısı" and r["vol"] == "hamısı")
+        assert not ref["better_both"]
+        # sessiya bölgüsü bütün ideyaları əhatə edir
+        assert sum(b["n"] for b in res["breakdown"][base]) == ref["n"]
+
+    res = run_research(cfg, synthetic_raw(cfg, NOW), NOW, window=150, warmup=120, study="filters")
+    assert res["study"] == "filters"
+    for hz in res["horizons"]:
+        assert hz["rows"] == [] and len(hz["filters"]["rows"]) == 30
+    text = markdown(res)
+    assert "Sessiya və volatillik" in text and "| config.yaml | Asiyasız | ADX≥20 |" in text and "Nyu-York axşam" in text

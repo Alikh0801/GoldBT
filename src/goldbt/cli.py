@@ -239,9 +239,9 @@ def cmd_research(args: argparse.Namespace) -> int:
     now = pd.Timestamp.now(tz="UTC")
     if args.offline:
         cfg.fetch = {"15min": 2500, "1h": 2500, "1day": 2500}
-        result = run_research(cfg, synthetic_raw(cfg, now), now, window=300, warmup=200)
+        result = run_research(cfg, synthetic_raw(cfg, now), now, window=300, warmup=200, study=args.study)
     else:
-        result = run_research(cfg, load_raw(cfg, Path(args.cache) if args.cache else None), now)
+        result = run_research(cfg, load_raw(cfg, Path(args.cache) if args.cache else None), now, study=args.study)
     text = markdown(result)
     print(text)
     if args.out:
@@ -274,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cache", default=None, help="xam datanı bu faylda saxla/oradan götür (72 saatdan təzədirsə)")
     r.add_argument("--out", default=None, help="hesabatı bu markdown faylına da yaz")
     r.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
+    r.add_argument("--study", choices=["rules", "filters"], default="rules",
+                   help="rules: üslub qaydalarının variantları; filters: sessiya və volatillik filtrləri")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if args.cmd == "analyze":

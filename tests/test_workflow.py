@@ -30,5 +30,9 @@ def test_research_workflow_manual_and_read_only():
     assert wf["permissions"] == {"contents": "read"}
     steps = wf["jobs"]["research"]["steps"]
     run = next(s for s in steps if s.get("name") == "Araşdırma")
-    assert run["env"] == {"TWELVEDATA_API_KEY": "${{ secrets.TWELVEDATA_API_KEY }}"}
+    # yeganə sirr Twelve Data açarıdır; araşdırma növü əl ilə seçilir (rules / filters)
+    assert run["env"] == {"TWELVEDATA_API_KEY": "${{ secrets.TWELVEDATA_API_KEY }}",
+                          "STUDY": "${{ inputs.study || 'rules' }}"}
+    assert on["workflow_dispatch"]["inputs"]["study"]["options"] == ["rules", "filters"]
+    assert '--study "$STUDY"' in run["run"]
     assert not any("vercel" in str(s).lower() for s in steps)

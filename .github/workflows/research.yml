@@ -1,9 +1,17 @@
 # İdeya qaydalarının araşdırması: Intraday və Swing üçün filtr variantları keçmiş datada.
+#   rules   — üslub qaydalarının variantları (trend filtri, RSI, sərt hədd, TP, fasilə)
+#   filters — sessiya (ideyanın yarandığı saat) və volatillik (ADX, ATR səviyyəsi) filtrləri
 # Yalnız əl ilə başladılır; nəticə (yekun cədvəllər) işin xülasəsində görünür. Sayta heç nə yazılmır.
 name: Qaydaların araşdırması
 
 on:
   workflow_dispatch:
+    inputs:
+      study:
+        description: "Araşdırma: rules (üslub qaydaları) və ya filters (sessiya və volatillik)"
+        type: choice
+        options: [rules, filters]
+        default: rules
 
 concurrency:
   group: goldbt-research
@@ -39,7 +47,8 @@ jobs:
       - name: Araşdırma
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
-        run: python -m goldbt research --cache research-cache/raw.pkl --out out/research.md
+          STUDY: ${{ inputs.study || 'rules' }}
+        run: python -m goldbt research --study "$STUDY" --cache research-cache/raw.pkl --out out/research.md
 
       - name: Xülasə
         if: always()

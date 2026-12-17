@@ -1,5 +1,8 @@
 """İdeya qaydalarının araşdırması: Intraday və Swing üçün filtr variantları keçmiş datada.
 
+İki araşdırma var: `rules` (üslub qaydalarının variantları) və `filters` (sessiya və volatillik
+filtrləri: ideyanın yarandığı saat, giriş TF-in ADX-i və ATR səviyyəsi).
+
 Hər variant canlı botun eyni kodu (build_setups + setup.by_horizon) və jurnalın eyni hesab
 qaydası ilə yoxlanılır. Seçim qaydası: variantlar dövrün birinci yarısında (A) sıralanır,
 ikinci yarı (B) yoxlama üçündür. A-da seçilib B-də də müsbət qalan variant təsadüfi deyil.
@@ -14,6 +17,7 @@ import dataclasses
 import itertools
 import logging
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -113,6 +117,7 @@ class Point:
     score: float
     alignment: float
     price: float
+    feat: dict = dataclasses.field(default_factory=dict)  # filtrlər üçün: saat, ADX, ATR dərəcəsi
 
 
 def decision_points(rolls: dict[str, pd.Series], cfg: Config, h: Horizon, track: pd.DataFrame,
@@ -131,9 +136,10 @@ def decision_points(rolls: dict[str, pd.Series], cfg: Config, h: Horizon, track:
 
 
 def run_variant(points: list[Point], cfg: Config, h: Horizon, track: pd.DataFrame, track_tf: str,
-                max_hours: float, overrides: dict) -> list[dict]:
+                max_hours: float, overrides: dict, gate: Callable[[Point], bool] | None = None) -> list[dict]:
     """simulate() ilə eyni qaydalar; üslubun config-dəki qaydaları yerinə `overrides` işlənir
-    (cooldown_bars daxil: stopdan sonra fasilə)."""
+    (cooldown_bars daxil: stopdan sonra fasilə). `gate` False qaytaran nöqtədə yeni ideya açılmır
+    (açıq ideyalar izlənməyə davam edir)."""
     setup = {**cfg.setup, "by_horizon": {**(cfg.setup.get("by_horizon") or {}), h.key: overrides}}
     vcfg = dataclasses.replace(cfg, setup=setup)
     period = TF_PERIOD[track_tf]
@@ -152,6 +158,8 @@ def run_variant(points: list[Point], cfg: Config, h: Horizon, track: pd.DataFram
                 del opened[key]
                 if cooldown_bars and e["outcome"] == "sl":
                     blocked[key] = pd.Timestamp(e["closed_at"]) + pause
+        if gate is not None and not gate(pt):
+            continue
         hv = HorizonView(h.key, h.name, h.tfs, h.setup_tf, pt.score, label_for(pt.score), pt.alignment)
         mtf = MTFResult(pt.score, label_for(pt.score), pt.alignment, [hv])
         for s in build_setups(pt.results, mtf, pt.price, vcfg, None):
@@ -222,7 +230,7 @@ def variants(key: str):
             "strict": strict, "geometry": f"{geo[0]:g}/{geo[1]:g}R", "cooldown": bool(cd)}
 
 
-def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float) -> dict:
+def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float, study: str = "rules") -> dict:
     track_tf = TRACK[h.key]
     track = frames[track_tf]
     points = decision_points(rolls, cfg, h, track)
@@ -231,6 +239,13 @@ def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float) -
     t0, t1 = points[0].t, points[-1].t
     split = t0 + (t1 - t0) / 2
     months = (t1 - t0) / pd.Timedelta(days=30.44)
+    head = {"key": h.key, "name": h.name, "tf": h.setup_tf, "from": iso(t0), "to": iso(t1),
+            "split": iso(split), "months": round(months, 1), "points": len(points)}
+    if study == "filters":
+        started = time.monotonic()
+        res = filter_study(points, cfg, h, track, track_tf, max_hours, split, months)
+        log.info("%s: %d filtr variantı, %.0f san", h.name, len(res["rows"]), time.monotonic() - started)
+        return {**head, "rows": [], "filters": res}
     rows = []
     started = time.monotonic()
     for code, o, factors in variants(h.key):
@@ -242,9 +257,7 @@ def research_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float) -
     current = {"code": "config.yaml", "overrides": own,
                **measure(run_variant(points, cfg, h, track, track_tf, max_hours, own), split, months)}
     log.info("%s: %d variant, %.0f san", h.name, len(rows), time.monotonic() - started)
-    return {"key": h.key, "name": h.name, "tf": h.setup_tf, "from": iso(t0), "to": iso(t1),
-            "split": iso(split), "months": round(months, 1), "points": len(points), "rows": rows,
-            "current": current}
+    return {**head, "rows": rows, "current": current}
 
 
 def factor_effects(rows: list[dict]) -> list[dict]:
@@ -268,23 +281,123 @@ def ranked(rows: list[dict], top: int = 12) -> list[dict]:
 
 
 def run_research(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
-                 window: int = WINDOW, warmup: int = WARMUP) -> dict:
+                 window: int = WINDOW, warmup: int = WARMUP, study: str = "rules") -> dict:
     started = time.monotonic()
     frames = load_frames(raw, now)
     rolls = build_rolls(frames, window, warmup)
     horizons = {h.key: h for h in cfg.horizons}
     max_hours = {**MAX_HOURS, **(cfg.journal.get("max_hours") or {})}
-    out = {"generated_utc": iso(now), "cost": COST,
+    out = {"generated_utc": iso(now), "cost": COST, "study": study,
            "data": {tf: {"from": iso(df.index[0]), "to": iso(df.index[-1]), "bars": int(len(df))}
                     for tf, df in frames.items() if len(df)},
            "horizons": []}
     for key in TRACK:
         if key in horizons:
-            res = research_horizon(rolls, frames, cfg, horizons[key], max_hours.get(key, 72))
+            res = research_horizon(rolls, frames, cfg, horizons[key], max_hours.get(key, 72), study)
             res["effects"] = factor_effects(res["rows"])
             out["horizons"].append(res)
     log.info("Araşdırma bitdi: %.0f san", time.monotonic() - started)
     return out
+
+
+# ---------- sessiya və volatillik filtrləri ----------
+# İdeyanın yarandığı saat (UTC, giriş TF-in barı bağlananda): [başlanğıc, son).
+SESSIONS = {
+    "hamısı": None,
+    "Asiyasız": (7, 21),      # London + Nyu-York
+    "London+NY": (12, 17),    # iki bazarın üst-üstə düşdüyü saatlar
+}
+# Hesabatdakı bölgü: hansı sessiyada açılan ideyalar necə nəticə verib.
+SESSION_BANDS = [("Asiya", 21, 7), ("London", 7, 12), ("London+NY", 12, 17), ("Nyu-York axşam", 17, 21)]
+# Giriş TF-in volatilliyi: ADX (trendin gücü) və ATR-in son ATR_LOOKBACK nöqtə içində dərəcəsi (0..1).
+VOLATILITY = {
+    "hamısı": None,
+    "ADX≥20": ("adx", 20.0),
+    "ADX≥25": ("adx", 25.0),
+    "ATR sakit deyil": ("atr_min", 0.3),          # ATR son dövrün 30%-dən yuxarıdır
+    "ATR həddən artıq deyil": ("atr_max", 0.8),   # ATR son dövrün 80%-dən aşağıdır
+}
+ATR_LOOKBACK = 500
+ATR_MIN_HISTORY = 100
+FILTER_BASES = ("config.yaml", "—")
+FILTERS_LEGEND = (
+    "Sessiya: ideyanın yarandığı saat, UTC (Asiyasız = 07:00–20:59, London+NY = 12:00–16:59). "
+    "Volatillik: giriş TF-in ADX-i; ATR dərəcəsi = cari ATR-in son 500 nöqtə içindəki yeri "
+    "(sakit deyil: 30%-dən yuxarı; həddən artıq deyil: 80%-dən aşağı). "
+    "Baza: config.yaml = botun hazırkı qaydaları (fasilə xəbərdarlıq olduğu üçün fasiləsiz); "
+    "— = ümumi qaydalar (üslub filtri yoxdur)."
+)
+
+
+def in_hours(hour: int, lo: int, hi: int) -> bool:
+    return lo <= hour < hi if lo < hi else hour >= lo or hour < hi
+
+
+def add_features(points: list[Point], tf: str, lookback: int = ATR_LOOKBACK,
+                 min_history: int = ATR_MIN_HISTORY) -> None:
+    """Hər nöqtəyə saat, giriş TF-in ADX-i və ATR dərəcəsi (yalnız keçmiş nöqtələrlə) yazılır."""
+    past: list[float] = []
+    for pt in points:
+        m = pt.results[tf].metrics
+        atr = m.get("atr_pct")
+        hist = past[-lookback:]
+        rank = None
+        if atr is not None and np.isfinite(atr) and len(hist) >= min_history:
+            rank = float(np.mean(np.array(hist) < atr))
+        pt.feat = {"hour": int(pt.t.hour), "adx": m.get("adx"), "atr_rank": rank}
+        if atr is not None and np.isfinite(atr):
+            past.append(float(atr))
+
+
+def make_gate(session: str, vol: str) -> Callable[[Point], bool] | None:
+    hours, rule = SESSIONS[session], VOLATILITY[vol]
+    if hours is None and rule is None:
+        return None
+
+    def gate(pt: Point) -> bool:
+        f = pt.feat
+        if hours is not None and not in_hours(f["hour"], *hours):
+            return False
+        if rule is not None:
+            kind, x = rule
+            if kind == "adx":
+                return f["adx"] is not None and f["adx"] >= x
+            if f["atr_rank"] is None:   # tarixçə azdırsa filtr tətbiq olunmur
+                return True
+            return f["atr_rank"] > x if kind == "atr_min" else f["atr_rank"] < x
+        return True
+
+    return gate
+
+
+def session_breakdown(entries: list[dict], split: pd.Timestamp, months: float) -> list[dict]:
+    out = []
+    for name, lo, hi in SESSION_BANDS:
+        sel = [e for e in entries if in_hours(pd.Timestamp(e["opened"]).hour, lo, hi)]
+        out.append({"session": name, **measure(sel, split, months)})
+    return out
+
+
+def filter_study(points: list[Point], cfg: Config, h: Horizon, track: pd.DataFrame, track_tf: str,
+                 max_hours: float, split: pd.Timestamp, months: float) -> dict:
+    add_features(points, h.setup_tf)
+    own = (cfg.setup.get("by_horizon") or {}).get(h.key) or {}
+    if not cooldown_blocks(cfg):
+        own = {k: v for k, v in own.items() if k != "cooldown_bars"}
+    bases = {"config.yaml": own, "—": {}}
+    rows, breakdown = [], {}
+    for base in FILTER_BASES:
+        for session, vol in itertools.product(SESSIONS, VOLATILITY):
+            entries = run_variant(points, cfg, h, track, track_tf, max_hours, bases[base], make_gate(session, vol))
+            rows.append({"base": base, "session": session, "vol": vol, **measure(entries, split, months)})
+            if session == "hamısı" and vol == "hamısı":
+                breakdown[base] = session_breakdown(entries, split, months)
+    for r in rows:
+        ref = next(x for x in rows if x["base"] == r["base"] and x["session"] == "hamısı" and x["vol"] == "hamısı")
+        r["better_both"] = bool(
+            r is not ref and None not in (r["net_a"], r["net_b"], ref["net_a"], ref["net_b"])
+            and r["net_a"] > ref["net_a"] and r["net_b"] > ref["net_b"])
+    return {"rows": rows, "breakdown": breakdown}
 
 
 # ---------- hesabat ----------
@@ -293,6 +406,8 @@ def _f(x, nd=3):
 
 
 def markdown(res: dict) -> str:
+    if res.get("study") == "filters":
+        return markdown_filters(res)
     lines = [f"# İdeya qaydalarının araşdırması ({res['generated_utc']})", "",
              f"Xərc: hər ideyadan {res['cost']}$ (spred + komissiya). {LEGEND}", "",
              "Data: " + ", ".join(f"{tf} {d['from'][:10]}…{d['to'][:10]} ({d['bars']})" for tf, d in res["data"].items()), ""]
@@ -320,5 +435,39 @@ def markdown(res: dict) -> str:
                   "| Amil | Dəyər | Variant | A | B | A və B müsbət |", "|---|---|---|---|---|---|"]
         lines += [f"| {e['factor']} | {e['value']} | {e['variants']} | {_f(e['net_a'])} | {_f(e['net_b'])} | {e['both_pos']} |"
                   for e in h["effects"]]
+        lines.append("")
+    return "\n".join(lines)
+
+
+def markdown_filters(res: dict) -> str:
+    lines = [f"# Sessiya və volatillik filtrlərinin araşdırması ({res['generated_utc']})", "",
+             f"Xərc: hər ideyadan {res['cost']}$ (spred + komissiya). {FILTERS_LEGEND}", "",
+             "Filtr yalnız o halda faydalı sayılır ki, öz bazasından həm A-da, həm B-də yaxşı olsun "
+             "(cədvəldə ✓) və ideya sayı çox azalmasın.", "",
+             "Data: " + ", ".join(f"{tf} {d['from'][:10]}…{d['to'][:10]} ({d['bars']})" for tf, d in res["data"].items()), ""]
+    cols = ("| Baza | Sessiya | Volatillik | İdeya | Ayda | TP1 % | Xalis R | A: n / xalis | B: n / xalis | "
+            "Bazadan yaxşı (A və B) | Cəmi xalis | Maks. geriləmə |")
+    sep = "|" + "---|" * 12
+    for h in res["horizons"]:
+        lines += [f"## {h['name']} ({h.get('tf', '')})", ""]
+        f = h.get("filters")
+        if not f:
+            lines += [f"Kifayət qədər data yoxdur ({h['points']} nöqtə).", ""]
+            continue
+        lines += [f"Dövr: {h['from'][:10]} … {h['to'][:10]} ({h['months']} ay), A/B bölgüsü {h['split'][:10]}, "
+                  f"{h['points']} qərar nöqtəsi.", ""]
+        for base in FILTER_BASES:
+            lines += [f"Sessiyalar üzrə bölgü (baza {base}, filtrsiz): ideya hansı saatda açılıb", "",
+                      "| Sessiya | İdeya | TP1 % | Xalis R | A: n / xalis | B: n / xalis | Cəmi xalis |",
+                      "|---|---|---|---|---|---|---|"]
+            lines += [f"| {b['session']} | {b['n']} | {b['win'] if b['win'] is not None else '—'} | {_f(b['net'])} | "
+                      f"{b['n_a']} / {_f(b['net_a'])} | {b['n_b']} / {_f(b['net_b'])} | {b['total']:+.1f} |"
+                      for b in f["breakdown"].get(base, [])]
+            lines.append("")
+        lines += ["Filtrlər:", "", cols, sep]
+        lines += [f"| {r['base']} | {r['session']} | {r['vol']} | {r['n']} | {r['per_month']} | "
+                  f"{r['win'] if r['win'] is not None else '—'} | {_f(r['net'])} | {r['n_a']} / {_f(r['net_a'])} | "
+                  f"{r['n_b']} / {_f(r['net_b'])} | {'✓' if r['better_both'] else ''} | {r['total']:+.1f} | {r['dd']:.1f} |"
+                  for r in f["rows"]]
         lines.append("")
     return "\n".join(lines)
