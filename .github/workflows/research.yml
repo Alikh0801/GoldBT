@@ -7,6 +7,11 @@ name: Qaydaların araşdırması
 on:
   workflow_dispatch:
     inputs:
+      pair:
+        description: "Alət: xauusd (qızıl) və ya eurusd"
+        type: choice
+        options: [xauusd, eurusd]
+        default: xauusd
       study:
         description: "Araşdırma: rules (üslub qaydaları) və ya filters (sessiya və volatillik)"
         type: choice
@@ -48,7 +53,12 @@ jobs:
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
           STUDY: ${{ inputs.study || 'rules' }}
-        run: python -m goldbt research --study "$STUDY" --cache research-cache/raw.pkl --out out/research.md
+          PAIR: ${{ inputs.pair || 'xauusd' }}
+        # Hər alətin öz keşi (qızılın keşi əvvəlki adı ilə qalır).
+        run: |
+          cache=research-cache/raw.pkl
+          if [ "$PAIR" != xauusd ]; then cache="research-cache/$PAIR.pkl"; fi
+          python -m goldbt research --pair "$PAIR" --study "$STUDY" --cache "$cache" --out out/research.md
 
       - name: Xülasə
         if: always()

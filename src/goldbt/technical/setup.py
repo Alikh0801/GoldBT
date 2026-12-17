@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from goldbt.config import Config
+from goldbt.instrument import fmt, px
 from goldbt.technical.mtf import MTFResult
 from goldbt.technical.scoring import TFAnalysis
 
@@ -150,7 +151,7 @@ def build_setups(
             tp1, tp2 = price + p.get("tp1_r", 1.5) * dist, price + p.get("tp2_r", 3.0) * dist
             blockers = [lv["price"] for lv in tfa.levels.get("resistance", []) if price < lv["price"] < tp1]
             if blockers:
-                notes.append(f"TP1-dən əvvəl müqavimət: {min(blockers):.2f}")
+                notes.append(f"TP1-dən əvvəl müqavimət: {fmt(min(blockers))}")
         else:
             resist = [lv["price"] for lv in tfa.levels.get("resistance", [])]
             ref = min([r for r in resist if r > price], default=price + 1.5 * atr)
@@ -160,7 +161,7 @@ def build_setups(
             tp1, tp2 = price - p.get("tp1_r", 1.5) * dist, price - p.get("tp2_r", 3.0) * dist
             blockers = [lv["price"] for lv in tfa.levels.get("support", []) if tp1 < lv["price"] < price]
             if blockers:
-                notes.append(f"TP1-dən əvvəl dəstək: {max(blockers):.2f}")
+                notes.append(f"TP1-dən əvvəl dəstək: {fmt(max(blockers))}")
 
         if any("həddən artıq" in w for w in tfa.warnings):
             notes.append(f"{h.setup_tf}: " + "; ".join(w for w in tfa.warnings if "həddən artıq" in w))
@@ -172,9 +173,9 @@ def build_setups(
         out.append(Setup(
             horizon_key=h.key, horizon_name=h.name, tf=h.setup_tf,
             direction="ALIŞ" if long else "SATIŞ",
-            entry_low=round(entry_low, 2), entry_high=round(entry_high, 2),
-            stop_loss=round(sl, 2), tp1=round(tp1, 2), tp2=round(tp2, 2),
-            risk=round(dist, 2), confidence=conf, confidence_value=conf_v, notes=notes,
+            entry_low=px(entry_low), entry_high=px(entry_high),
+            stop_loss=px(sl), tp1=px(tp1), tp2=px(tp2),
+            risk=px(dist), confidence=conf, confidence_value=conf_v, notes=notes,
             tf_confirms=bool(tf_confirms), fund_agrees=fund_agrees,
         ))
     return out

@@ -5,20 +5,27 @@
 //   trades — açıq və bağlanmış əməliyyatlar; gone — silinmiş əməliyyatların izi (başqa cihaz geri qaytarmasın);
 //   prefs  — qrafikin qatları və görünüşü.
 // Birləşdirmə: hər əməliyyat üçün ən son dəyişdirilmiş variant qalır (upd vaxtı), silinmə də dəyişiklikdir.
+// Hər əməliyyat bir alətə aiddir (pair: "xauusd", "eurusd"). Sahəsi olmayan əməliyyat köhnə saytdan gəlir
+// (o vaxt yalnız qızıl idi). Köhnə sayt əməliyyatı alətsiz göndərsə, alət əvvəlki variantdan götürülür:
+// əməliyyat başqa alətə keçmir.
 
 import { BAD_CODE_DELAY_MS, locked, noteFail, sameCode, sleep } from "./_code.js";
 
 export const PATH = "goldbt/sync.json";
-export const HIST_MAX = 300;  // saytdakı kimi: tarixçədə ən çox 300 bağlanmış əməliyyat
+export const HIST_MAX = 300;  // saytdakı kimi: hər alət üçün tarixçədə ən çox 300 bağlanmış əməliyyat
 const OPEN_MAX = 200;
 const GONE_MAX = 1000;
-const MAX_BODY = 300_000;
+const TRADES_MAX = 2000;
+const MAX_BODY = 600_000;
+export const LEGACY_PAIR = "xauusd"; // alət sahəsi olmayan köhnə əməliyyatlar
 const TRIES = 3;
 const LAYER_KEYS = ["ema20", "ema50", "ema200", "st", "rsi", "levels", "idea"];
 const VIEWS = new Set(["bot", "tv"]);
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const ID_RE = /^[a-z0-9]{4,40}$/;
 const STYLE_RE = /^[a-z_]{1,24}$/;
+// Yalnız forma yoxlanılır, siyahı yox: yeni alət əlavə olunanda server onun əməliyyatlarını başqa alətə yazmasın.
+const PAIR_RE = /^[a-z]{6}$/;
 
 const price = (x) => typeof x === "number" && Number.isFinite(x) && x > 0 && x < 1e7;
 const iso = (x) => (typeof x === "string" && ISO_RE.test(x) ? x : null);
@@ -29,6 +36,7 @@ export function cleanTrade(t) {
   if (!price(t.entry) || !price(t.sl) || !price(t.tp) || t.tp === t.entry) return null;
   const out = {
     id: t.id, entry: t.entry, sl: t.sl, tp: t.tp,
+    pair: typeof t.pair === "string" && PAIR_RE.test(t.pair) ? t.pair : null,
     style: typeof t.style === "string" && STYLE_RE.test(t.style) ? t.style : null,
     risk0: price(t.risk0) ? t.risk0 : null,
     added: iso(t.added),
@@ -59,7 +67,7 @@ export function cleanDoc(d) {
   const src = d && typeof d === "object" ? d : {};
   return {
     v: 2,
-    trades: list(src.trades).slice(0, OPEN_MAX + HIST_MAX + 100).map(cleanTrade).filter(Boolean),
+    trades: list(src.trades).slice(0, TRADES_MAX).map(cleanTrade).filter(Boolean),
     gone: list(src.gone).slice(0, GONE_MAX * 2).map(cleanGone).filter(Boolean),
     prefs: cleanPrefs(src.prefs),
   };
@@ -80,17 +88,29 @@ const byTime = (k) => (a, b) => (a[k] || "").localeCompare(b[k] || "") || a.id.l
 
 export function mergeDocs(a, b) {
   const best = new Map();
+  const paired = new Map(); // hər əməliyyatın alətli ən yeni variantı
   const consider = (r) => {
     const cur = best.get(r.id);
     if (!cur || newer(r, cur)) best.set(r.id, r);
+    if (r.pair) {
+      const p = paired.get(r.id);
+      if (!p || newer(r, p)) paired.set(r.id, r);
+    }
   };
   for (const d of [a, b]) {
     for (const t of d.trades) consider(t);
     for (const g of d.gone) consider({ ...g, del: true });
   }
-  const all = [...best.values()];
+  // Alətsiz qalib variant (köhnə sayt) alətini əvvəlki variantdan alır.
+  const all = [...best.values()].map((r) => (r.del || r.pair || !paired.has(r.id) ? r : { ...r, pair: paired.get(r.id).pair }));
   const open = all.filter((r) => !r.del && !r.closed).sort(byTime("added")).slice(-OPEN_MAX);
-  const closed = all.filter((r) => !r.del && r.closed).sort(byTime("closed")).slice(-HIST_MAX);
+  const closedBy = new Map();
+  for (const r of all.filter((x) => !x.del && x.closed)) {
+    const k = r.pair || LEGACY_PAIR;
+    if (!closedBy.has(k)) closedBy.set(k, []);
+    closedBy.get(k).push(r);
+  }
+  const closed = [...closedBy.values()].flatMap((list) => list.sort(byTime("closed")).slice(-HIST_MAX));
   const keep = new Set([...open, ...closed].map((r) => r.id));
   const trades = all.filter((r) => keep.has(r.id)).sort(byTime("added"));
   const gone = all.filter((r) => r.del).map(({ id, upd }) => ({ id, upd })).sort(byTime("upd")).slice(-GONE_MAX);

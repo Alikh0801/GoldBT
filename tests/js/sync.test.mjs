@@ -176,3 +176,40 @@ test("yalnız POST", async () => {
   const r = await handler.fetch(new Request("https://x/api/sync"));
   assert.equal(r.status, 405);
 });
+
+// ---------- alətlər: hər əməliyyat öz alətini daşıyır ----------
+const E = (id, extra = {}) => T(id, { pair: "eurusd", entry: 1.085, sl: 1.082, tp: 1.091, risk0: 0.003, ...extra });
+
+test("əməliyyatın aləti saxlanır; yanlış yazılmış alət qəbul edilmir", async () => {
+  const r = await (await post({ code: CODE, doc: { trades: [E("eur01"), T("xau01", { pair: "xauusd" }), T("old01"), T("bad01", { pair: "EUR/USD" })] } })).json();
+  const by = Object.fromEntries(r.doc.trades.map((t) => [t.id, t.pair]));
+  assert.deepEqual(by, { eur01: "eurusd", xau01: "xauusd", old01: null, bad01: null });
+  assert.equal(r.doc.trades.find((t) => t.id === "eur01").entry, 1.085);
+});
+
+test("köhnə sayt əməliyyatı alətsiz göndərsə, alət əvvəlki variantdan qalır", async () => {
+  await post({ code: CODE, doc: { trades: [E("eur02", { upd: "2026-12-14T10:00:00.000Z" })] } });
+  // Köhnə səhifə əməliyyatı bağlayır (daha yeni), amma pair sahəsini bilmir.
+  const legacy = { ...E("eur02"), closed: "2026-12-14T12:00:00.000Z", exit: 1.09, upd: "2026-12-14T12:00:00.000Z" };
+  delete legacy.pair;
+  const r = await (await post({ code: CODE, doc: { trades: [legacy] } })).json();
+  const t = r.doc.trades.find((x) => x.id === "eur02");
+  assert.equal(t.pair, "eurusd");
+  assert.equal(t.exit, 1.09);
+  // Birləşdirmə tərəflərin sırasından asılı deyil.
+  const a = cleanDoc({ trades: [E("eur03", { upd: "2026-12-14T10:00:00.000Z" })] });
+  const b = cleanDoc({ trades: [{ ...T("eur03"), upd: "2026-12-14T11:00:00.000Z" }] });
+  assert.deepEqual(mergeDocs(a, b), mergeDocs(b, a));
+  assert.equal(mergeDocs(a, b).trades[0].pair, "eurusd");
+});
+
+test("tarixçə həddi hər alət üçün ayrıdır", async () => {
+  const closed = (mk, prefix) => Array.from({ length: HIST_MAX + 3 }, (_, i) => mk(`${prefix}${String(i).padStart(4, "0")}`, {
+    closed: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(), exit: prefix === "e" ? 1.09 : 3710,
+  }));
+  const doc = cleanDoc({ trades: [...closed(E, "e"), ...closed(T, "x")] });
+  const merged = mergeDocs(emptyDoc(), doc);
+  const count = (p) => merged.trades.filter((t) => t.closed && (t.pair || "xauusd") === p).length;
+  assert.equal(count("eurusd"), HIST_MAX);
+  assert.equal(count("xauusd"), HIST_MAX);
+});

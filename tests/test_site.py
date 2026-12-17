@@ -60,8 +60,15 @@ def test_build_site_writes_valid_json(tmp_path):
     assert '"rsi"' in (site / "api" / "_sync.js").read_text(encoding="utf-8")
     assert "RSI 14</dt>" in html
     assert re.search(r'<section[^>]*id="ai-block"[^>]*hidden', html)
-    # Hesab 1:300: leverec yalnız marjanı dəyişir; zərər/mənfəət 0.01 lot üçündür.
-    assert "const LEVERAGE = 300;" in app and "margin: T.entry / LEVERAGE" in app and "Hesab 1:300" in html
+    # Hesab 1:300: leverec yalnız marjanı dəyişir; zərər/mənfəət 0.01 lot üçündür (lotdakı vahid alətdən gəlir).
+    assert "const LEVERAGE = 300;" in app and "margin: (T.entry * UNIT) / LEVERAGE" in app and "Hesab 1:300" in html
+    assert "UNIT = INST.lot_size / 100;" in app
+    # Bir sayt, bir neçə alət: başlıqda seçim, data alətin qovluğundan, başqa alətin datası göstərilmir.
+    assert 'id="pairs"' in html and "function renderPairs" in app and 'getJSON("data/instruments.json")' in app
+    assert "`data/${inst.key}/`" in app and "function dataProblem" in app and "api/live?pair=${PAIR}" in app
+    assert "JSON.stringify({ code, pair: PAIR })" in app
+    # Əməliyyat alətini daşıyır və yalnız öz alətinin səhifəsində görünür.
+    assert "pair: PAIR, entry: D.entry" in app and "S.trades.filter((t) => t.pair === PAIR)" in app
     # Stopdan sonrakı fasilə: ideya gizlədilmir, kartda xəbərdarlıq və yoxlama siyahısında şərt olur.
     assert "function pauseNote" in app and "s.paused_until ? pauseNote(s)" in app and "Stopdan sonrakı fasilədədir" in app
     # Bazar sakitdirsə (min_atr_rank) Intraday ideyası verilmir: səbəbi İdeyalar bölməsində yazılır.
@@ -72,7 +79,7 @@ def test_build_site_writes_valid_json(tmp_path):
     assert html.index('id="h-horizons"') < html.index('role="tablist"') < html.index('id="h-chart"')
     assert html.index("<header") < html.index("</header>") < html.index('role="tablist"')
     assert 'id="chart-ideas"' in html and 'id="ideas-count"' in html
-    data = json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))
+    data = json.loads((site / "data" / "xauusd" / "latest.json").read_text(encoding="utf-8"))
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
     assert data["setup_rules"]["by_horizon"]["intraday"]["min_atr_rank"] == 0.3
@@ -84,7 +91,7 @@ def test_build_site_writes_valid_json(tmp_path):
     for s in data["setups"]:
         assert isinstance(s["tf_confirms"], bool) and s["fund_agrees"] in (True, False, None)
 
-    c = json.loads((site / "data" / "candles.json").read_text(encoding="utf-8"))
+    c = json.loads((site / "data" / "xauusd" / "candles.json").read_text(encoding="utf-8"))
     h4 = c["H4"]
     assert len(h4["t"]) == len(h4["c"]) == len(h4["ema200"]) <= 300
     assert h4["t"] == sorted(set(h4["t"]))  # qrafik üçün artan və təkrarsız
@@ -129,7 +136,7 @@ def test_full_run_without_telegram_secrets_does_not_fail(tmp_path, monkeypatch):
     rc = main(["analyze", "--mode", "full", "--offline", "--no-ai",
                "--out", str(tmp_path / "out"), "--state", str(tmp_path / "s.json")])
     assert rc == 0
-    assert (tmp_path / "out" / "site" / "data" / "latest.json").exists()
+    assert (tmp_path / "out" / "site" / "data" / "xauusd" / "latest.json").exists()
     assert (tmp_path / "out" / "deploy.flag").exists()
 
 
@@ -147,9 +154,9 @@ def test_forming_bars_and_journal_files(tmp_path):
     latest = latest_payload(ctx, cfg, None, None)
     site = build_site(tmp_path / "site", latest, candles, [], journal=journal_payload([], cfg),
                       backtest={"generated_utc": "2026-12-14T08:00:00Z", "calibration": [], "simulation": []})
-    j = json.loads((site / "data" / "journal.json").read_text(encoding="utf-8"))
+    j = json.loads((site / "data" / "xauusd" / "journal.json").read_text(encoding="utf-8"))
     assert j["entries"] == [] and j["stats"]["all"]["closed"] == 0
-    assert json.loads((site / "data" / "backtest.json").read_text(encoding="utf-8"))["simulation"] == []
+    assert json.loads((site / "data" / "xauusd" / "backtest.json").read_text(encoding="utf-8"))["simulation"] == []
     assert (site / "api" / "live.js").exists()
 
 

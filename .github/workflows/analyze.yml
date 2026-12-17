@@ -1,4 +1,6 @@
-# XAUUSD texniki + fundamental analiz -> Vercel saytı + Telegram bildirişləri.
+# XAUUSD / EUR/USD texniki + fundamental analiz -> Vercel saytı + Telegram bildirişləri.
+# Hər keçid bir aləti analiz edir (pair). Sayt bütövlükdə yerləşdirilir: digər alətin son datası canlı
+# saytdan dəyişmədən götürülür; alınmasa sayt yerləşdirilmir (köhnəsi qalır).
 # Secret-lər (Settings -> Secrets and variables -> Actions):
 #   TWELVEDATA_API_KEY  — mütləq
 #   VERCEL_TOKEN        — sayt üçün (yoxdursa sayt yerləşdirilmir). TWELVEDATA_API_KEY saytın canlı
@@ -9,12 +11,19 @@
 #                         "Actions: Read and write" icazəli fine-grained token və düymənin kodu.
 #                         Hər ikisi yalnız saytın serverinə (api/analyze) ötürülür, brauzerə düşmür.
 name: XAUUSD analiz
+# Saytdakı "Yeni analiz et" işin adından hansı alətin analiz olunduğunu oxuyur.
+run-name: "Analiz ${{ inputs.pair || 'xauusd' }}"
 
 # Analiz özü (cədvəllə) başlamır: saytdakı "Yeni analiz et" düyməsi və ya Actions-dakı
 # "Run workflow" ilə başladılır.
 on:
   workflow_dispatch:
     inputs:
+      pair:
+        description: "Alət: xauusd (qızıl) və ya eurusd"
+        type: choice
+        options: [xauusd, eurusd]
+        default: xauusd
       mode:
         description: "full = tam analiz (AI şərhi + sayt + qısa Telegram xülasəsi); auto = Telegram yalnız dəyişiklik olanda"
         type: choice
@@ -63,7 +72,8 @@ jobs:
         env:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
           MAX_AGE: ${{ inputs.backtest && '0' || '7' }}
-        run: python -m goldbt backtest --max-age-days "$MAX_AGE"
+          PAIR: ${{ inputs.pair || 'xauusd' }}
+        run: python -m goldbt backtest --pair "$PAIR" --max-age-days "$MAX_AGE"
 
       - name: Analiz, sayt və Telegram
         env:
@@ -72,7 +82,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODE: ${{ inputs.mode || 'full' }}
-        run: python -m goldbt analyze --mode "$MODE"
+          PAIR: ${{ inputs.pair || 'xauusd' }}
+        run: python -m goldbt analyze --pair "$PAIR" --mode "$MODE"
 
       - name: Hesabat xülasəsi
         if: always()
@@ -102,7 +113,7 @@ jobs:
           npx --yes vercel@69 deploy out/site --prod --yes --token "$VERCEL_TOKEN" "${args[@]}"
 
       - name: Vəziyyəti saxla
-        if: always() && hashFiles('state/state.json') != ''
+        if: always() && hashFiles('state/*.json') != ''
         uses: actions/cache/save@v4
         with:
           path: state

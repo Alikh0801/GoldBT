@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from goldbt.instrument import px
+
 from goldbt.technical import indicators as ind
 from goldbt.technical import structure as st
 
@@ -219,13 +221,13 @@ def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnaly
         metrics={
             "rsi": round(rsi_v, 1),
             "adx": round(adx_v, 1) if np.isfinite(adx_v) else None,
-            "atr": round(atr_v, 2),
+            "atr": px(atr_v),
             "atr_pct": round(100 * atr_v / c, 3),
             "atr_rank": atr_rank_of(100 * a / close),
-            "ema20": round(e20, 2),
-            "ema50": round(e50, 2),
-            "ema200": round(e200, 2) if np.isfinite(e200) else None,
-            "supertrend": round(_last(stt["line"]), 2),
+            "ema20": px(e20),
+            "ema50": px(e50),
+            "ema200": px(e200) if np.isfinite(e200) else None,
+            "supertrend": px(_last(stt["line"])),
             "bb_width_pctile": None if math.isnan(width_pct) else round(width_pct, 2),
             "squeeze": squeeze,
         },

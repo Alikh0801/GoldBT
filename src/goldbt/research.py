@@ -6,7 +6,7 @@ filtrləri: ideyanın yarandığı saat, giriş TF-in ADX-i və ATR səviyyəsi)
 Hər variant canlı botun eyni kodu (build_setups + setup.by_horizon) və jurnalın eyni hesab
 qaydası ilə yoxlanılır. Seçim qaydası: variantlar dövrün birinci yarısında (A) sıralanır,
 ikinci yarı (B) yoxlama üçündür. A-da seçilib B-də də müsbət qalan variant təsadüfi deyil.
-Spred və komissiya: hər ideyadan COST dollar çıxılır (R ilə: COST / risk).
+Spred və komissiya: hər ideyadan alətin xərci çıxılır (instrument.cost; R ilə: xərc / risk).
 
 Çıxış yalnız yekun rəqəmlərdir (cədvəllər); qiymət datası çap olunmur.
 """
@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from goldbt import instrument
 from goldbt.backtest import WARMUP, WINDOW, asof, bar_ends, load_frames, rolling
 from goldbt.config import Config, Horizon
 from goldbt.data.candles import TF_PERIOD
@@ -35,7 +36,6 @@ from goldbt.technical.setup import build_setups, cooldown_blocks
 log = logging.getLogger(__name__)
 
 PAGES = {"15min": 4, "1h": 3, "1day": 1}   # 5000 barlıq səhifələr: ~7 ay M15, ~2.4 il H1, ~19 il D1
-COST = 0.40                                 # bir ideya üçün spred + komissiya, $/unsiya
 TRACK = {"intraday": "M15", "swing": "H1"}
 COOLDOWN_BARS = 6                           # stopdan sonra eyni istiqamətdə yeni ideyaya qədər setup-TF barı
 MIN_TRADES = (25, 15)                       # sıralamaya düşmək üçün A və B-də ən az ideya
@@ -78,8 +78,12 @@ def fetch_long(client, symbol: str, interval: str, pages: int) -> pd.DataFrame:
 
 def load_raw(cfg: Config, cache: Path | None, max_age_h: float = 72) -> dict[str, pd.DataFrame]:
     if cache and cache.exists() and time.time() - cache.stat().st_mtime < max_age_h * 3600:
-        log.info("Data keşdən: %s", cache)
-        return pd.read_pickle(cache)
+        raw = pd.read_pickle(cache)
+        lo, hi = cfg.instrument.price_range
+        if all(not df.empty and lo <= float(df["close"].iloc[-1]) <= hi for df in raw.values()):
+            log.info("Data keşdən: %s", cache)
+            return raw
+        log.warning("Keşdəki data %s-ə aid deyil (qiymət aralığı): yenidən çəkilir", cfg.symbol)
     if not cfg.twelvedata_key:
         raise SystemExit("TWELVEDATA_API_KEY təyin edilməyib")
     client = TwelveDataClient(cfg.twelvedata_key, cfg.request_interval_sec)
@@ -176,7 +180,8 @@ def run_variant(points: list[Point], cfg: Config, h: Horizon, track: pd.DataFram
 
 
 # ---------- ölçü ----------
-def measure(entries: list[dict], split: pd.Timestamp, months: float, cost: float = COST) -> dict:
+def measure(entries: list[dict], split: pd.Timestamp, months: float, cost: float | None = None) -> dict:
+    cost = instrument.COST if cost is None else cost
     closed = sorted((e for e in entries if e["status"] == "closed" and e.get("result_r") is not None),
                     key=lambda e: e["closed_at"])
     net = np.array([e["result_r"] - cost / e["risk"] for e in closed])
@@ -287,7 +292,7 @@ def run_research(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
     rolls = build_rolls(frames, window, warmup)
     horizons = {h.key: h for h in cfg.horizons}
     max_hours = {**MAX_HOURS, **(cfg.journal.get("max_hours") or {})}
-    out = {"generated_utc": iso(now), "cost": COST, "study": study,
+    out = {"generated_utc": iso(now), "cost": instrument.COST, "study": study,
            "data": {tf: {"from": iso(df.index[0]), "to": iso(df.index[-1]), "bars": int(len(df))}
                     for tf, df in frames.items() if len(df)},
            "horizons": []}

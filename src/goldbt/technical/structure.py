@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from goldbt.instrument import px
+
 
 @dataclass
 class Swing:
@@ -76,8 +78,8 @@ def sr_levels(swings: list[Swing], price: float, atr_value: float, max_levels: i
     support = sorted([lv for lv in levels if lv[0] < price], key=lambda x: price - x[0])[:max_levels]
     resistance = sorted([lv for lv in levels if lv[0] > price], key=lambda x: x[0] - price)[:max_levels]
     return {
-        "support": [{"price": round(p, 2), "touches": t} for p, t in support],
-        "resistance": [{"price": round(p, 2), "touches": t} for p, t in resistance],
+        "support": [{"price": px(p), "touches": t} for p, t in support],
+        "resistance": [{"price": px(p), "touches": t} for p, t in resistance],
     }
 
 
@@ -101,9 +103,9 @@ def fibonacci(swings: list[Swing], price: float) -> dict | None:
         depth = (price - lo.price) / rng
     return {
         "direction": "yüksəliş dalğası" if up_leg else "eniş dalğası",
-        "swing_high": round(hi.price, 2),
-        "swing_low": round(lo.price, 2),
-        "levels": {f"{r:.3f}": round(v, 2) for r, v in levels.items()},
+        "swing_high": px(hi.price),
+        "swing_low": px(lo.price),
+        "levels": {f"{r:.3f}": px(v) for r, v in levels.items()},
         "depth": round(float(depth), 3),
     }
 

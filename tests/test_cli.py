@@ -58,13 +58,14 @@ def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
         return ctx
 
     monkeypatch.setattr(cli, "run_analysis", fake_run)
-    monkeypatch.setattr(cli, "restore_from_site", lambda prev, url: prev)
+    monkeypatch.setattr(cli, "restore_from_site", lambda prev, url, pair: prev)
+    monkeypatch.setattr(cli, "carry_over", lambda *a, **k: {})
     rc = main(["analyze", "--mode", "print", "--no-ai", "--no-send",
                "--out", str(tmp_path / "out"), "--state", str(state_path)])
     assert rc == 0
     assert seen["cache"] == old
     assert json.loads(state_path.read_text(encoding="utf-8"))["calendar"] == new
-    latest = json.loads((tmp_path / "out" / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
+    latest = json.loads((tmp_path / "out" / "site" / "data" / "xauusd" / "latest.json").read_text(encoding="utf-8"))
     assert latest["fundamental"]["calendar_note"] == "nüsxə göstərilir"
 
 
@@ -92,11 +93,12 @@ def test_idea_after_stop(tmp_path, monkeypatch, mode):
     state_path.write_text(json.dumps({"journal": journal}), encoding="utf-8")
     monkeypatch.setattr(cli, "run_analysis", lambda *a, **k: run_analysis(
         cfg, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True))
-    monkeypatch.setattr(cli, "restore_from_site", lambda prev, url: prev)
+    monkeypatch.setattr(cli, "restore_from_site", lambda prev, url, pair: prev)
+    monkeypatch.setattr(cli, "carry_over", lambda *a, **k: {})
     monkeypatch.setattr(cli, "cooldown_blocks", lambda c: mode == "block")
     assert main(["analyze", "--mode", "print", "--no-ai", "--no-send",
                  "--out", str(tmp_path / "out"), "--state", str(state_path)]) == 0
-    latest = json.loads((tmp_path / "out" / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
+    latest = json.loads((tmp_path / "out" / "site" / "data" / "xauusd" / "latest.json").read_text(encoding="utf-8"))
     key = f"{s.horizon_key}:{s.direction}"
     shown = {f"{x['horizon_key']}:{x['direction']}": x for x in latest["setups"]}
     assert [(p["horizon_key"], p["direction"], p["blocks"]) for p in latest["paused"]] == [

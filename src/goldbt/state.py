@@ -5,6 +5,28 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+STATE_DIR = Path("state")
+LEGACY_STATE = STATE_DIR / "state.json"   # yalnız qızıl olanda vəziyyət bu faylda idi
+
+
+def state_path(pair: str, state_dir: str | Path = STATE_DIR) -> Path:
+    """Hər alətin öz vəziyyəti: state/<açar>.json."""
+    return Path(state_dir) / f"{pair}.json"
+
+
+def load_pair_state(pair: str, path: str | Path | None = None) -> tuple[dict, Path]:
+    """Alətin vəziyyəti və yazılacağı fayl. Qızılın köhnə state/state.json faylı bir dəfə köçürülür."""
+    p = Path(path) if path else state_path(pair)
+    if path is None and pair == "xauusd" and not p.exists() and LEGACY_STATE.exists():
+        return load_state(LEGACY_STATE), p
+    return load_state(p), p
+
+
+def save_pair_state(pair: str, path: Path, state: dict) -> None:
+    save_state(path, state)
+    if pair == "xauusd" and path == state_path(pair) and LEGACY_STATE.exists():
+        LEGACY_STATE.unlink()  # köçürmə bitdi: köhnə fayl keşdə qalmasın
+
 
 def load_state(path: str | Path) -> dict:
     p = Path(path)
@@ -43,9 +65,10 @@ def alert_reasons(prev: dict, bias_label: str, keys: set[str], cfg_alerts: dict,
     return reasons, new_keys
 
 
-def restore_from_site(prev: dict, site_url: str | None, timeout: float = 15) -> dict:
+def restore_from_site(prev: dict, site_url: str | None, pair: str = "xauusd", timeout: float = 15) -> dict:
     """Keşdə vəziyyət itibsə (GitHub keşi 7 gün istifadə olunmayanda silinir), jurnal, tarixçə
-    və backtest canlı saytdakı son nüsxədən bərpa olunur."""
+    və backtest canlı saytdakı son nüsxədən (data/<açar>/) bərpa olunur. Qızıl üçün köhnə quruluş
+    (data/*.json) da yoxlanılır."""
     wanted = {"journal": "journal.json", "history": "history.json", "backtest": "backtest.json"}
     missing = {k: f for k, f in wanted.items() if k not in prev}
     if not site_url or not missing:
@@ -56,9 +79,13 @@ def restore_from_site(prev: dict, site_url: str | None, timeout: float = 15) -> 
 
     log = logging.getLogger(__name__)
     out = dict(prev)
+    paths = [f"data/{pair}/"] + (["data/"] if pair == "xauusd" else [])
     for key, name in missing.items():
         try:
-            resp = requests.get(f"{site_url}/data/{name}", timeout=timeout)
+            for prefix in paths:
+                resp = requests.get(f"{site_url}/{prefix}{name}", timeout=timeout)
+                if resp.status_code != 404:
+                    break
             if resp.status_code != 200:
                 continue
             data = resp.json()

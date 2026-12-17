@@ -1,4 +1,5 @@
-/* GoldBT paneli: data/latest.json, candles.json, history.json oxuyur və göstərir. */
+/* GoldBT paneli: data/instruments.json-dan alətləri, data/<alət>/latest.json, candles.json, history.json-dan
+   seçilmiş alətin analizini oxuyur və göstərir. */
 (() => {
   "use strict";
 
@@ -22,12 +23,55 @@
     view: "bot", tvKey: null, panel: null,
     live: null, liveBars: null, liveTimer: null, tradeLines: [],
   };
-  // İkinci görünüş: TradingView vidceti (öz alətləri ilə). Botun xətləri öz qrafikimizdədir.
-  const TV_SYMBOL = "OANDA:XAUUSD";
+  // İkinci görünüş: TradingView vidceti (öz alətləri ilə). Botun xətləri öz qrafikimizdədir. Simvol alətdən gəlir.
   const TV_INTERVAL = { M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "D", W1: "W", MN: "M" };
   try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
   // "Mənim əməliyyatlarım": istifadəçinin öz əməliyyatları (bindTrade yaddaşdan oxuyur).
   Object.assign(S, { trades: [], gone: [], selTrade: null, draft: null, draftSeed: null, closing: null, histAll: false });
+
+  // ---------- alət (cüt) ----------
+  // Sayt bir neçə aləti göstərir, amma hər dəfə yalnız birini: seçilmiş alətin datası, canlı qiyməti və əməliyyatları.
+  // Alət dəyişəndə səhifə yenidən yüklənir: bir alətin qrafiki, taymerləri və rəqəmləri digərinə qarışmır.
+  const PAIR_KEY = "goldbt.pair";
+  const PAIR_RE = /^[a-z]{6}$/;
+  const LEGACY_PAIR = "xauusd"; // alət sahəsi olmayan köhnə əməliyyatlar qızıldır (sayt əvvəl yalnız onu göstərirdi)
+  // data/instruments.json alınmasa: yalnız qızıl, köhnə data yolu ilə.
+  const FALLBACK = {
+    key: "xauusd", name: "XAUUSD", title: "Qızıl", digits: 2, lot_size: 100, unit: "unsiya", symbol: "XAU/USD",
+    price_range: [500, 20000], calendar_countries: ["USD"], tradingview: "OANDA:XAUUSD", fundamentals: "gold",
+  };
+  const COUNTRY = {
+    USD: "ABŞ", EUR: "Avrozona", GBP: "Böyük Britaniya", JPY: "Yaponiya", CHF: "İsveçrə",
+    CAD: "Kanada", AUD: "Avstraliya", NZD: "Yeni Zelandiya", CNY: "Çin",
+  };
+  let INST = FALLBACK;   // seçilmiş alət
+  let PAIR = INST.key;
+  let PAIRS = [FALLBACK];
+  let DATA = "data/";    // seçilmiş alətin data qovluğu
+  let DIGITS = 2;        // qiymətin onluq rəqəmləri
+  let CENT = 0.005;      // bundan kiçik qiymət fərqi sıfır sayılır (yarım ən kiçik addım)
+  let PIP = null;        // valyuta cütündə məsafələr pip-lə (1 pip = 0.0001); qızılda dollarla
+  let UNIT = 1;          // 0.01 lotda neçə vahid var: qızıl 1 unsiya, EUR/USD 1000 avro
+  const validInst = (p) => Boolean(p && typeof p === "object" && PAIR_RE.test(p.key) && typeof p.name === "string"
+    && Number.isInteger(p.digits) && p.digits >= 0 && p.digits <= 6 && typeof p.lot_size === "number" && p.lot_size > 0
+    && Array.isArray(p.price_range) && p.price_range.length === 2 && p.price_range.every((x) => typeof x === "number" && x > 0));
+  function setInstrument(inst, base) {
+    INST = { ...FALLBACK, symbol: null, ...inst };
+    PAIR = INST.key;
+    DATA = base;
+    DIGITS = INST.digits;
+    CENT = 0.5 / 10 ** DIGITS;
+    PIP = DIGITS >= 4 ? 10 ** -(DIGITS - 1) : null;
+    UNIT = INST.lot_size / 100;
+  }
+  const inRange = (x) => typeof x === "number" && Number.isFinite(x) && x >= INST.price_range[0] && x <= INST.price_range[1];
+  const pairName = (key) => { const p = PAIRS.find((x) => x.key === key); return p ? p.symbol || p.name : String(key || "").toUpperCase(); };
+  const regions = () => {
+    const list = (INST.calendar_countries || ["USD"]).map((c) => COUNTRY[c] || c);
+    return list.length > 1 ? `${list.slice(0, -1).join(", ")} və ${list[list.length - 1]}` : list[0];
+  };
+  // Bir neçə ölkənin xəbəri göstərilirsə, hansı ölkəyə aid olduğu yazılır.
+  const evTitle = (e) => ((INST.calendar_countries || []).length > 1 && e.country ? `${e.country} ${e.title}` : e.title);
 
   // ---------- kiçik köməkçilər ----------
   const $ = (id) => document.getElementById(id);
@@ -49,8 +93,14 @@
   const fill = (el, ...kids) => { el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false)); };
 
   const isNum = (x) => typeof x === "number" && Number.isFinite(x);
-  const px = (x) => (isNum(x) ? x.toFixed(2) : "—");
+  const px = (x) => (isNum(x) ? x.toFixed(DIGITS) : "—");
   const signed = (x, nd = 0) => (isNum(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(nd) : "—");
+  // Qiymət fərqi pulla: 0.01 lot üçün dollar (qızıl: 1 unsiya, EUR/USD: 1000 avro).
+  const usd = (d) => (isNum(d) ? (d * UNIT).toFixed(2) : "—");
+  const usdSigned = (d) => signed(isNum(d) ? d * UNIT : d, 2);
+  // Qiymət məsafəsi: valyuta cütündə pip, qızılda unsiya başına dollar.
+  const dist = (d) => (PIP ? `${isNum(d) ? (d / PIP).toFixed(1) : "—"} pip` : `${px(d)}$`);
+  const priceFormat = () => ({ type: "price", precision: DIGITS, minMove: 1 / 10 ** DIGITS });
   const pct = (x) => (isNum(x) ? Math.round(x * 100) + "%" : "—");
   const tone = (score, thr = 15) => (!isNum(score) ? "is-neutral" : score >= thr ? "is-buy" : score <= -thr ? "is-sell" : "is-neutral");
 
@@ -108,6 +158,75 @@
     if (!r.ok) throw new Error(`${path}: ${r.status}`);
     return r.json();
   }
+  // Seçilmiş alətin faylı; yoxdursa (alət hələ analiz olunmayıb) null.
+  async function getData(name) {
+    const r = await fetch(DATA + name, { cache: "no-store" });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`${DATA}${name}: ${r.status}`);
+    return r.json();
+  }
+
+  // ---------- alət seçimi ----------
+  // Ünvandakı ?pair=, sonra bu brauzerdə son baxılan alət, sonra standart. Siyahıda olmayan dəyər qəbul edilmir.
+  async function boot() {
+    let index = null;
+    try { index = await getJSON("data/instruments.json"); } catch (err) { console.warn(err); }
+    const list = index && Array.isArray(index.pairs) ? index.pairs.filter(validInst) : [];
+    if (list.length) PAIRS = list;
+    const url = new URL(location.href);
+    const asked = url.searchParams.get("pair");
+    let saved = null;
+    try { saved = localStorage.getItem(PAIR_KEY); } catch { /* yaddaş bağlıdır */ }
+    const pick = (k) => (k ? PAIRS.find((x) => x.key === k) : null);
+    const inst = pick(asked) || pick(saved) || pick(index && index.default) || PAIRS[0];
+    // Siyahı alınmayıbsa köhnə quruluş: yalnız qızıl, data/ qovluğunun özündə.
+    setInstrument(inst, list.length ? `data/${inst.key}/` : "data/");
+    if (asked && asked !== PAIR) { url.searchParams.delete("pair"); history.replaceState(null, "", url); }
+    try { localStorage.setItem(PAIR_KEY, PAIR); } catch { /* yaddaş bağlıdır */ }
+    renderInstrument();
+    renderPairs();
+  }
+  function pairUrl(key) {
+    const url = new URL(location.href);
+    url.searchParams.set("pair", key);
+    return url.pathname + url.search + url.hash;
+  }
+  // Başlıqdakı alət seçimi: keçid səhifəni yenidən yükləyir (yeni vərəqdə də açmaq olar).
+  function renderPairs() {
+    const nav = $("pairs");
+    nav.hidden = PAIRS.length < 2;
+    fill(nav, PAIRS.map((x) => h("a", {
+      class: "pairs__item", href: pairUrl(x.key), "aria-current": x.key === PAIR ? "page" : null,
+      onclick: (e) => {
+        if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (x.key !== PAIR) location.assign(pairUrl(x.key)); // # və taymfreym saxlanır
+      },
+    }, h("span", { class: "pairs__name" }, x.symbol || x.name), h("span", { class: "pairs__sub" }, x.title || ""))));
+  }
+  // Səhifədəki alətə bağlı yazılar.
+  function renderInstrument() {
+    const name = INST.symbol || INST.name;
+    document.title = `GoldBT: ${INST.name} analizi`;
+    document.documentElement.dataset.metal = PAIR === "xauusd" ? "gold" : "silver";
+    $("ingot-stamp").textContent = name;
+    if (!S.latest) $("ingot-price").textContent = PAIR === "xauusd" ? "0000.00" : (0).toFixed(DIGITS);
+    $("tv-symbol").textContent = INST.tradingview;
+    $("cal-title").textContent = `${regions()} üzrə yüksək təsirli xəbərlər`;
+    $("howto-news").textContent = `Yaxın saatlarda ${regions()} üzrə yüksək təsirli xəbər varsa, xəbərdən əvvəl girməyin. ` +
+      `${PAIR === "xauusd" ? "Qızıl" : "Məzənnə"} xəbər anında kəskin tərpənir.`;
+    $("mt-units").textContent = PIP
+      ? `Məbləğlər 0.01 lot (${UNIT} ${INST.unit}) üçündür, dollarla; məsafələr pip-lədir (1 pip = ${PIP.toFixed(DIGITS - 1)}).`
+      : `Məbləğlər ${UNIT} ${INST.unit}, yəni 0.01 lot üçündür.`;
+  }
+  // Formadakı nümunə rəqəmlər cari qiymətə yaxın olsun.
+  function renderPlaceholders() {
+    const p = S.latest.price;
+    const ex = (k) => `məs. ${px(Number((p * k).toFixed(DIGITS)))}`;
+    $("mt-entry").placeholder = ex(1);
+    $("mt-sl").placeholder = ex(0.997);
+    $("mt-tp").placeholder = ex(1.008);
+  }
 
   // ---------- status ----------
   function renderStatus() {
@@ -138,12 +257,14 @@
     $("bias-scale").setAttribute("aria-label", `Ümumi bal ${signed(L.bias.score)} (−100 ilə +100 arası)`);
 
     const f = L.fundamental;
+    // Fundamental bal yoxdursa (data alınmayıb və ya alət üçün hesablanmır), ümumi bal yalnız texnikidir.
+    const fund = isNum(f.score);
     const parts = [
       h("div", {}, h("dt", {}, "Ümumi bal"), h("dd", { class: tone(L.bias.score) }, signed(L.bias.score))),
-      h("div", {}, h("dt", {}, `Texniki, ${Math.round(L.blend.technical * 100)}% pay`),
+      h("div", {}, h("dt", {}, `Texniki, ${fund ? Math.round(L.blend.technical * 100) : 100}% pay`),
         h("dd", {}, signed(L.technical.score), h("small", {}, `uyğunluq ${pct(L.technical.alignment)}`))),
-      h("div", {}, h("dt", {}, `Fundamental, ${Math.round(L.blend.fundamental * 100)}% pay`),
-        h("dd", {}, isNum(f.score) ? signed(f.score) : "—", h("small", {}, isNum(f.score) ? f.label : "data yoxdur"))),
+      h("div", {}, h("dt", {}, fund ? `Fundamental, ${Math.round(L.blend.fundamental * 100)}% pay` : "Fundamental"),
+        h("dd", {}, fund ? signed(f.score) : "—", h("small", {}, fund ? f.label : f.note ? (f.label || "hesablanmır").toLowerCase() : "data yoxdur"))),
     ];
     fill($("verdict-parts"), parts);
 
@@ -183,10 +304,14 @@
   async function pollLive() {
     if (document.hidden || !S.latest || !S.latest.market_open) return;
     try {
-      const r = await fetch("api/live");
+      const r = await fetch(`api/live?pair=${PAIR}`);
       if (!r.ok) throw new Error(`api/live: ${r.status}`);
-      S.live = await r.json();
-      if (S.live.ok && S.live.bars && S.live.bars.t.length) S.liveBars = S.live.bars;
+      const b = await r.json();
+      // Cavab başqa alətə aiddirsə və ya qiymət alətin aralığından kənardadırsa, göstərilmir.
+      if (b.pair !== PAIR) throw new Error(`api/live: ${PAIR} gözlənilirdi, ${b.pair} gəldi`);
+      if (b.ok && b.bars && b.bars.c && b.bars.c.length && !b.bars.c.every(inRange)) throw new Error("api/live: qiymət aralıqdan kənardadır");
+      S.live = b;
+      if (b.ok && b.bars && b.bars.t.length) S.liveBars = b.bars;
     } catch (err) {
       S.live = false;
       console.warn(err);
@@ -234,7 +359,10 @@
     btn.textContent = R.phase === "running" ? "Analiz gedir…" : R.phase === "sending" ? "Başladılır…" : "Yeni analiz et";
     $("run-code").hidden = R.phase !== "asking";
     let msg = R.msg || "";
-    if (R.phase === "running") {
+    if (R.phase === "running" && R.pair !== PAIR) {
+      // Analizlər növbə ilə gedir: başqa alətin analizi bitməmiş bu alət üçün başlamaq olmur.
+      msg = `${pairName(R.pair)} analizi gedir: ${elapsed(Date.now() - R.since)} keçib. Bitəndən sonra ${INST.symbol || INST.name} üçün başlada bilərsiniz.`;
+    } else if (R.phase === "running") {
       msg = `Analiz gedir: ${elapsed(Date.now() - R.since)} keçib. Adətən 2–3 dəqiqə çəkir, hazır olanda səhifə özü yenilənəcək.`;
     } else if (!msg && R.phase === "asking") {
       msg = "Analiz kodunu yazın.";
@@ -242,6 +370,8 @@
       msg = NOT_CONFIGURED;
     } else if (!msg && L) {
       msg = `Son analiz ${ago(L.generated_utc)} (${when(L.generated_utc)}). Bot özü analiz etmir: yeni qiymətlərlə yeniləmək üçün düyməyə basın.`;
+    } else if (!msg && S.noData) {
+      msg = `${INST.symbol || INST.name} üçün hələ analiz yoxdur. İlk analizi başlatmaq üçün düyməyə basın: 2–3 dəqiqə çəkir.`;
     }
     const text = $("run-text");
     text.textContent = msg;
@@ -257,15 +387,16 @@
     S.run = { phase: "idle", msg, bad, good: !bad, until: Date.now() + RUN_NOTE_MS };
     renderRun();
   }
-  function watchRun(since) {
+  function watchRun(since, pair = PAIR) {
     stopRunTimers();
-    S.run = { phase: "running", since, base: S.latest ? S.latest.generated_utc : null };
+    S.run = { phase: "running", since, pair: pair || PAIR, base: S.latest ? S.latest.generated_utc : null };
     renderRun();
     S.runTimers = [setInterval(renderRun, 1000), setInterval(checkRun, RUN_POLL_MS)];
   }
   async function checkRun() {
     const R = S.run;
     if (R.phase !== "running") return stopRunTimers();
+    if (R.pair !== PAIR) return checkOtherRun(R);
     await load(false);
     if (S.run !== R) return;
     const L = S.latest;
@@ -277,13 +408,25 @@
       const st = await getJSON("api/analyze");
       const run = st.run;
       if (S.run === R && st.ok && run && run.status === "completed" && run.conclusion !== "success"
-          && Date.parse(run.created) >= R.since - 60000) {
+          && (!run.pair || run.pair === PAIR) && Date.parse(run.created) >= R.since - 60000) {
         return runNote("Analiz xəta ilə bitdi, sayt yenilənmədi. Bir az sonra yenidən basın; təkrarlansa, GitHub-da Actions bölməsindəki loga baxın.");
       }
     } catch { /* növbəti yoxlamada */ }
     if (S.run === R && Date.now() - R.since > RUN_TIMEOUT_MS) {
       runNote("Analiz gözləniləndən uzun çəkir. Bir neçə dəqiqə sonra səhifəni yeniləyin.");
     }
+  }
+  // Başqa alətin analizi gedir: bu səhifənin datası dəyişmir, yalnız onun bitdiyi gözlənilir.
+  async function checkOtherRun(R) {
+    try {
+      const st = await getJSON("api/analyze");
+      const run = st.run;
+      if (S.run !== R || !st.ok || !run) return;
+      if (!st.running || Date.parse(run.created) < R.since - 60000 || run.pair !== R.pair) {
+        return runNote(`${pairName(R.pair)} analizi bitdi. İndi ${INST.symbol || INST.name} üçün analiz başlada bilərsiniz.`, false);
+      }
+    } catch { /* növbəti yoxlamada */ }
+    if (S.run === R && Date.now() - R.since > RUN_TIMEOUT_MS) runNote("Analiz gözləniləndən uzun çəkir. Bir neçə dəqiqə sonra yenidən basın.");
   }
   // GitHub-ın status koduna görə tokendə nəyin düzəldilməli olduğu.
   function tokenMessage(code) {
@@ -305,7 +448,7 @@
     try {
       const r = await fetch("api/analyze", {
         method: "POST", cache: "no-store",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, pair: PAIR }),
       });
       b = await r.json();
     } catch {
@@ -314,7 +457,7 @@
     if (b.ok) {
       setCode(code);
       syncSoon();
-      return watchRun(Date.now());
+      return watchRun(Date.now(), b.pair);
     }
     if (b.reason === "bad_code") {
       setCode("");
@@ -329,7 +472,7 @@
       case "locked":
         return runNote(LOCKED);
       case "running":
-        return watchRun(Date.parse(b.started) || Date.now());
+        return watchRun(Date.parse(b.started) || Date.now(), b.pair);
       case "cooldown":
         return runNote(`Son analiz təzə başlayıb. ${Math.max(1, Math.ceil(b.retry_after / 60))} dəqiqə sonra yenidən basın.`);
       case "daily_limit":
@@ -347,7 +490,7 @@
     try {
       const st = await getJSON("api/analyze");
       S.runConfigured = st.configured !== false;
-      if (st.ok && st.running && st.run && S.run.phase === "idle") return watchRun(Date.parse(st.run.created) || Date.now());
+      if (st.ok && st.running && st.run && S.run.phase === "idle") return watchRun(Date.parse(st.run.created) || Date.now(), st.run.pair);
       if (!st.ok && st.reason === "token" && S.run.phase === "idle") {
         return runNote(tokenMessage(st.gh_status));
       }
@@ -427,7 +570,7 @@
     sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
     sc.async = true;
     sc.text = JSON.stringify({
-      autosize: true, symbol: TV_SYMBOL, interval: TV_INTERVAL[S.tf] || "60", timezone: tvTimezone(),
+      autosize: true, symbol: INST.tradingview, interval: TV_INTERVAL[S.tf] || "60", timezone: tvTimezone(),
       theme: "dark", style: "1", locale: "tr", backgroundColor: C.ledger, gridColor: "rgba(42, 58, 99, 0.45)",
       allow_symbol_change: false, hide_side_toolbar: true, calendar: false, save_image: false,
       support_host: "https://www.tradingview.com",
@@ -656,6 +799,7 @@
     S.chart.applyOptions({ layout: { panes: { separatorColor: C.rule, separatorHoverColor: alpha(C.pewter, 0.15), enableResize: false } } });
     const line = (color, width, extra = {}) => S.chart.addSeries(LC.LineSeries, {
       color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+      priceFormat: priceFormat(),
       autoscaleInfoProvider: () => null, // miqyas şamlara görə qurulur
       ...extra,
     });
@@ -670,7 +814,7 @@
     };
     S.series.candles = S.chart.addSeries(LC.CandlestickSeries, {
       upColor: C.buy, downColor: C.sell, wickUpColor: C.buy, wickDownColor: C.sell, borderVisible: false,
-      priceLineVisible: false, lastValueVisible: false,
+      priceLineVisible: false, lastValueVisible: false, priceFormat: priceFormat(),
       // Miqyas şamlara görə qurulur; əməliyyatınızın və ideyanın SL/TP1 xətləri də ekrana sığsın deyə daxil edilir.
       autoscaleInfoProvider: (orig) => {
         const r = orig();
@@ -907,7 +1051,7 @@
     const margin = Math.min(150, w * 0.18);
     const right = (margin * vis) / Math.max(1, w - margin);
     S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - vis), to: n - 1 + right });
-    $("chart").setAttribute("aria-label", `XAUUSD ${S.tf} şam qrafiki, son ${n} bar${S.series.rsi ? ", altında RSI 14" : ""}`);
+    $("chart").setAttribute("aria-label", `${INST.name} ${S.tf} şam qrafiki, son ${n} bar${S.series.rsi ? ", altında RSI 14" : ""}`);
 
     drawTrade();
   }
@@ -1119,7 +1263,8 @@
             h("div", {}, h("dt", {}, "Stop"), h("dd", { class: "is-sell" }, px(s.stop_loss))),
             h("div", {}, h("dt", {}, "TP1"), h("dd", { class: "is-buy" }, px(s.tp1))),
             h("div", {}, h("dt", {}, "TP2"), h("dd", { class: "is-buy" }, px(s.tp2))),
-            h("div", {}, h("dt", {}, "Risk, $/unsiya"), h("dd", {}, `${px(s.risk)}`, h("span", { class: "muted" }, ` 1:${rr}`)))),
+            h("div", {}, h("dt", {}, PIP ? "Risk, pip" : `Risk, $/${INST.unit}`),
+              h("dd", {}, PIP ? (s.risk / PIP).toFixed(1) : px(s.risk), h("span", { class: "muted" }, ` 1:${rr}`)))),
           track(s),
           s.paused_until ? pauseNote(s) : null,
           h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
@@ -1157,7 +1302,7 @@
       const parts = [`${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(p)}: `];
       if (toSL <= 0) parts.push("stop səviyyəsi keçilib.");
       else if (toTP <= 0) parts.push("TP1 səviyyəsi keçilib.");
-      else parts.push(`stopa ${px(toSL)}$, TP1-ə ${px(toTP)}$ qalır.`);
+      else parts.push(`stopa ${dist(toSL)}, TP1-ə ${dist(toTP)} qalır.`);
       el.textContent = parts.join("");
     }
     for (const el of document.querySelectorAll(".idea__help")) {
@@ -1184,19 +1329,19 @@
       const rr = Math.abs(s.tp2 - p) / risk;
       return {
         key: "away", cls: "is-warn", entry: edge,
-        head: `Qiymət zonadan ${px(gap)}$ ${long ? "yuxarı" : "aşağı"} gedib.`,
-        text: `İndi girsəniz, eyni stopla risk ${px(risk)}$, TP2-yə qədər 1:${rr.toFixed(1)} olur. ` +
+        head: `Qiymət zonadan ${dist(gap)} ${long ? "yuxarı" : "aşağı"} gedib.`,
+        text: `İndi girsəniz, eyni stopla risk ${dist(risk)}, TP2-yə qədər 1:${rr.toFixed(1)} olur. ` +
           `Qiymətin arxasınca qaçmayın: zonaya ${long ? "Buy" : "Sell"} Limit ${px(edge)} qoymaq və ya bir az sonra analizi yeniləmək olar.`,
       };
     }
     // Qiymət zonadan stopa tərəf çıxıb: limit order mənasızdır, hesab cari qiymətlədir.
     return {
       key: "against", cls: "is-warn", entry: p,
-      head: `Qiymət zonadan stopa tərəf ${px(gap)}$ çıxıb.`,
-      text: `Stopa ${px(toSL)}$ qalır. Bu, ideyanın zəiflədiyini göstərə bilər; analizi yeniləyib baxmaq daha ehtiyatlıdır.`,
+      head: `Qiymət zonadan stopa tərəf ${dist(gap)} çıxıb.`,
+      text: `Stopa ${dist(toSL)} qalır. Bu, ideyanın zəiflədiyini göstərə bilər; analizi yeniləyib baxmaq daha ehtiyatlıdır.`,
     };
   }
-  // Yaxın 4 saatda və ya son 30 dəqiqədə yüksək təsirli ABŞ xəbəri; təqvim alınmayıbsa undefined.
+  // Yaxın 4 saatda və ya son 30 dəqiqədə alətin ölkələri üzrə yüksək təsirli xəbər; təqvim alınmayıbsa undefined.
   function newsNear() {
     const f = S.latest.fundamental;
     if ((f.errors || []).some((e) => e.includes("təqvim"))) return undefined;
@@ -1212,13 +1357,15 @@
     items.push(typeof s.tf_confirms === "boolean"
       ? { ok: s.tf_confirms, text: `Giriş taymfreymi (${s.tf}) ${s.tf_confirms ? "təsdiqləyir" : "hələ təsdiqləmir"}` }
       : { ok: null, text: "Giriş taymfreyminin təsdiqi bilinmir" });
-    if (!isNum(S.latest.fundamental.score)) items.push({ ok: null, text: "Fundamental data yoxdur" });
+    if (!isNum(S.latest.fundamental.score)) {
+      items.push({ ok: null, text: S.latest.fundamental.note ? "Fundamental bal bu alət üçün hesablanmır" : "Fundamental data yoxdur" });
+    }
     else if (s.fund_agrees === false) items.push({ ok: false, text: "Fundamental fon əks istiqamətdədir" });
     else items.push({ ok: true, text: s.fund_agrees ? "Fundamental fon ideyanı dəstəkləyir" : "Fundamental fon neytraldır, əks deyil" });
     const ev = newsNear();
     if (ev === undefined) items.push({ ok: null, text: "Xəbər təqvimi alınmayıb" });
-    else if (ev) items.push({ ok: false, text: `Yüksək təsirli xəbər: ${ev.title}, ${ev.ms > Date.now() ? inHours(ev.time) : "indicə çıxıb"}` });
-    else items.push({ ok: true, text: `Yaxın ${NEWS_AHEAD_H} saatda yüksək təsirli ABŞ xəbəri yoxdur` });
+    else if (ev) items.push({ ok: false, text: `Yüksək təsirli xəbər: ${evTitle(ev)}, ${ev.ms > Date.now() ? inHours(ev.time) : "indicə çıxıb"}` });
+    else items.push({ ok: true, text: `Yaxın ${NEWS_AHEAD_H} saatda ${regions()} üzrə yüksək təsirli xəbər yoxdur` });
     const own = ((S.latest.setup_rules || {}).by_horizon || {})[s.horizon_key];
     if (own && own.cooldown_bars) {
       items.push(s.paused_until
@@ -1266,16 +1413,16 @@
   // ---------- mənim əməliyyatlarım: istifadəçinin öz əməliyyatları ----------
   // Brauzerin yaddaşında (localStorage) saxlanır; analiz kodu yazılıbsa, saytın serveri (api/sync) vasitəsilə
   // bütün cihazlarda eyniləşdirilir (aşağıda "cihazlar arası eyniləşdirmə").
+  // Siyahı bütün alətlərindir, hər əməliyyat öz alətini (pair) daşıyır: səhifədə yalnız seçilmiş alətinkilər görünür.
   const TRADES_KEY = "goldbt.trades";
   const OLD_TRADE_KEY = "goldbt.trade"; // köhnə forma: bir əməliyyat
-  const HIST_MAX = 300; // tarixçədə saxlanan bağlanmış əməliyyatların sayı
+  const HIST_MAX = 300; // hər alət üçün tarixçədə saxlanan bağlanmış əməliyyatların sayı
   const HIST_SHOW = 10;
   const TRADE_FIELDS = { entry: "mt-entry", sl: "mt-sl", tp: "mt-tp" };
   const TRADE_NAME = { entry: "Giriş", sl: "Stop Loss", tp: "Take Profit" };
   const TRADE_BAND = 0.2; // cari qiymətdən ±20%-dən uzaq rəqəm yəqin ki, yazı səhvidir
-  const CENT = 0.005; // bundan kiçik fərq sıfır sayılır
   // Hesabın leverec-i (MT5 demo hesabı: 1:300). Zərər və mənfəəti dəyişmir, yalnız marjanı:
-  // 0.01 lot = 1 unsiya, marja = giriş qiyməti × 1 unsiya / leverec.
+  // marja = giriş qiyməti × 0.01 lotdakı vahid (qızıl 1 unsiya, EUR/USD 1000 avro) / leverec, dollarla.
   const LEVERAGE = 300;
   const posNum = (x) => isNum(x) && x > 0;
   const plausible = (v) => posNum(v) && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
@@ -1294,6 +1441,8 @@
     if (!t || typeof t !== "object" || !posNum(t.entry) || !posNum(t.sl) || !posNum(t.tp) || t.tp === t.entry) return null;
     const out = {
       id: typeof t.id === "string" && t.id ? t.id : newId(),
+      // Alət dəyişmir. Naməlum (amma düzgün yazılmış) alətin əməliyyatı saxlanır, sadəcə burada göstərilmir.
+      pair: typeof t.pair === "string" && PAIR_RE.test(t.pair) ? t.pair : LEGACY_PAIR,
       entry: t.entry, sl: t.sl, tp: t.tp,
       style: typeof t.style === "string" ? t.style : null,
       risk0: posNum(t.risk0) ? t.risk0 : lossRisk(t),
@@ -1318,7 +1467,7 @@
   }
   // İstifadəçinin dəyişikliyi: yaddaşa yazılır və digər cihazlara göndərilir.
   function saveTrades() {
-    const closed = S.trades.filter((t) => t.closed).sort((a, b) => a.closed.localeCompare(b.closed));
+    const closed = S.trades.filter((t) => t.closed && t.pair === PAIR).sort((a, b) => a.closed.localeCompare(b.closed));
     const drop = new Set(closed.slice(0, Math.max(0, closed.length - HIST_MAX)).map((t) => t.id));
     if (drop.size) S.trades = S.trades.filter((t) => !drop.has(t.id));
     const ok = storeTrades();
@@ -1330,16 +1479,18 @@
     try {
       const old = JSON.parse(localStorage.getItem(OLD_TRADE_KEY) || "null");
       if (old && typeof old === "object") {
-        const t = cleanTrade({ entry: old.entry, sl: old.sl, tp: old.tp, style: old.style, added: new Date().toISOString() });
+        const t = cleanTrade({ pair: LEGACY_PAIR, entry: old.entry, sl: old.sl, tp: old.tp, style: old.style, added: new Date().toISOString() });
         if (t) S.trades.push(t);
-        else if ([old.entry, old.sl, old.tp].some(posNum)) S.draftSeed = old;
+        else if (PAIR === LEGACY_PAIR && [old.entry, old.sl, old.tp].some(posNum)) S.draftSeed = old;
         if (!t || saveTrades()) localStorage.removeItem(OLD_TRADE_KEY);
       }
       localStorage.removeItem("goldbt.risk"); // köhnə lot hesabının parametrləri
     } catch { /* yaddaş bağlıdır və ya pozulub */ }
   }
-  const openTrades = () => S.trades.filter((t) => !t.closed);
-  const findTrade = (id) => S.trades.find((t) => t.id === id) || null;
+  // Yalnız seçilmiş alətin əməliyyatları: başqa alətin əməliyyatı bu alətin qiyməti ilə hesablanmır.
+  const myTrades = () => S.trades.filter((t) => t.pair === PAIR);
+  const openTrades = () => myTrades().filter((t) => !t.closed);
+  const findTrade = (id) => myTrades().find((t) => t.id === id) || null;
   function newestOpenId() { const o = openTrades(); return o.length ? o[o.length - 1].id : null; }
   // Qrafikdəki xətlər: forma açıqdırsa yazılan rəqəmlər, yoxsa seçilmiş açıq əməliyyat.
   function shownTrade() {
@@ -1374,7 +1525,7 @@
     return {
       long, sign, risk, risk0, reward, ratio: risk > CENT ? reward / risk : null, p, move,
       R: risk0 ? move / risk0 : null, toSL: sign * (p - T.sl), toTP: sign * (T.tp - p),
-      margin: T.entry / LEVERAGE,
+      margin: (T.entry * UNIT) / LEVERAGE,
     };
   }
   function closedResult(t) {
@@ -1448,7 +1599,7 @@
     const tf = hz.setup_tf;
     const bad = [], warn = [], good = [];
     if (c.toSL <= 0) bad.push("Qiymət stop səviyyənizi keçib.");
-    else if (c.risk0 && c.toSL < 0.3 * c.risk0) warn.push(`Qiymət stopa yaxındır: ${px(c.toSL)}$ qalır.`);
+    else if (c.risk0 && c.toSL < 0.3 * c.risk0) warn.push(`Qiymət stopa yaxındır: ${dist(c.toSL)} qalır.`);
     const ideas = (L.setups || []).filter((x) => x.horizon_key === hz.key);
     const opp = ideas.find((x) => (x.direction === "ALIŞ") !== c.long);
     if (opp) bad.push(`Bot ${hz.name} üçün indi əks ideya verir (${c.long ? "satış" : "alış"}): qrup əleyhinə dönüb və razılaşıb.`);
@@ -1522,19 +1673,19 @@
   }
   function tradeNums(c) {
     const stop = c.risk > CENT
-      ? h("div", {}, h("dt", {}, "Mümkün zərər"), h("dd", { class: "is-sell" }, `${px(c.risk)}$`))
+      ? h("div", {}, h("dt", {}, "Mümkün zərər"), h("dd", { class: "is-sell" }, `${usd(c.risk)}$`))
       : c.risk < -CENT
-        ? h("div", {}, h("dt", {}, "Stopda qorunur"), h("dd", { class: "is-buy" }, `+${px(-c.risk)}$`))
+        ? h("div", {}, h("dt", {}, "Stopda qorunur"), h("dd", { class: "is-buy" }, `+${usd(-c.risk)}$`))
         : h("div", {}, h("dt", {}, "Stopda"), h("dd", {}, "0.00$", h("small", {}, " zərərsiz")));
     return h("dl", { class: "mytrade__nums" },
       h("div", {}, h("dt", {}, "İstiqamət"), h("dd", { class: c.long ? "is-buy" : "is-sell" }, c.long ? "Alış" : "Satış")),
       stop,
-      h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${px(c.reward)}$`)),
+      h("div", {}, h("dt", {}, "Mümkün mənfəət"), h("dd", { class: "is-buy" }, `${usd(c.reward)}$`)),
       c.ratio ? h("div", { class: "mytrade__ratio" }, h("dt", {}, "Zərər / mənfəət"), h("dd", {}, `1 : ${c.ratio.toFixed(2)}`)) : null,
-      h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: resCls(c.move) }, `${signed(c.move, 2)}$`,
+      h("div", {}, h("dt", {}, "Hazırkı nəticə"), h("dd", { class: resCls(c.move) }, `${usdSigned(c.move)}$`,
         c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null)),
       h("div", { title: `Əməliyyatı açmaq üçün hesabda bloklanan məbləğ (0.01 lot, leverec 1:${LEVERAGE})` },
-        h("dt", {}, `Marja, 1:${LEVERAGE}`), h("dd", {}, `${px(c.margin)}$`)));
+        h("dt", {}, `Marja, 1:${LEVERAGE}`), h("dd", {}, `${c.margin.toFixed(2)}$`)));
   }
   function announce(msg) {
     const el = $("mt-status");
@@ -1578,6 +1729,7 @@
     fill(out, tradeNums(c), warn.map((t) => h("p", { class: "mytrade__warn" }, t)));
   }
   function openForm(t, { scroll = "nearest" } = {}) {
+    if (!S.latest) return; // analiz yoxdursa üslub və qiymət yoxlaması da yoxdur
     const seed = t || S.draftSeed || {};
     if (!t) S.draftSeed = null;
     const num = (x) => (posNum(x) ? x : null);
@@ -1631,7 +1783,7 @@
       if (r) t.risk0 = r;
     } else {
       const at = nowIso();
-      t = { id: newId(), entry: D.entry, sl: D.sl, tp: D.tp, style, risk0: lossRisk(D), added: at, upd: at };
+      t = { id: newId(), pair: PAIR, entry: D.entry, sl: D.sl, tp: D.tp, style, risk0: lossRisk(D), added: at, upd: at };
       S.trades.push(t);
     }
     S.selTrade = t.id;
@@ -1656,7 +1808,7 @@
     const t = findTrade(id);
     if (!t) return;
     const c = tradeCalc(t);
-    const def = c.error ? null : c.toSL <= 0 ? t.sl : c.toTP <= 0 ? t.tp : Math.round(c.p * 100) / 100;
+    const def = c.error ? null : c.toSL <= 0 ? t.sl : c.toTP <= 0 ? t.tp : Number(c.p.toFixed(DIGITS));
     S.closing = { id, exit: def === null ? "" : String(def) };
     renderTrades({ force: true });
     const el = $("mt-exit");
@@ -1685,7 +1837,7 @@
     drawTrade();
     renderTrades({ force: true });
     renderTradeLog();
-    stored(ok, `Əməliyyat tarixçəyə köçürüldü: ${signed(closedResult(t).move, 2)}$.`);
+    stored(ok, `Əməliyyat tarixçəyə köçürüldü: ${usdSigned(closedResult(t).move)}$.`);
     $("mt-hist-sum").focus();
   }
   function deleteTrade(id) {
@@ -1695,7 +1847,7 @@
       ? "Bu əməliyyat tarixçədən silinsin?"
       : "Bu əməliyyat silinsin? Tarixçəyə düşməyəcək. Brokerdə bağlanıbsa, \"Bağlandı\" düyməsini basın.";
     if (!confirm(q)) return;
-    S.trades = S.trades.filter((x) => x.id !== id);
+    S.trades = S.trades.filter((x) => x.id !== t.id);
     S.gone.push({ id, upd: nowIso() });
     if (S.closing && S.closing.id === id) S.closing = null;
     if (S.selTrade === id) S.selTrade = newestOpenId();
@@ -1717,7 +1869,7 @@
       const v = parseFloat(input.value);
       if (!posNum(v)) { fill(res); return; }
       const move = sign * (v - t.entry);
-      fill(res, "Nəticə: ", h("strong", { class: resCls(move) }, `${signed(move, 2)}$`), t.risk0 ? ` (${signed(move / t.risk0, 2)}R)` : null);
+      fill(res, "Nəticə: ", h("strong", { class: resCls(move) }, `${usdSigned(move)}$`), t.risk0 ? ` (${signed(move / t.risk0, 2)}R)` : null);
     };
     input.addEventListener("input", upd);
     upd();
@@ -1745,7 +1897,7 @@
       onclick: () => { S.lastToggled = t.id; selectTrade(sel ? null : t.id); } },
       h("span", { class: "mtitem__dir " + (long ? "is-buy" : "is-sell") }, long ? "Alış" : "Satış"),
       h("span", { class: "mtitem__lv" }, h("span", {}, `Giriş ${px(t.entry)}`), h("span", {}, `SL ${px(t.sl)}`), h("span", {}, `TP ${px(t.tp)}`)),
-      h("span", { class: "mtitem__res " + (resCls(c.move) || "") }, c.error ? "" : `${signed(c.move, 2)}$`,
+      h("span", { class: "mtitem__res " + (resCls(c.move) || "") }, c.error ? "" : `${usdSigned(c.move)}$`,
         !c.error && c.R !== null ? h("small", {}, ` ${signed(c.R, 2)}R`) : null),
       h("span", { class: "mtitem__state " + (st ? st.cls : "") }, st ? st.text : ""));
     const li = h("li", { class: "mtitem " + (long ? "is-long" : "is-short") + (sel ? " is-sel" : ""), "data-tid": t.id }, head);
@@ -1758,7 +1910,7 @@
       const live = livePrice() !== null;
       const state = c.toSL <= 0 ? "stop səviyyəsi keçilib."
         : c.toTP <= 0 ? "TP səviyyəsi keçilib."
-          : `stopa ${px(c.toSL)}$, TP-yə ${px(c.toTP)}$ qalır.`;
+          : `stopa ${dist(c.toSL)}, TP-yə ${dist(c.toTP)} qalır.`;
       body = [
         tradeNums(c),
         tradeBar(c, t),
@@ -1813,13 +1965,13 @@
       h("span", { class: "mthist__when" }, when(t.closed)),
       h("span", { class: "mthist__dir " + (r.long ? "is-buy" : "is-sell") }, r.long ? "Alış" : "Satış"),
       h("span", { class: "mthist__lv" }, `${px(t.entry)} → ${px(t.exit)}`, h("small", {}, ` ${exitKind(t)}${hz ? `, ${hz.name}` : ""}`)),
-      h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${signed(r.move, 2)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
+      h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${usdSigned(r.move)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
       h("button", { type: "button", class: "mthist__del", "aria-label": `${when(t.closed)}, ${r.long ? "alış" : "satış"}: tarixçədən sil`,
         onclick: () => deleteTrade(t.id) }, "Sil"));
   }
   function renderTradeLog() {
     const det = $("mt-history");
-    const closed = S.trades.filter((t) => t.closed).sort((a, b) => b.closed.localeCompare(a.closed));
+    const closed = myTrades().filter((t) => t.closed).sort((a, b) => b.closed.localeCompare(a.closed));
     det.hidden = !closed.length;
     if (!closed.length) { fill($("mt-hist-body")); return; }
     const res = closed.map(closedResult);
@@ -1828,13 +1980,13 @@
     const losses = res.filter((r) => r.move < -CENT).length;
     const withR = res.filter((r) => r.R !== null);
     const sumR = withR.reduce((s, r) => s + r.R, 0);
-    fill($("mt-hist-sum"), `Tarixçə: ${closed.length} bağlanmış əməliyyat, cəmi `, h("span", { class: resCls(sum) }, `${signed(sum, 2)}$`));
+    fill($("mt-hist-sum"), `Tarixçə: ${closed.length} bağlanmış əməliyyat, cəmi `, h("span", { class: resCls(sum) }, `${usdSigned(sum)}$`));
     const shown = S.histAll ? closed : closed.slice(0, HIST_SHOW);
     fill($("mt-hist-body"),
       h("dl", { class: "stats" },
         statBox("Bağlanmış", String(closed.length)),
         statBox("Mənfəətli / zərərli", `${wins} / ${losses}`),
-        statBox("Cəmi nəticə", `${signed(sum, 2)}$`, resCls(sum), withR.length ? `${signed(sumR, 2)}R` : null)),
+        statBox("Cəmi nəticə", `${usdSigned(sum)}$`, resCls(sum), withR.length ? `${signed(sumR, 2)}R` : null)),
       h("ol", { class: "mthist__list" }, shown.map(histRow)),
       closed.length > HIST_SHOW
         ? h("button", { type: "button", class: "linkbtn", onclick: () => { S.histAll = !S.histAll; renderTradeLog(); } },
@@ -2149,7 +2301,10 @@
     const f = S.latest.fundamental;
     fill($("fund-score"),
       h("strong", { class: tone(f.score) }, isNum(f.score) ? signed(f.score) : "—"),
-      h("span", { class: "muted" }, isNum(f.score) ? f.label : "Bu keçiddə fundamental data yoxdur"));
+      h("span", { class: "muted" }, isNum(f.score) ? f.label : f.note ? f.label || "Hesablanmır" : "Bu keçiddə fundamental data yoxdur"));
+    const fnote = $("fund-note");
+    fnote.hidden = !f.note;
+    fnote.textContent = f.note || "";
     fill($("components"), f.components.map((c) =>
       h("li", {}, h("span", { class: "c__name" }, c.name), h("span", { class: "c__val" }, c.value), h("span", { class: "c__note" }, c.note), mini(c.score))));
     const err = $("fund-errors");
@@ -2170,9 +2325,9 @@
       if (e.previous) vals.push(`əvvəlki ${e.previous}`);
       const soon = !e.past ? inHours(e.time) : null;
       return h("li", { class: e.past ? "past" : null },
-        h("span", { class: "when" }, when(e.time)), e.title,
+        h("span", { class: "when" }, when(e.time)), evTitle(e),
         h("span", { class: "vals" }, [soon, ...vals].filter(Boolean).join(", ") || (e.past ? "keçib" : "")));
-    }) : h("li", { class: "muted" }, "Son 24 və növbəti 48 saatda ABŞ üzrə yüksək təsirli xəbər yoxdur."));
+    }) : h("li", { class: "muted" }, `Son 24 və növbəti 48 saatda ${regions()} üzrə yüksək təsirli xəbər yoxdur.`));
 
     fill($("news"), S.latest.headlines.length ? S.latest.headlines.map((n) => {
       const link = safeLink(n.link);
@@ -2234,7 +2389,7 @@
           bottomLineColor: C.sell, bottomFillColor1: "rgba(217,89,107,0.03)", bottomFillColor2: "rgba(217,89,107,0.30)",
           lineWidth: 2, priceFormat: { type: "price", precision: 0, minMove: 1 },
         }),
-        price: chart.addSeries(LC.LineSeries, { priceScaleId: "left", color: C.gold, lineWidth: 1, priceLineVisible: false }),
+        price: chart.addSeries(LC.LineSeries, { priceScaleId: "left", color: C.gold, lineWidth: 1, priceLineVisible: false, priceFormat: priceFormat() }),
       };
     }
     const tt = (iso) => tzShift(Math.floor(new Date(iso).getTime() / 1000));
@@ -2305,6 +2460,8 @@
 
   // ---------- yükləmə ----------
   function renderAll() {
+    if (!S.draft) $("mt-add").hidden = false;
+    renderPlaceholders();
     renderStatus();
     renderHero();
     renderHorizons();
@@ -2322,38 +2479,74 @@
     setTF(tf);
   }
 
+  // Data seçilmiş alətə aiddirmi: başqa alətin faylı (səhv yerləşdirmə, köhnə keş) göstərilməsin.
+  function dataProblem(latest, candles) {
+    if (!latest || typeof latest !== "object") return "analiz faylı oxunmadı";
+    if (INST.symbol && latest.symbol !== INST.symbol) return `analiz ${latest.symbol || "naməlum alət"} üçündür`;
+    if (latest.instrument && latest.instrument.key !== PAIR) return `analiz ${latest.instrument.key} üçündür`;
+    if (!inRange(latest.price)) return `qiymət ${latest.price} bu alət üçün mümkün aralıqdan kənardadır`;
+    const tfs = Object.values(candles || {}).filter((d) => d && Array.isArray(d.c) && d.c.length);
+    if (!tfs.length) return "qrafik datası yoxdur";
+    if (!tfs.every((d) => inRange(d.c[d.c.length - 1]))) return "qrafikin qiymətləri bu alətin aralığından kənardadır";
+    return null;
+  }
+  // Alət hələ analiz olunmayıb: yalnız "Yeni analiz et" düyməsi işləyir.
+  function renderEmpty() {
+    const name = INST.symbol || INST.name;
+    fill($("status"), `${name}: hələ analiz yoxdur`);
+    $("verdict").textContent = "Analiz yoxdur";
+    $("verdict").className = "verdict__label is-neutral";
+    $("mt-add").hidden = true; // əməliyyatın rəqəmləri cari qiymətlə yoxlanılır: analiz olmadan forma açılmır
+    $("price-text").textContent = `${name} üçün hələ analiz aparılmayıb. Qrafik bölməsində "Yeni analiz et" düyməsini basın: 2–3 dəqiqə sonra hər şey burada görünəcək.`;
+    renderRun();
+  }
   async function load(initial) {
     try {
-      const latest = await getJSON("data/latest.json");
+      const latest = await getData("latest.json");
+      if (!latest) {
+        if (S.latest) throw new Error(`${DATA}latest.json yoxdur`); // əvvəlki analiz göstərilməyə davam edir
+        S.noData = true;
+        renderEmpty();
+        return;
+      }
       if (!initial && S.latest && latest.generated_utc === S.latest.generated_utc) { renderStatus(); return; }
       const [candles, hist, backtest] = await Promise.all([
-        getJSON("data/candles.json"), getJSON("data/history.json").catch(() => []),
-        getJSON("data/backtest.json").catch(() => null),
+        getData("candles.json"), getData("history.json").catch(() => null),
+        getData("backtest.json").catch(() => null),
       ]);
-      S.latest = latest; S.candles = candles; S.history = hist; S.backtest = backtest;
+      const bad = dataProblem(latest, candles);
+      if (bad) throw Object.assign(new Error(bad), { wrongData: true });
+      S.noData = false;
+      S.latest = latest; S.candles = candles; S.history = hist || []; S.backtest = backtest;
       $("load-error").hidden = true;
       renderAll();
       startLive();
     } catch (err) {
       const e = $("load-error");
       e.hidden = false;
-      e.textContent = S.latest
-        ? "Yeni data yüklənmədi, əvvəlki analiz göstərilir. Səhifə 5 dəqiqədən sonra yenidən cəhd edəcək."
-        : "Analiz datası yüklənmədi. İnternet bağlantısını yoxlayıb səhifəni yeniləyin.";
+      e.textContent = err.wrongData
+        ? `${INST.symbol || INST.name} datası yoxlamadan keçmədi (${err.message}), ona görə göstərilmir. ` +
+          (S.latest ? "Əvvəlki analiz qalır." : "Bir neçə dəqiqə sonra səhifəni yeniləyin.")
+        : S.latest
+          ? "Yeni data yüklənmədi, əvvəlki analiz göstərilir. Səhifə 5 dəqiqədən sonra yenidən cəhd edəcək."
+          : "Analiz datası yüklənmədi. İnternet bağlantısını yoxlayıb səhifəni yeniləyin.";
       if (!S.latest) fill($("status"), "Data yoxdur");
       console.error(err);
     }
   }
 
   bindPanels();
-  bindTrade();
   bindRun();
-  bindSync();
-  load(true).then(refreshRunState);
-  setInterval(() => load(false), REFRESH_MS);
-  setInterval(() => { renderStatus(); renderRun(); }, 60 * 1000);
-  document.addEventListener("visibilitychange", () => {
-    // Telefon arxa fondan qayıdanda şəbəkə bir anlıq hazır olmur: eyniləşdirmə qısa gecikmə ilə gedir.
-    if (!document.hidden) { load(false); pollLive(); syncSoon(); }
-  });
+  // Alət bilinəndən sonra: əməliyyatlar, eyniləşdirmə və data alətə görədir.
+  boot().then(() => {
+    bindTrade();
+    bindSync();
+    setInterval(() => load(false), REFRESH_MS);
+    setInterval(() => { renderStatus(); renderRun(); }, 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      // Telefon arxa fondan qayıdanda şəbəkə bir anlıq hazır olmur: eyniləşdirmə qısa gecikmə ilə gedir.
+      if (!document.hidden) { load(false); pollLive(); syncSoon(); }
+    });
+    return load(true);
+  }).then(refreshRunState);
 })();

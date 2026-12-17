@@ -7,6 +7,7 @@ import logging
 import numpy as np
 import pandas as pd
 
+from goldbt import instrument
 from goldbt.config import FETCH_TO_TF, RESAMPLED, Config
 
 log = logging.getLogger(__name__)
@@ -35,8 +36,9 @@ def resample_ohlc(df: pd.DataFrame, tf: str) -> pd.DataFrame:
     return out.dropna(subset=["open", "high", "low", "close"])
 
 
-# Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır.
-# Twelve Data bu saatlarda da düz (hərəkətsiz) barlar verir: onlar EMA, ATR, ADX və strukturu təhrif edir.
+# Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır (forex: bazar 17:00-a qədər,
+# instrument.week_open_ny). Twelve Data bu saatlarda da düz (hərəkətsiz) barlar verir: onlar EMA, ATR, ADX
+# və strukturu təhrif edir.
 MARKET_TZ = "America/New_York"
 
 
@@ -44,7 +46,8 @@ def _shut(index: pd.DatetimeIndex) -> np.ndarray:
     ny = index.tz_convert(MARKET_TZ)
     wd = ny.dayofweek  # bazar ertəsi = 0
     minute = ny.hour * 60 + ny.minute
-    return np.asarray(((wd == 4) & (minute >= 17 * 60)) | (wd == 5) | ((wd == 6) & (minute < 18 * 60)))
+    opens = instrument.WEEK_OPEN_NY * 60
+    return np.asarray(((wd == 4) & (minute >= 17 * 60)) | (wd == 5) | ((wd == 6) & (minute < opens)))
 
 
 def market_closed(index: pd.DatetimeIndex, period: pd.Timedelta) -> np.ndarray:
@@ -125,8 +128,9 @@ def last_price(raw: dict[str, pd.DataFrame]) -> float:
     raise ValueError("Qiymət datası yoxdur")
 
 
-def synthetic_raw(cfg: Config, now: pd.Timestamp, seed: int = 7, last: float = 2650.0) -> dict[str, pd.DataFrame]:
-    """Şəbəkəsiz test/demo üçün təsadüfi, amma real görünüşlü XAUUSD datası."""
+def synthetic_raw(cfg: Config, now: pd.Timestamp, seed: int = 7, last: float | None = None) -> dict[str, pd.DataFrame]:
+    """Şəbəkəsiz test/demo üçün təsadüfi, amma real görünüşlü data (qiymət alətin demo_price-ı ətrafında)."""
+    last = cfg.instrument.demo_price if last is None else last
     rng = np.random.default_rng(seed)
     freq = {"1min": "1min", "5min": "5min", "15min": "15min", "1h": "1h", "1day": "1D"}
     vol = {"1min": 0.00025, "5min": 0.0006, "15min": 0.001, "1h": 0.0018, "1day": 0.009}

@@ -1,4 +1,4 @@
-"""Qızıl üçün qayda əsaslı fundamental bal [-100, +100]."""
+"""Qızıl üçün qayda əsaslı fundamental bal [-100, +100]; digər alətlər üçün yalnız təqvim və xəbərlər."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from goldbt.config import Instrument
 from goldbt.data import macro_sources as ms
 from goldbt.technical.scoring import label_for
 
@@ -39,6 +40,8 @@ class FundamentalResult:
     # Təqvimin son uğurlu nüsxəsi (vəziyyətdə saxlanır) və mənbə cavab verməyəndə saytdakı qeyd.
     calendar_cache: dict | None = None
     calendar_note: str | None = None
+    # Bal hesablanmayanda saytda izah (məs. EUR/USD üçün fundamental model hələ yoxdur).
+    note: str | None = None
 
 
 def _clip(x: float, lo: float = -1.0, hi: float = 1.0) -> float:
@@ -122,10 +125,16 @@ def score_cot(cot: pd.DataFrame) -> Component | None:
                      sc, f"{crowd}; həftəlik axın {'alışa' if weekly > 0 else 'satışa'} → {_effect(sc)}")
 
 
-def calendar_events(cal: pd.DataFrame, now: pd.Timestamp) -> tuple[list[dict], list[dict], str | None]:
+def _important(cal: pd.DataFrame, countries) -> pd.DataFrame:
+    """Alət üçün vacib ölkələrin yüksək təsirli xəbərləri."""
+    return cal[cal["country"].isin(list(countries)) & (cal["impact"] == "High")].sort_values("time")
+
+
+def calendar_events(cal: pd.DataFrame, now: pd.Timestamp,
+                    countries=("USD",)) -> tuple[list[dict], list[dict], str | None]:
     if cal is None or cal.empty:
         return [], [], None
-    usd = cal[(cal["country"] == "USD") & (cal["impact"] == "High")].sort_values("time")
+    usd = _important(cal, countries)
     upcoming = usd[(usd["time"] >= now) & (usd["time"] <= now + pd.Timedelta(hours=48))]
     recent = usd[(usd["time"] < now) & (usd["time"] >= now - pd.Timedelta(hours=24))]
     risk = None
@@ -133,7 +142,8 @@ def calendar_events(cal: pd.DataFrame, now: pd.Timestamp) -> tuple[list[dict], l
     if not soon.empty:
         first = soon.iloc[0]
         mins = int((first["time"] - now).total_seconds() // 60)
-        risk = f"{mins} dəq sonra yüksək təsirli xəbər: {first['title']} — volatillik riski"
+        title = first["title"] if len(countries) == 1 else f"{first['country']} {first['title']}"
+        risk = f"{mins} dəq sonra yüksək təsirli xəbər: {title} — volatillik riski"
 
     def rows(df: pd.DataFrame) -> list[dict]:
         return [{k: (None if pd.isna(v) or v == "" else v) for k, v in r.items()} for r in df.to_dict("records")]
@@ -154,15 +164,17 @@ def week_key(ts: pd.Timestamp) -> str:
     return (day - pd.Timedelta(days=(day.weekday() + 1) % 7)).strftime("%Y-%m-%d")
 
 
-def calendar_to_cache(cal: pd.DataFrame, now: pd.Timestamp) -> dict:
+def calendar_to_cache(cal: pd.DataFrame, now: pd.Timestamp, countries=("USD",)) -> dict:
     events = []
     if cal is not None and not cal.empty:
-        usd = cal[(cal["country"] == "USD") & (cal["impact"] == "High")].sort_values("time")
-        for r in usd.to_dict("records"):
+        for r in _important(cal, countries).to_dict("records"):
             e = {k: (None if k not in r or pd.isna(r[k]) or r[k] == "" else r[k]) for k in CAL_FIELDS}
             e["time"] = pd.Timestamp(r["time"]).tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
             events.append(e)
-    return {"fetched_utc": now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "week": week_key(now), "events": events}
+    out = {"fetched_utc": now.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"), "week": week_key(now), "events": events}
+    if list(countries) != ["USD"]:
+        out["countries"] = sorted(countries)
+    return out
 
 
 def calendar_from_cache(cache: dict) -> pd.DataFrame:
@@ -171,51 +183,62 @@ def calendar_from_cache(cache: dict) -> pd.DataFrame:
     return df
 
 
-def _usable(cache: dict | None, now: pd.Timestamp) -> bool:
+def _usable(cache: dict | None, now: pd.Timestamp, countries=("USD",)) -> bool:
     return bool(isinstance(cache, dict) and cache.get("week") == week_key(now) and cache.get("fetched_utc")
-                and isinstance(cache.get("events"), list))
+                and isinstance(cache.get("events"), list)
+                and sorted(cache.get("countries") or ["USD"]) == sorted(countries))
 
 
-def load_calendar(now: pd.Timestamp, cache: dict | None) -> tuple[pd.DataFrame, dict, str | None]:
+def load_calendar(now: pd.Timestamp, cache: dict | None,
+                  countries=("USD",)) -> tuple[pd.DataFrame, dict, str | None]:
     """Təqvim, saxlanacaq nüsxə və saytdakı qeyd. Heç nə alınmasa exception qaldırır."""
-    if _usable(cache, now) and now - pd.Timestamp(cache["fetched_utc"]) < CALENDAR_FRESH:
+    if _usable(cache, now, countries) and now - pd.Timestamp(cache["fetched_utc"]) < CALENDAR_FRESH:
         log.info("Təqvim: %s nüsxəsi təzədir, sorğu göndərilmir", cache["fetched_utc"])
         return calendar_from_cache(cache), cache, None
     try:
         cal = ms.fetch_calendar()
     except Exception as exc:
-        if not _usable(cache, now):
+        if not _usable(cache, now, countries):
             raise
         log.warning("Təqvim alınmadı (%s), %s nüsxəsi istifadə olunur", exc, cache["fetched_utc"])
         when = pd.Timestamp(cache["fetched_utc"]).strftime("%d.%m %H:%M")
         note = (f"Təqvim mənbəsi bu dəfə cavab vermədi; {when} UTC-də alınmış nüsxə göstərilir "
                 "(faktiki rəqəmlər yenilənməmiş ola bilər).")
         return calendar_from_cache(cache), cache, note
-    return cal, calendar_to_cache(cal, now), None
+    return cal, calendar_to_cache(cal, now, countries), None
+
+
+NO_MODEL_NOTE = ("{name} üçün fundamental bal hələ hesablanmır: bias yalnız texnikidir. "
+                 "Yaxın yüksək təsirli xəbərlər və başlıqlar göstərilir.")
 
 
 def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True,
-                         calendar_cache: dict | None = None) -> FundamentalResult:
+                         calendar_cache: dict | None = None, inst: Instrument | None = None) -> FundamentalResult:
+    """inst.fundamentals: gold — FRED, COT, təqvim, xəbərlər və bal; calendar — yalnız təqvim və xəbərlər."""
+    inst = inst or Instrument()
+    countries = list(inst.calendar_countries)
     errors: list[str] = []
-    start = (now - pd.Timedelta(days=200)).strftime("%Y-%m-%d")
-    fred = ms.fetch_all_fred(start)
-    missing = [s for s in ms.FRED_SERIES if s not in fred]
-    if missing:
-        errors.append("FRED: " + ", ".join(missing) + " alınmadı")
-    comps = score_fred(fred)
+    comps: list[Component] = []
+    if inst.fundamentals == "gold":
+        start = (now - pd.Timedelta(days=200)).strftime("%Y-%m-%d")
+        fred = ms.fetch_all_fred(start)
+        missing = [s for s in ms.FRED_SERIES if s not in fred]
+        if missing:
+            errors.append("FRED: " + ", ".join(missing) + " alınmadı")
+        comps = score_fred(fred)
 
-    try:
-        c = score_cot(ms.fetch_cot())
-        if c:
-            comps.append(c)
-    except Exception as exc:
-        log.warning("COT alınmadı: %s", exc)
-        errors.append("COT alınmadı")
+        try:
+            c = score_cot(ms.fetch_cot())
+            if c:
+                comps.append(c)
+        except Exception as exc:
+            log.warning("COT alınmadı: %s", exc)
+            errors.append("COT alınmadı")
 
     cal_cache, cal_note = None, None
     try:
-        cal, cal_cache, cal_note = load_calendar(now, calendar_cache)
-        upcoming, recent, risk = calendar_events(cal, now)
+        cal, cal_cache, cal_note = load_calendar(now, calendar_cache, countries)
+        upcoming, recent, risk = calendar_events(cal, now, countries)
     except Exception as exc:
         log.warning("Təqvim alınmadı: %s", exc)
         errors.append("iqtisadi təqvim alınmadı")
@@ -224,13 +247,16 @@ def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True,
     headlines: list[dict] = []
     if fetch_news:
         try:
-            headlines = ms.fetch_headlines()
+            headlines = ms.fetch_headlines(query=inst.news_query)
         except Exception as exc:
             log.warning("Xəbərlər alınmadı: %s", exc)
             errors.append("xəbər başlıqları alınmadı")
 
     res = build_result(comps, upcoming, recent, risk, headlines, errors)
     res.calendar_cache, res.calendar_note = cal_cache, cal_note
+    if inst.fundamentals != "gold":
+        res.label = "Hesablanmır"
+        res.note = NO_MODEL_NOTE.format(name=inst.name)
     return res
 
 

@@ -1,4 +1,4 @@
-/* GoldBT — XAUUSD analiz paneli */
+/* GoldBT — XAUUSD və EUR/USD analiz paneli */
 :root {
   --vault: #101B33;
   --ledger: #18264A;
@@ -53,6 +53,18 @@ button { font: inherit; color: inherit; }
 .status .dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; margin-right: 0.4rem; background: var(--pewter); vertical-align: 0.05em; }
 .status .dot--open { background: var(--buy); }
 .status .dot--late { background: var(--gold); }
+
+/* ---------- alət seçimi: başlıqda, keçid səhifəni həmin alətlə yenidən açır ---------- */
+.pairs { display: flex; gap: 2px; padding: 3px; margin: 0 auto 0 var(--s-2); border-radius: 4px; background: var(--ledger); }
+.pairs[hidden] { display: none; }
+.pairs__item {
+  display: grid; padding: 0.3rem 0.75rem 0.32rem; border-radius: 3px;
+  color: var(--pewter); text-decoration: none; line-height: 1.15;
+}
+.pairs__item:hover { color: var(--parchment); }
+.pairs__item[aria-current="page"] { background: var(--gold); color: var(--vault); }
+.pairs__name { font-weight: 600; font-size: 0.875rem; letter-spacing: 0.02em; }
+.pairs__sub { font-size: 0.6875rem; opacity: 0.85; }
 
 /* ---------- bölmələr: qrafikin üstündəki tablar ---------- */
 /* Zolaq səhifə axınındadır (sabit deyil): yuxarıdakı ümumi qiymətləndirmə hər tabda yerində qalır. */
@@ -120,6 +132,16 @@ button { font: inherit; color: inherit; }
   padding: 0.3rem 0.55rem;
   box-shadow: inset 0 1px 0 rgba(255, 238, 190, 0.35);
 }
+
+/* Qızıldan başqa alət: külçə gümüşü rəngdədir, səhifənin hansı alətə aid olduğu ilk baxışdan görünsün. */
+[data-metal="silver"] .ingot__top { background: linear-gradient(180deg, #EEF1F6 0%, #CBD2DD 100%); }
+[data-metal="silver"] .ingot__face {
+  background:
+    linear-gradient(112deg, transparent 30%, rgba(255, 255, 255, 0.38) 42%, transparent 54%),
+    linear-gradient(180deg, #D3D9E3 0%, #B4BCCA 48%, #8F99AB 100%);
+}
+[data-metal="silver"] .ingot__price { color: #465064; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), 0 -1px 0 rgba(28, 34, 46, 0.45); }
+[data-metal="silver"] .ingot__stamp { color: #465064; border-color: rgba(46, 54, 70, 0.5); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 
 .verdict__kicker { color: var(--pewter); font-size: 0.9375rem; }
 .verdict__label {
@@ -573,7 +595,9 @@ button { font: inherit; color: inherit; }
   .chart--rsi { height: 460px; }
   .chartkey dl { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
   .chartkey dd { margin-bottom: 0.55rem; }
-  .top__row { flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-block: var(--s-2); }
+  .top__row { flex-wrap: wrap; gap: var(--s-2) var(--s-3); padding-block: var(--s-2); }
+  .pairs { margin: 0 0 0 auto; }
+  .status { flex-basis: 100%; }
   /* Mobil: tablar ekranın kənarına qədər uzanır və sürüşdürülür. */
   .sections { margin-inline: -0.75rem; }
   .sections__tabs { padding-inline: 0.75rem; scroll-padding-inline: 0.75rem; }

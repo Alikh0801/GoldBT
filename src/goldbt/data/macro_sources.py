@@ -100,9 +100,12 @@ def fetch_calendar(session: requests.Session | None = None) -> pd.DataFrame:
 NEWS_URL = "https://news.google.com/rss/search"
 
 
-def fetch_headlines(limit: int = 15, session: requests.Session | None = None) -> list[dict]:
+GOLD_NEWS = "\"gold price\" OR \"gold prices\" OR XAUUSD when:2d"
+
+
+def fetch_headlines(limit: int = 15, session: requests.Session | None = None, query: str = GOLD_NEWS) -> list[dict]:
     s = session or requests
-    params = {"q": "\"gold price\" OR \"gold prices\" OR XAUUSD when:2d", "hl": "en-US", "gl": "US", "ceid": "US:en"}
+    params = {"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"}
     resp = s.get(NEWS_URL, params=params, headers=UA, timeout=30)
     resp.raise_for_status()
     root = ET.fromstring(resp.content)

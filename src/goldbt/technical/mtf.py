@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from goldbt.config import Config, Horizon
+from goldbt.instrument import px
 from goldbt.technical.indicators import classic_pivots
 from goldbt.technical.scoring import TFAnalysis, label_for
 
@@ -58,7 +59,7 @@ def combine(results: dict[str, TFAnalysis], cfg: Config, frames: dict[str, pd.Da
     for tf, name in (("D1", "Günlük"), ("W1", "Həftəlik"), ("MN", "Aylıq")):
         df = frames.get(tf)
         if df is not None and len(df) >= 1:
-            pivots[name] = {k: round(v, 2) for k, v in classic_pivots(df.iloc[-1]).items()}
+            pivots[name] = {k: px(v) for k, v in classic_pivots(df.iloc[-1]).items()}
     return MTFResult(score=score, label=label_for(score), alignment=alignment, horizons=horizons, pivots=pivots)
 
 

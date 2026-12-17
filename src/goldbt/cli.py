@@ -1,4 +1,4 @@
-"""Komanda sətri: python -m goldbt analyze --mode auto|full|print"""
+"""Komanda sətri: python -m goldbt analyze --pair xauusd|eurusd --mode auto|full|print"""
 
 from __future__ import annotations
 
@@ -10,16 +10,28 @@ from pathlib import Path
 
 import pandas as pd
 
+from goldbt import instrument
 from goldbt.analysis import ai_payload, run_analysis
-from goldbt.config import load_config
+from goldbt.config import DEFAULT_PAIR, PAIRS, load_config
 from goldbt.journal import paused_keys, update_journal
 from goldbt.technical.setup import cooldown_blocks, cooldowns
 from goldbt.report import telegram_msg as tm
 from goldbt.site.build import (HISTORY_POINTS, append_history, build_site, candles_payload, history_point,
                                journal_payload, latest_payload)
-from goldbt.state import alert_reasons, load_state, restore_from_site, save_state, setup_keys
+from goldbt.site.pairs import CarryError, carry_over, registry, write_index
+from goldbt.state import alert_reasons, load_pair_state, restore_from_site, save_pair_state, setup_keys
 
 log = logging.getLogger("goldbt")
+
+
+def pair_config(args: argparse.Namespace):
+    """Alətin konfiqurasiyası: --config verilməyibsə PAIRS-dən. Alət açarı uyğun gəlməlidir ki,
+    bir alətin datası və vəziyyəti başqasınınkına qarışmasın."""
+    cfg = load_config(args.config or PAIRS[args.pair])
+    if cfg.instrument.key != args.pair:
+        raise SystemExit(f"{args.config}: instrument.key {cfg.instrument.key}, --pair isə {args.pair}")
+    instrument.activate(cfg.instrument)
+    return cfg
 
 
 def decide(mode: str, ctx, cfg, prev: dict, extra: list[str] | None = None) -> tuple[str, list[str]]:
@@ -89,7 +101,7 @@ def send_telegram(cfg, messages: list[str], chart_png: bytes | None, ctx) -> boo
     tg = Telegram(cfg.telegram_token, cfg.telegram_chat_id)
     try:
         if chart_png:
-            tg.send_photo(chart_png, caption=f"XAUUSD {cfg.chart_tf} — {tm.e(ctx.bias_label)} ({ctx.bias_score:+.0f})")
+            tg.send_photo(chart_png, caption=f"{tm.e(ctx.name)} {cfg.chart_tf} — {tm.e(ctx.bias_label)} ({ctx.bias_score:+.0f})")
         for m in messages:
             tg.send_message(m)
     except TelegramError as exc:
@@ -100,11 +112,12 @@ def send_telegram(cfg, messages: list[str], chart_png: bytes | None, ctx) -> boo
 
 
 def cmd_analyze(args: argparse.Namespace) -> int:
-    cfg = load_config(args.config)
+    cfg = pair_config(args)
+    pair = cfg.instrument.key
     now = pd.Timestamp.now(tz="UTC")
-    prev = load_state(args.state)
+    prev, state_file = load_pair_state(pair, args.state)
     if not args.offline:
-        prev = restore_from_site(prev, cfg.site_url)
+        prev = restore_from_site(prev, cfg.site_url, pair)
     ctx = run_analysis(cfg, now=now, offline=args.offline, fundamentals=not args.no_fundamentals,
                        calendar_cache=prev.get("calendar"))
 
@@ -149,7 +162,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
 
         tf = cfg.chart_tf
         if tf in ctx.frames and ctx.results[tf].ok:
-            chart_png = render_chart(ctx.frames[tf], ctx.results[tf], tf)
+            chart_png = render_chart(ctx.frames[tf], ctx.results[tf], tf, name=ctx.name)
             (out / "chart.png").write_bytes(chart_png)
     (out / "report.html").write_text("\n\n=====\n\n".join(messages), encoding="utf-8")
     (out / "summary.md").write_text(tm.to_markdown(tm.full_report(ctx)), encoding="utf-8")
@@ -158,16 +171,26 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     history = prev.get("history", [])
     if record or args.offline:
         history = append_history(history, history_point(ctx), int(cfg.site.get("history_points", HISTORY_POINTS)))
-    build_site(out / "site", latest_payload(ctx, cfg, commentary, cfg.site_url),
-               candles_payload(ctx.frames, list(cfg.timeframes), ctx.raw, ctx.now), history,
-               journal=journal_payload(journal, cfg), backtest=prev.get("backtest"))
+    latest = latest_payload(ctx, cfg, commentary, cfg.site_url)
+    build_site(out / "site", latest, candles_payload(ctx.frames, list(cfg.timeframes), ctx.raw, ctx.now), history,
+               journal=journal_payload(journal, cfg), backtest=prev.get("backtest"), key=pair)
+    # Sayt bütövlükdə yerləşdirilir: digər alətlərin datası canlı saytdan dəyişmədən götürülür.
+    pairs = registry()
+    carried, carry_failed = {}, None
+    if not args.offline and cfg.site_url:
+        try:
+            carried = carry_over(cfg.site_url, out / "site" / "data", pair, {p["key"]: p["symbol"] for p in pairs})
+        except CarryError as exc:
+            carry_failed = str(exc)
+            log.error("Digər alətin datası canlı saytdan alınmadı (%s): sayt yerləşdirilmir, köhnəsi qalır", exc)
+    write_index(out / "site" / "data", pair, latest, carried, pairs)
     flag = out / "deploy.flag"
-    deploy = ctx.market_open or action == "full" or prev.get("market_open") != ctx.market_open
+    deploy = carry_failed is None and (ctx.market_open or action == "full" or prev.get("market_open") != ctx.market_open)
     if deploy:
         flag.write_text(now.isoformat(), encoding="utf-8")
     elif flag.exists():
         flag.unlink()
-    log.info("Sayt hazırdır: %s (yerləşdirmə: %s)", out / "site", "bəli" if deploy else "lazım deyil")
+    log.info("Sayt hazırdır: %s (yerləşdirmə: %s)", out / "site", "bəli" if deploy else "yox")
 
     # ---------- vəziyyət ----------
     sent = action != "print" and not args.no_send and bool(messages)
@@ -184,26 +207,27 @@ def cmd_analyze(args: argparse.Namespace) -> int:
                          setups=sorted(setup_keys(ctx.setups)), updated=now.isoformat())
         if action == "full" and not args.no_send:
             state["last_full_hour"] = now.strftime("%Y-%m-%dT%H")
-        save_state(args.state, state)
+        save_pair_state(pair, state_file, state)
 
     # ---------- Telegram ----------
     if action == "print" or args.no_send:
         print(tm.to_markdown(messages) if messages else f"Telegram-a göndəriləcək mesaj yoxdur ({', '.join(reasons) or 'dəyişiklik yoxdur'}).")
-        return 0
+        return 4 if carry_failed else 0
     if sent and not send_telegram(cfg, messages, chart_png, ctx):
         return 3
-    return 0
+    return 4 if carry_failed else 0
 
 
 def cmd_backtest(args: argparse.Namespace) -> int:
     from goldbt.backtest import fetch_history, is_stale, run_backtest
     from goldbt.data.candles import synthetic_raw
 
-    cfg = load_config(args.config)
+    cfg = pair_config(args)
+    pair = cfg.instrument.key
     now = pd.Timestamp.now(tz="UTC")
-    state = load_state(args.state)
+    state, state_file = load_pair_state(pair, args.state)
     if not args.offline:
-        state = restore_from_site(state, cfg.site_url)
+        state = restore_from_site(state, cfg.site_url, pair)
     if not is_stale(state.get("backtest"), now, args.max_age_days):
         log.info("Backtest təzədir (%s), keçilir", state["backtest"]["generated_utc"])
         return 0
@@ -227,7 +251,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     if not args.offline:
         state["backtest"] = result
-        save_state(args.state, state)
+        save_pair_state(pair, state_file, state)
     return 0
 
 
@@ -235,7 +259,7 @@ def cmd_research(args: argparse.Namespace) -> int:
     from goldbt.data.candles import synthetic_raw
     from goldbt.research import load_raw, markdown, run_research
 
-    cfg = load_config(args.config)
+    cfg = pair_config(args)
     now = pd.Timestamp.now(tz="UTC")
     if args.offline:
         cfg.fetch = {"15min": 2500, "1h": 2500, "1day": 2500}
@@ -251,26 +275,28 @@ def cmd_research(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="goldbt", description="XAUUSD texniki + fundamental analiz botu")
+    parser = argparse.ArgumentParser(prog="goldbt", description="XAUUSD və EUR/USD texniki + fundamental analiz botu")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("analyze", help="analiz et, saytı qur və (lazım olsa) Telegram-a bildiriş göndər")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--pair", choices=list(PAIRS), default=DEFAULT_PAIR,
+                        help="alət: konfiqurasiya (PAIRS), vəziyyət (state/<pair>.json) və saytdakı data qovluğu")
+    common.add_argument("--config", default=None, help="konfiqurasiya faylı (standart: alətin öz faylı)")
+    a = sub.add_parser("analyze", parents=[common], help="analiz et, saytı qur və (lazım olsa) Telegram-a bildiriş göndər")
     a.add_argument("--mode", choices=["auto", "full", "print"], default="auto",
                    help="auto: cədvəl/dəyişiklik əsasında; full: tam keçid (AI şərhi + sayt); print: yalnız ekrana çap")
-    a.add_argument("--config", default="config.yaml")
-    a.add_argument("--state", default="state/state.json")
+    a.add_argument("--state", default=None, help="vəziyyət faylı (standart: state/<pair>.json)")
     a.add_argument("--out", default="out")
     a.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
     a.add_argument("--no-ai", action="store_true")
     a.add_argument("--no-fundamentals", action="store_true")
     a.add_argument("--no-send", action="store_true", help="Telegram-a göndərmə, ekrana çap et")
-    b = sub.add_parser("backtest", help="keçmiş data üzərində bal və ideya qaydalarını yoxla")
-    b.add_argument("--config", default="config.yaml")
-    b.add_argument("--state", default="state/state.json")
+    b = sub.add_parser("backtest", parents=[common], help="keçmiş data üzərində bal və ideya qaydalarını yoxla")
+    b.add_argument("--state", default=None, help="vəziyyət faylı (standart: state/<pair>.json)")
     b.add_argument("--max-age-days", type=float, default=7, help="son yoxlama bundan təzədirsə keç (0 = həmişə)")
     b.add_argument("--out", default=None, help="nəticəni bu JSON faylına da yaz")
     b.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
-    r = sub.add_parser("research", help="Intraday/Swing ideya qaydalarının variantlarını keçmiş datada müqayisə et")
-    r.add_argument("--config", default="config.yaml")
+    r = sub.add_parser("research", parents=[common],
+                       help="Intraday/Swing ideya qaydalarının variantlarını keçmiş datada müqayisə et")
     r.add_argument("--cache", default=None, help="xam datanı bu faylda saxla/oradan götür (72 saatdan təzədirsə)")
     r.add_argument("--out", default=None, help="hesabatı bu markdown faylına da yaz")
     r.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")

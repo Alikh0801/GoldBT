@@ -8,6 +8,7 @@ import re
 import pandas as pd
 
 from goldbt.fundamental.macro import FundamentalResult
+from goldbt import instrument
 from goldbt.technical.mtf import MTFResult
 from goldbt.technical.scoring import TFAnalysis
 from goldbt.technical.setup import Setup
@@ -21,16 +22,18 @@ def e(text: object) -> str:
     return html.escape(str(text), quote=False)
 
 
-def fmt(x: float | None, nd: int = 2) -> str:
+def fmt(x: float | None, nd: int | None = None) -> str:
+    """Qiymət: nd verilməsə alətin rəqəm sayı (qızıl 2, EUR/USD 5)."""
+    nd = instrument.DIGITS if nd is None else nd
     return "—" if x is None or pd.isna(x) else f"{x:.{nd}f}"
 
 
 def header(price: float, now: pd.Timestamp, bias_label: str, bias_score: float, tech: MTFResult,
-           fund: FundamentalResult) -> str:
+           fund: FundamentalResult, name: str = "XAUUSD") -> str:
     fund_txt = "—" if fund.score is None else f"{fund.score:+.0f}"
     lines = [
-        "🟡 <b>XAUUSD — analiz</b>",
-        f"🕐 {now.strftime('%d.%m.%Y %H:%M')} UTC | Qiymət: <b>{price:.2f}</b>",
+        f"🟡 <b>{e(name)} — analiz</b>",
+        f"🕐 {now.strftime('%d.%m.%Y %H:%M')} UTC | Qiymət: <b>{fmt(price)}</b>",
         "",
         f"<b>Ümumi bias:</b> {EMOJI.get(bias_label, '')} <b>{e(bias_label)}</b> ({bias_score:+.0f})",
         f"Texniki: {tech.score:+.0f} (TF uyğunluğu {tech.alignment:.0%}) | Fundamental: {fund_txt}",
@@ -67,8 +70,8 @@ def setups_block(setups: list[Setup]) -> str:
         icon = "🟢" if s.is_long else "🔴"
         lines += [
             f"{icon} <b>{e(s.horizon_name)} · {s.tf} · {s.direction}</b> (etibar: {s.confidence})",
-            f"Giriş: {s.entry_low:.2f}–{s.entry_high:.2f}",
-            f"SL: {s.stop_loss:.2f} | TP1: {s.tp1:.2f} | TP2: {s.tp2:.2f}",
+            f"Giriş: {fmt(s.entry_low)}–{fmt(s.entry_high)}",
+            f"SL: {fmt(s.stop_loss)} | TP1: {fmt(s.tp1)} | TP2: {fmt(s.tp2)}",
         ]
         lines += [f"• {e(n)}" for n in s.notes]
     return "\n".join(lines)
@@ -80,16 +83,16 @@ def levels_block(results: dict[str, TFAnalysis], tech: MTFResult, tfs: tuple[str
         r = results.get(tf)
         if r is None or not r.ok:
             continue
-        res = ", ".join(f"{lv['price']:.2f}" for lv in r.levels.get("resistance", [])) or "—"
-        sup = ", ".join(f"{lv['price']:.2f}" for lv in r.levels.get("support", [])) or "—"
+        res = ", ".join(fmt(lv['price']) for lv in r.levels.get("resistance", [])) or "—"
+        sup = ", ".join(fmt(lv['price']) for lv in r.levels.get("support", [])) or "—"
         lines.append(f"{tf}: müqavimət {res} | dəstək {sup}")
     for name, p in tech.pivots.items():
-        lines.append(f"{name} pivot: P {p['P']:.2f} · R1 {p['R1']:.2f} · S1 {p['S1']:.2f} · R2 {p['R2']:.2f} · S2 {p['S2']:.2f}")
+        lines.append(f"{name} pivot: P {fmt(p['P'])} · R1 {fmt(p['R1'])} · S1 {fmt(p['S1'])} · R2 {fmt(p['R2'])} · S2 {fmt(p['S2'])}")
     fib_tf = results.get("D1")
     if fib_tf and fib_tf.ok and fib_tf.fib:
         f = fib_tf.fib
-        lv = " · ".join(f"{k[:5]}: {v:.2f}" for k, v in f["levels"].items())
-        lines.append(f"D1 Fibonacci ({e(f['direction'])} {f['swing_low']:.2f}–{f['swing_high']:.2f}): {lv}")
+        lv = " · ".join(f"{k[:5]}: {fmt(v)}" for k, v in f["levels"].items())
+        lines.append(f"D1 Fibonacci ({e(f['direction'])} {fmt(f['swing_low'])}–{fmt(f['swing_high'])}): {lv}")
     return "\n".join(lines)
 
 
@@ -111,6 +114,8 @@ def fundamental_block(fund: FundamentalResult) -> str:
     for c in fund.components:
         icon = "🟢" if c.score >= 0.25 else "🔴" if c.score <= -0.25 else "⚪"
         lines.append(f"{icon} <b>{e(c.name)}</b>: {e(c.value)}\n   ↳ {e(c.note)}")
+    if fund.note:
+        lines.append("<i>" + e(fund.note) + "</i>")
     if fund.errors:
         lines.append("<i>" + e("; ".join(fund.errors)) + "</i>")
     return "\n".join(lines)
@@ -122,15 +127,16 @@ def _event_line(ev: dict) -> str:
     for key, name in (("actual", "faktiki"), ("forecast", "proqnoz"), ("previous", "əvvəlki")):
         if ev.get(key):
             extra.append(f"{name} {ev[key]}")
-    return f"• {t} — {e(ev['title'])}" + (f" ({e(', '.join(extra))})" if extra else "")
+    title = ev["title"] if ev.get("country") in (None, "USD") else f"{ev['country']} {ev['title']}"
+    return f"• {t} — {e(title)}" + (f" ({e(', '.join(extra))})" if extra else "")
 
 
 def calendar_block(fund: FundamentalResult) -> str | None:
     if not fund.upcoming and not fund.recent:
-        return "📅 Yaxın 48 saatda yüksək təsirli USD xəbəri yoxdur."
+        return "📅 Yaxın 48 saatda yüksək təsirli xəbər yoxdur."
     lines = []
     if fund.upcoming:
-        lines.append("📅 <b>Yaxın 48 saat (USD, yüksək təsir)</b>")
+        lines.append("📅 <b>Yaxın 48 saat (yüksək təsir)</b>")
         lines += [_event_line(ev) for ev in fund.upcoming[:8]]
     if fund.recent:
         lines.append("🗞 <b>Son 24 saat</b>")
@@ -161,7 +167,7 @@ def split_message(text: str, limit: int = TG_LIMIT) -> list[str]:
 
 def full_report(ctx) -> list[str]:
     tech_part = "\n\n".join(x for x in [
-        header(ctx.price, ctx.now, ctx.bias_label, ctx.bias_score, ctx.tech, ctx.fund),
+        header(ctx.price, ctx.now, ctx.bias_label, ctx.bias_score, ctx.tech, ctx.fund, ctx.name),
         horizons_block(ctx.tech),
         tf_table(ctx.results),
         setups_block(ctx.setups),
@@ -179,10 +185,11 @@ def full_report(ctx) -> list[str]:
 
 def alert_message(ctx, reasons: list[str], site_url: str | None = None) -> list[str]:
     """Qısa bildiriş: nə dəyişib + üslublar + sayta link. reasons boşdursa qısa xülasədir."""
-    title = "🔔 <b>XAUUSD — siqnal yeniləməsi</b>" if reasons else "🟡 <b>XAUUSD — qısa xülasə</b>"
+    name = e(ctx.name)
+    title = f"🔔 <b>{name} — siqnal yeniləməsi</b>" if reasons else f"🟡 <b>{name} — qısa xülasə</b>"
     lines = [
         title,
-        f"Qiymət: <b>{ctx.price:.2f}</b> | {ctx.now.strftime('%d.%m %H:%M')} UTC",
+        f"Qiymət: <b>{fmt(ctx.price)}</b> | {ctx.now.strftime('%d.%m %H:%M')} UTC",
         f"Ümumi bias: {EMOJI.get(ctx.bias_label, '')} <b>{e(ctx.bias_label)}</b> ({ctx.bias_score:+.0f})",
         "",
     ]

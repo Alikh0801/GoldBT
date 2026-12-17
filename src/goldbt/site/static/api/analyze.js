@@ -1,6 +1,6 @@
 // GoldBT: saytdakı "Yeni analiz et" düyməsi.
-// POST: kod düzdürsə, GitHub-da "XAUUSD analiz" workflow-unu (workflow_dispatch) başladır.
-// GET: son analiz işinin vəziyyəti (gedir / bitdi), kod tələb etmir.
+// POST {code, pair}: kod düzdürsə, GitHub-da analiz workflow-unu (workflow_dispatch) həmin alət üçün başladır.
+// GET: son analiz işinin vəziyyəti (gedir / bitdi, hansı alət), kod tələb etmir.
 // GitHub tokeni (GH_DISPATCH_TOKEN) və düymə kodu (ANALYZE_CODE) yalnız serverdədir, brauzerə düşmür.
 // Qoruma: kod, eyni anda bir iş, işlər arası 5 dəqiqə, gündə ən çox DAILY_LIMIT iş.
 
@@ -11,6 +11,9 @@ const WORKFLOW = "analyze.yml";
 const COOLDOWN_S = 5 * 60;
 const DAILY_LIMIT = 25;          // 25 analiz × ~5 Twelve Data sorğusu: api/live ehtiyatına sığır
 const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pending"]);
+// Analiz olunan alətlər (config.PAIRS ilə eyni). Başqa dəyər GitHub-a ötürülmür.
+export const PAIRS = ["xauusd", "eurusd"];
+const DEFAULT_PAIR = PAIRS[0];
 
 function json(status, body, cdnSeconds = 0) {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -58,7 +61,15 @@ function summarize(runs, now) {
   };
 }
 
-const brief = (r) => r && { status: r.status, conclusion: r.conclusion, created: r.created_at, updated: r.updated_at };
+// İşin adı (run-name) "Analiz: <alət>" şəklindədir; köhnə işlərdə alət yoxdur (qızıl idi).
+export function runPair(r) {
+  const m = /\b(xauusd|eurusd)\b/i.exec(String((r && r.display_title) || ""));
+  return m ? m[1].toLowerCase() : DEFAULT_PAIR;
+}
+
+const brief = (r) => r && {
+  status: r.status, conclusion: r.conclusion, created: r.created_at, updated: r.updated_at, pair: runPair(r),
+};
 
 function config() {
   const cfg = {
@@ -95,6 +106,8 @@ async function start(request, cfg, now) {
   let body = {};
   try { body = await request.json(); } catch { /* boş və ya JSON olmayan gövdə */ }
   const code = body && typeof body.code === "string" ? body.code.trim() : "";
+  const pair = body && body.pair !== undefined ? body.pair : DEFAULT_PAIR;
+  if (!PAIRS.includes(pair)) return json(400, { ok: false, reason: "bad_pair" });
   if (locked()) return json(429, { ok: false, reason: "locked" });
   if (!code || !sameCode(code, cfg.code)) {
     noteFail();
@@ -103,15 +116,15 @@ async function start(request, cfg, now) {
   }
   try {
     const s = summarize(await recentRuns(cfg), now);
-    if (s.active) return json(409, { ok: false, reason: "running", started: s.active.created_at });
+    if (s.active) return json(409, { ok: false, reason: "running", started: s.active.created_at, pair: runPair(s.active) });
     const age = s.last ? (now.getTime() - Date.parse(s.last.created_at)) / 1000 : Infinity;
     if (age < COOLDOWN_S) return json(429, { ok: false, reason: "cooldown", retry_after: Math.ceil(COOLDOWN_S - age) });
     if (s.today >= DAILY_LIMIT) return json(429, { ok: false, reason: "daily_limit", limit: DAILY_LIMIT });
     await gh(`/repos/${cfg.repo}/actions/workflows/${WORKFLOW}/dispatches`, cfg.token, {
       method: "POST",
-      body: JSON.stringify({ ref: cfg.ref, inputs: { mode: "full" } }),
+      body: JSON.stringify({ ref: cfg.ref, inputs: { mode: "full", pair } }),
     });
-    return json(202, { ok: true, started: now.toISOString() });
+    return json(202, { ok: true, started: now.toISOString(), pair });
   } catch (err) {
     return json(502, failure(err, "dispatch"));
   }

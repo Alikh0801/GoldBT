@@ -12,8 +12,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from goldbt import instrument
 from goldbt.config import FETCH_TO_TF, RESAMPLED
 from goldbt.data.candles import TF_PERIOD, merge_weekend_daily, resample_ohlc
+from goldbt.instrument import px
 from goldbt.journal import MAX_HOURS, stats
 from goldbt.technical import indicators as ind
 from goldbt.technical.setup import cooldown_blocks
@@ -49,7 +51,9 @@ def clean(obj):
     return obj
 
 
-def _round(values, nd: int = 2) -> list:
+def _round(values, nd: int | None = None) -> list:
+    """nd verilməsə alətin qiymət rəqəm sayı (qızıl 2, EUR/USD 5)."""
+    nd = instrument.DIGITS if nd is None else nd
     return [None if v is None or not math.isfinite(v) else round(float(v), nd) for v in values]
 
 
@@ -57,7 +61,8 @@ def _rsi_state(gain: float, loss: float) -> list | None:
     """[orta qazanc, orta itki] və ya None (RSI üçün bar azdır)."""
     if not (math.isfinite(gain) and math.isfinite(loss)):
         return None
-    return [round(float(gain), 4), round(float(loss), 4)]
+    nd = instrument.DIGITS + 2  # qızıl: 4 rəqəm
+    return [round(float(gain), nd), round(float(loss), nd)]
 
 
 def forming_bars(raw: dict[str, pd.DataFrame], tfs: list[str], now: pd.Timestamp) -> dict:
@@ -77,7 +82,7 @@ def forming_bars(raw: dict[str, pd.DataFrame], tfs: list[str], now: pd.Timestamp
             continue
         row = df.iloc[-1]
         out[tf] = {"t": int(df.index[-1].timestamp()),
-                   **{k: round(float(row[c]), 2) for k, c in (("o", "open"), ("h", "high"), ("l", "low"), ("c", "close"))}}
+                   **{k: round(float(row[c]), instrument.DIGITS) for k, c in (("o", "open"), ("h", "high"), ("l", "low"), ("c", "close"))}}
     return out
 
 
@@ -155,7 +160,8 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
         "version": 1,
         "generated_utc": ctx.now,
         "symbol": cfg.symbol,
-        "price": round(ctx.price, 2),
+        "instrument": cfg.instrument.public(),
+        "price": px(ctx.price),
         "market_open": ctx.market_open,
         "site_url": site_url,
         "chart_tf": cfg.chart_tf,
@@ -179,6 +185,7 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
             "upcoming": fund.upcoming,
             "recent": fund.recent,
             "calendar_note": fund.calendar_note,
+            "note": fund.note,
             "errors": fund.errors,
         },
         "headlines": [h for h in fund.headlines if h.get("title")][:12],
@@ -189,7 +196,7 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
 def history_point(ctx) -> dict:
     return clean({
         "t": ctx.now.floor("h"),
-        "price": round(ctx.price, 2),
+        "price": px(ctx.price),
         "bias": ctx.bias_score,
         "tech": ctx.tech.score,
         "fund": ctx.fund.score,
@@ -207,12 +214,13 @@ def append_history(history: list[dict], point: dict, limit: int = HISTORY_POINTS
 
 
 def build_site(out_dir: str | Path, latest: dict, candles: dict, history: list[dict],
-               journal: dict | None = None, backtest: dict | None = None) -> Path:
+               journal: dict | None = None, backtest: dict | None = None, key: str = "xauusd") -> Path:
+    """Saytın statik faylları + bu alətin datası (data/<key>/). Digər alətlərin datası site/pairs.py ilə gəlir."""
     out = Path(out_dir)
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(STATIC, out, ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
-    data = out / "data"
+    data = out / "data" / key
     data.mkdir(parents=True, exist_ok=True)
     dump = {"ensure_ascii": False, "separators": (",", ":"), "allow_nan": False}
     (data / "latest.json").write_text(json.dumps(latest, **dump), encoding="utf-8")

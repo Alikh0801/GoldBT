@@ -24,3 +24,13 @@ def uptrend():
 @pytest.fixture
 def downtrend():
     return make_trend(slope=-1.0)
+
+
+@pytest.fixture(autouse=True)
+def gold_instrument():
+    """Hər test qızılın standart alət parametrləri ilə başlayır (CLI testləri EUR/USD-ni aktivləşdirə bilər)."""
+    from goldbt import instrument
+
+    instrument.reset()
+    yield
+    instrument.reset()

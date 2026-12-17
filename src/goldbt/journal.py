@@ -19,6 +19,7 @@ from collections import Counter
 import pandas as pd
 
 from goldbt.data.candles import TF_PERIOD
+from goldbt.instrument import fmt, px
 
 MAX_HOURS = {"scalp": 24, "intraday": 72, "swing": 240, "position": 960}
 JOURNAL_LIMIT = 300
@@ -45,7 +46,7 @@ def entry_key(e: dict) -> str:
 
 
 def new_entry(setup, opened: pd.Timestamp, price: float, max_hours: float) -> dict:
-    entry = round(float(price), 2)
+    entry = px(float(price))
     return {
         "id": f"{setup.horizon_key}:{setup.direction}:{opened.strftime('%Y%m%dT%H%M')}",
         "horizon": setup.horizon_key,
@@ -60,7 +61,7 @@ def new_entry(setup, opened: pd.Timestamp, price: float, max_hours: float) -> di
         "sl": setup.stop_loss,
         "tp1": setup.tp1,
         "tp2": setup.tp2,
-        "risk": round(abs(entry - setup.stop_loss), 2),
+        "risk": px(abs(entry - setup.stop_loss)),
         "status": "open",       # open -> tp1 (yarısı bağlanıb) -> closed
         "outcome": None,        # tp2 | be | sl | expired
         "tp1_hit": False,
@@ -88,7 +89,7 @@ def result_r(e: dict, exit_price: float) -> float:
 
 
 def _close(e: dict, outcome: str, when: pd.Timestamp, exit_price: float) -> None:
-    e.update(status="closed", outcome=outcome, closed_at=iso(when), exit=round(float(exit_price), 2),
+    e.update(status="closed", outcome=outcome, closed_at=iso(when), exit=px(float(exit_price)),
              result_r=round(result_r(e, exit_price), 2))
 
 
@@ -153,7 +154,7 @@ def pick_bars(frames: dict[str, pd.DataFrame], since: pd.Timestamp):
 def event_text(e: dict, event: str) -> str:
     head = f"{e['horizon_name']} {e['direction']} ideyası"
     if event == "tp1":
-        return f"{head} TP1-ə çatdı ({e['tp1']:.2f}), yarısı bağlanır, stop girişə çəkilir"
+        return f"{head} TP1-ə çatdı ({fmt(e['tp1'])}), yarısı bağlanır, stop girişə çəkilir"
     return f"{head} {OUTCOME_TEXT[event]}: nəticə {e['result_r']:+.2f}R"
 
 

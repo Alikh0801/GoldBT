@@ -12,10 +12,11 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from goldbt.technical import indicators as ind  # noqa: E402
+from goldbt.instrument import fmt  # noqa: E402
 from goldbt.technical.scoring import TFAnalysis  # noqa: E402
 
 
-def render_chart(df: pd.DataFrame, analysis: TFAnalysis, tf: str, bars: int = 120) -> bytes:
+def render_chart(df: pd.DataFrame, analysis: TFAnalysis, tf: str, bars: int = 120, name: str = "XAUUSD") -> bytes:
     full = df.copy()
     full["ema20"] = ind.ema(full["close"], 20)
     full["ema50"] = ind.ema(full["close"], 50)
@@ -44,21 +45,21 @@ def render_chart(df: pd.DataFrame, analysis: TFAnalysis, tf: str, bars: int = 12
 
     for lv in analysis.levels.get("resistance", []):
         ax.axhline(lv["price"], color="#ef5350", alpha=0.45, linewidth=0.9, linestyle="--")
-        ax.text(len(d) + 0.5, lv["price"], f"{lv['price']:.2f}", color="#ef5350", fontsize=8, va="center")
+        ax.text(len(d) + 0.5, lv["price"], fmt(lv['price']), color="#ef5350", fontsize=8, va="center")
     for lv in analysis.levels.get("support", []):
         ax.axhline(lv["price"], color="#26a69a", alpha=0.45, linewidth=0.9, linestyle="--")
-        ax.text(len(d) + 0.5, lv["price"], f"{lv['price']:.2f}", color="#26a69a", fontsize=8, va="center")
+        ax.text(len(d) + 0.5, lv["price"], fmt(lv['price']), color="#26a69a", fontsize=8, va="center")
 
     step = max(1, len(d) // 8)
-    fmt = "%d.%m" if tf in ("D1", "W1", "MN") else "%d.%m %H:%M"
+    date_fmt = "%d.%m" if tf in ("D1", "W1", "MN") else "%d.%m %H:%M"
     ax.set_xticks(x[::step])
-    ax.set_xticklabels([t.strftime(fmt) for t in d.index[::step]], rotation=0, fontsize=8, color="#c9d1d9")
+    ax.set_xticklabels([t.strftime(date_fmt) for t in d.index[::step]], rotation=0, fontsize=8, color="#c9d1d9")
     ax.tick_params(axis="y", colors="#c9d1d9", labelsize=8)
     for spine in ax.spines.values():
         spine.set_color("#30363d")
     ax.grid(color="#30363d", linewidth=0.4, alpha=0.6)
     ax.set_xlim(-1, len(d) + 6)
-    ax.set_title(f"XAUUSD {tf} — bal {analysis.score:+.0f} ({analysis.label})", color="#e6edf3", fontsize=11)
+    ax.set_title(f"{name} {tf} — bal {analysis.score:+.0f} ({analysis.label})", color="#e6edf3", fontsize=11)
     ax.legend(loc="upper left", fontsize=8, facecolor="#161b22", edgecolor="#30363d", labelcolor="#c9d1d9")
     fig.tight_layout()
     buf = io.BytesIO()

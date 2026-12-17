@@ -33,6 +33,38 @@ RESAMPLED = {
 }
 
 
+# Analiz olunan alətlər: açar -> konfiqurasiya faylı. Açar saytdakı data qovluğudur (data/<açar>/).
+PAIRS = {"xauusd": "config.yaml", "eurusd": "config.eurusd.yaml"}
+DEFAULT_PAIR = "xauusd"
+CALENDAR_COUNTRIES = ("USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY")
+
+
+@dataclass
+class Instrument:
+    """Alətin özünəməxsus parametrləri. Standart dəyərlər qızıldır."""
+    key: str = "xauusd"
+    name: str = "XAUUSD"
+    title: str = "Qızıl"
+    digits: int = 2                     # qiymətin onluq rəqəm sayı
+    lot_size: float = 100               # 1 lot neçə vahiddir (qızıl: 100 unsiya)
+    unit: str = "unsiya"                # 0.01 lotun vahidi (saytdakı qeydlər üçün)
+    price_range: tuple[float, float] = (500.0, 20000.0)  # bu aralıqdan kənar qiymət səhv data sayılır
+    cost: float = 0.40                  # araşdırma: bir ideya üçün spred + komissiya (qiymət vahidi ilə)
+    week_open_ny: int = 18              # bazar günü bazarın açıldığı saat (Nyu-York vaxtı)
+    fundamentals: str = "gold"          # gold: tam fundamental bal; calendar: yalnız təqvim və xəbərlər
+    calendar_countries: list[str] = field(default_factory=lambda: ["USD"])
+    news_query: str = "\"gold price\" OR \"gold prices\" OR XAUUSD when:2d"
+    tradingview: str = "OANDA:XAUUSD"
+    demo_price: float = 2650.0          # şəbəkəsiz test datası bu qiymət ətrafında qurulur
+
+    def public(self) -> dict:
+        """Sayta gedən hissə."""
+        return {"key": self.key, "name": self.name, "title": self.title, "digits": self.digits,
+                "lot_size": self.lot_size, "unit": self.unit, "price_range": list(self.price_range),
+                "calendar_countries": list(self.calendar_countries), "tradingview": self.tradingview,
+                "fundamentals": self.fundamentals}
+
+
 @dataclass
 class Horizon:
     key: str
@@ -58,6 +90,7 @@ class Config:
     site: dict = field(default_factory=dict)
     journal: dict = field(default_factory=dict)
     secrets: dict[str, str | None] = field(default_factory=dict)
+    instrument: Instrument = field(default_factory=Instrument)
 
     @property
     def telegram_mode(self) -> str:
@@ -86,6 +119,36 @@ class Config:
 
 
 SECRET_NAMES = ("TWELVEDATA_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "ANTHROPIC_API_KEY")
+
+
+def pair_config_path(pair: str) -> str:
+    if pair not in PAIRS:
+        raise ValueError(f"Naməlum alət: {pair} (mümkün: {', '.join(PAIRS)})")
+    return PAIRS[pair]
+
+
+def load_instrument(raw: dict | None) -> Instrument:
+    raw = dict(raw or {})
+    known = set(Instrument.__dataclass_fields__)
+    extra = set(raw) - known
+    if extra:
+        raise ValueError(f"instrument: naməlum sahə(lər): {', '.join(sorted(extra))}")
+    inst = Instrument(**raw)
+    inst.digits = int(inst.digits)
+    inst.lot_size = float(inst.lot_size)
+    inst.price_range = (float(inst.price_range[0]), float(inst.price_range[1]))
+    if inst.key not in PAIRS:
+        raise ValueError(f"instrument.key naməlumdur: {inst.key}")
+    if not 0 <= inst.digits <= 6:
+        raise ValueError("instrument.digits 0..6 olmalıdır")
+    if not inst.price_range[0] < inst.demo_price < inst.price_range[1]:
+        raise ValueError("instrument.demo_price price_range daxilində olmalıdır")
+    if inst.fundamentals not in ("gold", "calendar"):
+        raise ValueError("instrument.fundamentals yalnız gold və ya calendar ola bilər")
+    bad = [c for c in inst.calendar_countries if c not in CALENDAR_COUNTRIES]
+    if bad:
+        raise ValueError(f"instrument.calendar_countries: naməlum ölkə kodu {bad}")
+    return inst
 
 
 def load_config(path: str | Path = "config.yaml") -> Config:
@@ -129,4 +192,5 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         site=raw.get("site") or {},
         journal=raw.get("journal") or {},
         secrets={name: (os.environ.get(name) or None) for name in SECRET_NAMES},
+        instrument=load_instrument(raw.get("instrument")),
     )

@@ -11,6 +11,7 @@ from goldbt.config import Config
 from goldbt.data.candles import build_timeframes, drop_closed, last_price, synthetic_raw
 from goldbt.data.twelvedata import TwelveDataClient
 from goldbt.fundamental.macro import FundamentalResult, analyze_fundamentals
+from goldbt.instrument import px
 from goldbt.technical.mtf import MTFResult, combine
 from goldbt.technical.scoring import TFAnalysis, analyze_tf, label_for
 from goldbt.technical.setup import Setup, build_setups
@@ -34,6 +35,7 @@ class Context:
     commentary: str | None = None
     new_setup_keys: set[str] = field(default_factory=set)
     paused: list[dict] = field(default_factory=list)   # stopdan sonra fasilədə olan ideyalar
+    name: str = "XAUUSD"                                # alətin adı (mesajlar və qrafik üçün)
 
 
 def fetch_prices(cfg: Config, offline: bool, now: pd.Timestamp) -> dict[str, pd.DataFrame]:
@@ -55,12 +57,16 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     # Həftə sonu barları atılır: göstəricilər, son qiymət və "bazar açıqdır" yalnız ticarət saatlarına görədir.
     raw = drop_closed(fetch_prices(cfg, offline, now))
     price = last_price(raw)
+    lo, hi = cfg.instrument.price_range
+    if not lo <= price <= hi:
+        # Səhv alət və ya pozulmuş data: başqa alətin qiyməti bu alətin saytına düşməsin.
+        raise SystemExit(f"{cfg.symbol}: qiymət {price} gözlənilən aralıqdan ({lo}–{hi}) kənardır")
     frames = build_timeframes(raw, cfg, now)
     results = {tf: analyze_tf(frames[tf], tf, price) for tf in cfg.timeframes}
     tech = combine(results, cfg, frames)
 
     if fundamentals and not offline:
-        fund = analyze_fundamentals(now, calendar_cache=calendar_cache)
+        fund = analyze_fundamentals(now, calendar_cache=calendar_cache, inst=cfg.instrument)
     else:
         fund = FundamentalResult(score=None, label="Data yoxdur", errors=["fundamental data bu keçiddə çəkilmədi"])
 
@@ -74,7 +80,8 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     first_interval = next(iter(raw))
     latest_bar = raw[first_interval].index[-1]
     market_open = bool(now - latest_bar <= pd.Timedelta(minutes=30))
-    return Context(now, price, raw, frames, results, tech, fund, bias, label_for(bias), setups, market_open)
+    return Context(now, price, raw, frames, results, tech, fund, bias, label_for(bias), setups, market_open,
+                   name=cfg.instrument.name)
 
 
 def ai_payload(ctx: Context) -> dict:
@@ -95,7 +102,7 @@ def ai_payload(ctx: Context) -> dict:
         }
     return {
         "time_utc": ctx.now.strftime("%Y-%m-%d %H:%M"),
-        "price": round(ctx.price, 2),
+        "price": px(ctx.price),
         "overall": {"score": ctx.bias_score, "label": ctx.bias_label},
         "technical": {"score": ctx.tech.score, "alignment": ctx.tech.alignment,
                       "horizons": [{"name": h.name, "tfs": h.tfs, "score": h.score, "alignment": h.alignment}

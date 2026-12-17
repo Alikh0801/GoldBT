@@ -1,12 +1,17 @@
-// GoldBT canlı qiymət: Twelve Data-dan son 1 dəqiqəlik şamlar (XAU/USD).
-// Açar (TWELVEDATA_API_KEY) yalnız serverdədir, brauzerə düşmür.
+// GoldBT canlı qiymət: Twelve Data-dan seçilmiş alətin son 1 dəqiqəlik şamları (api/live?pair=xauusd|eurusd).
+// Yalnız siyahıdakı alətlər soruşulur; cavabda alətin açarı və simvolu var ki, sayt başqa alətin
+// qiymətini qəbul etməsin. Açar (TWELVEDATA_API_KEY) yalnız serverdədir, brauzerə düşmür.
 // Sayt 45 saniyədə bir soruşur, cavab Vercel CDN-də 40 saniyə saxlanır: saytı neçə nəfər açsa da
 // Twelve Data-ya hər regiondan 45 saniyədə təxminən bir sorğu gedir.
 // Günlük limit qorunur: istifadə həddə yaxınlaşanda canlı yenilənmə dayanır ki,
 // "Yeni analiz et" düyməsi ilə başladılan analizlərə sorğu qalsın.
 
 const TD = "https://api.twelvedata.com";
-const SYMBOL = "XAU/USD";
+// config.yaml / config.eurusd.yaml ilə eyni: Twelve Data simvolu və qiymətin rəqəm sayı.
+export const PAIRS = {
+  xauusd: { symbol: "XAU/USD", digits: 2 },
+  eurusd: { symbol: "EUR/USD", digits: 5 },
+};
 const BARS = 240;                       // son 4 saat
 const FRESH_S = 40;                     // CDN-də saxlanma, saniyə (saytın 45 saniyəlik sorğusundan bir az az)
 const USAGE_EVERY_MS = 30 * 60 * 1000;  // günlük istifadəni yoxlama tezliyi (hər yoxlama 1 sorğudur)
@@ -39,42 +44,47 @@ function reply(body, cdnSeconds) {
 }
 
 const toEpoch = (s) => Math.floor(Date.parse(s.replace(" ", "T") + "Z") / 1000);
-const round2 = (x) => Math.round(Number(x) * 100) / 100;
+export const roundTo = (x, digits) => Number(Number(x).toFixed(digits));
 
 export default {
-  async fetch() {
+  async fetch(request) {
     const key = process.env.TWELVEDATA_API_KEY;
     const now = new Date();
-    if (!key) return reply({ ok: false, reason: "no_key" }, 300);
+    // Parametr yoxdursa qızıl (köhnə səhifələr üçün). CDN hər alətin cavabını ayrıca saxlayır (URL fərqlidir).
+    const pair = (request && new URL(request.url).searchParams.get("pair")) || "xauusd";
+    const inst = Object.hasOwn(PAIRS, pair) ? PAIRS[pair] : null;
+    if (!inst) return reply({ ok: false, reason: "bad_pair" }, 300);
+    const meta = { pair, symbol: inst.symbol };
+    if (!key) return reply({ ok: false, reason: "no_key", ...meta }, 300);
     try {
       if (Date.now() - usage.at > USAGE_EVERY_MS) {
         const u = await td("/api_usage", key);
         usage = { at: Date.now(), daily: Number(u.daily_usage), limit: Number(u.plan_daily_limit) };
       }
       if (usage.limit && usage.daily >= usage.limit - RESERVE) {
-        return reply({ ok: false, reason: "budget", generated: now.toISOString() }, 900);
+        return reply({ ok: false, reason: "budget", generated: now.toISOString(), ...meta }, 900);
       }
       const q = new URLSearchParams({
-        symbol: SYMBOL, interval: "1min", outputsize: String(BARS), timezone: "UTC", order: "ASC",
+        symbol: inst.symbol, interval: "1min", outputsize: String(BARS), timezone: "UTC", order: "ASC",
       });
       const data = await td(`/time_series?${q}`, key);
       if (usage.daily !== null) usage.daily += 1;
       const bars = { t: [], o: [], h: [], l: [], c: [] };
       for (const v of data.values || []) {
         bars.t.push(toEpoch(v.datetime));
-        bars.o.push(round2(v.open));
-        bars.h.push(round2(v.high));
-        bars.l.push(round2(v.low));
-        bars.c.push(round2(v.close));
+        bars.o.push(roundTo(v.open, inst.digits));
+        bars.h.push(roundTo(v.high, inst.digits));
+        bars.l.push(roundTo(v.low, inst.digits));
+        bars.c.push(roundTo(v.close, inst.digits));
       }
       const last = bars.t[bars.t.length - 1];
       const open = Boolean(last) && now.getTime() / 1000 - last < 30 * 60;
       return reply({
-        ok: true, generated: now.toISOString(), market_open: open,
+        ok: true, ...meta, generated: now.toISOString(), market_open: open,
         price: bars.c[bars.c.length - 1] ?? null, bars,
       }, open ? FRESH_S : 600);
     } catch (err) {
-      return reply({ ok: false, reason: err.code === 429 ? "rate" : "error", generated: now.toISOString() }, 30);
+      return reply({ ok: false, reason: err.code === 429 ? "rate" : "error", generated: now.toISOString(), ...meta }, 30);
     }
   },
 };

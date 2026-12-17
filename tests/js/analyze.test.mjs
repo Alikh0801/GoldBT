@@ -39,7 +39,8 @@ test("düz kod: workflow full rejimində başladılır", async () => {
   const d = calls.find((c) => c.url.endsWith("/dispatches"));
   assert.ok(d, "dispatch sorğusu getməlidir");
   assert.equal(d.url, "https://api.github.com/repos/me/repo/actions/workflows/analyze.yml/dispatches");
-  assert.deepEqual(JSON.parse(d.init.body), { ref: "main", inputs: { mode: "full" } });
+  // alət göstərilməyibsə (köhnə səhifə) qızıl
+  assert.deepEqual(JSON.parse(d.init.body), { ref: "main", inputs: { mode: "full", pair: "xauusd" } });
   assert.equal(d.init.headers.Authorization, `Bearer ${ENV.GH_DISPATCH_TOKEN}`);
   assert.equal(r.headers.get("Cache-Control"), "no-store");
 });
@@ -138,4 +139,35 @@ test("vəziyyət: gedən iş göstərilir", async () => {
 test("başqa metodlar qəbul olunmur", async () => {
   const r = await handler.fetch(new Request("https://x/api/analyze", { method: "DELETE" }));
   assert.equal(r.status, 405);
+});
+
+test("alət: yalnız siyahıdakı alət GitHub-a ötürülür", async () => {
+  runs = [{ status: "completed", conclusion: "success", event: "workflow_dispatch", created_at: minutesAgo(30) }];
+  const r = await post({ code: ENV.ANALYZE_CODE, pair: "eurusd" });
+  assert.equal(r.status, 202);
+  assert.equal((await r.json()).pair, "eurusd");
+  const d = calls.find((c) => c.url.endsWith("/dispatches"));
+  assert.deepEqual(JSON.parse(d.init.body), { ref: "main", inputs: { mode: "full", pair: "eurusd" } });
+  calls = [];
+  for (const pair of ["btcusd", "", null, 5, "EURUSD"]) {
+    const bad = await post({ code: ENV.ANALYZE_CODE, pair });
+    assert.equal(bad.status, 400, String(pair));
+    assert.equal((await bad.json()).reason, "bad_pair");
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("vəziyyət: gedən işin aləti işin adından oxunur", async () => {
+  runs = [
+    { status: "in_progress", conclusion: null, event: "workflow_dispatch", created_at: minutesAgo(1), display_title: "Analiz eurusd" },
+    { status: "completed", conclusion: "success", event: "workflow_dispatch", created_at: minutesAgo(30), display_title: "XAUUSD analiz" },
+  ];
+  const s = await (await get()).json();
+  assert.equal(s.running, true);
+  assert.equal(s.run.pair, "eurusd");
+  const r = await post({ code: ENV.ANALYZE_CODE, pair: "xauusd" });
+  assert.equal(r.status, 409);
+  assert.equal((await r.json()).pair, "eurusd");
+  runs = runs.slice(1);  // köhnə iş: adında alət yoxdur, qızıl idi
+  assert.equal((await (await get()).json()).run.pair, "xauusd");
 });

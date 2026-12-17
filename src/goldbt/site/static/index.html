@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GoldBT: XAUUSD analizi</title>
-  <meta name="description" content="XAUUSD üçün texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
+  <meta name="description" content="XAUUSD və EUR/USD üçün texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#101B33">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 9h18l5 15H2z' fill='%23E0B44C'/%3E%3C/svg%3E">
@@ -19,6 +19,7 @@
   <header class="top" id="top">
     <div class="wrap top__row">
       <p class="brand"><span class="brand__mark" aria-hidden="true"></span>GoldBT</p>
+      <nav class="pairs" id="pairs" aria-label="Alət" hidden></nav>
       <p class="status" id="status" role="status" aria-live="polite">Yüklənir…</p>
     </div>
   </header>
@@ -31,7 +32,7 @@
         <div class="ingot__top"></div>
         <div class="ingot__face">
           <span class="ingot__price" id="ingot-price">0000.00</span>
-          <span class="ingot__stamp">XAU/USD</span>
+          <span class="ingot__stamp" id="ingot-stamp">XAU/USD</span>
         </div>
       </div>
       <div class="verdict">
@@ -94,7 +95,7 @@
               </dl>
               <p class="note">Düymələrlə xətləri gizlədib göstərə bilərsiniz. Seçim yadda qalır; analiz kodu yazılıbsa, bütün cihazlarda eynidir. Həftə sonu bazar bağlı olduğundan gündaxili qrafikdə o saatlar göstərilmir.</p>
             </details>
-            <p class="legend" id="tv-note" hidden>TradingView qrafiki (OANDA:XAUUSD): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri, ideyaların SL/TP xətləri və sizin əməliyyatınızın xətləri "Botun qrafiki" görünüşündədir.</p>
+            <p class="legend" id="tv-note" hidden>TradingView qrafiki (<span id="tv-symbol">OANDA:XAUUSD</span>): öz alətlərinizlə sərbəst baxmaq üçün. Botun səviyyələri, ideyaların SL/TP xətləri və sizin əməliyyatınızın xətləri "Botun qrafiki" görünüşündədir.</p>
             <div class="chartideas" id="chart-ideas"></div>
             <div class="runbar">
               <button type="button" class="runbar__btn" id="run-btn">Yeni analiz et</button>
@@ -150,7 +151,7 @@
                 <summary id="mt-hist-sum">Tarixçə</summary>
                 <div class="mthist__body" id="mt-hist-body"></div>
               </details>
-              <p class="mytrade__note">Məbləğlər 1 unsiya, yəni 0.01 lot üçündür. Hesab 1:300: leverec zərər və mənfəəti dəyişmir, yalnız marjanı (əməliyyatı açmaq üçün hesabda bloklanan məbləği). R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Analiz kodu yazılmış bütün cihazlarda əməliyyatlar, tarixçə və qrafik seçimləri eynidir: saytın serverində kodla qorunan özəl yaddaşda saxlanır. Kod yazılmayıbsa, yalnız bu brauzerdə qalır.</p>
+              <p class="mytrade__note"><span id="mt-units">Məbləğlər 1 unsiya, yəni 0.01 lot üçündür.</span> Hesab 1:300: leverec zərər və mənfəəti dəyişmir, yalnız marjanı (əməliyyatı açmaq üçün hesabda bloklanan məbləği). R: nəticənin stop məsafəsinə nisbəti (+1R qazanc riskə bərabərdir, −1R stopdur). Analiz kodu yazılmış bütün cihazlarda əməliyyatlar, tarixçə və qrafik seçimləri eynidir: saytın serverində kodla qorunan özəl yaddaşda saxlanır. Kod yazılmayıbsa, yalnız bu brauzerdə qalır.</p>
             </section>
           </div>
           <div class="tftable-wrap">
@@ -196,7 +197,7 @@
             <li>Analiz özü başlamır. Son analiz köhnədirsə (vaxtı səhifənin yuxarısında yazılıb), "Qrafik" bölməsində qrafikin altındakı "Yeni analiz et" düyməsini basın və 2–3 dəqiqə gözləyin: kartlar yeni qiymətlərlə hesablanacaq.</li>
             <li>Əməliyyatı nə qədər saxlayacağınıza görə üslubu seçin: bir neçə saat üçün Scalping və ya Intraday, bir neçə gün üçün Swing, həftələr üçün Mövqe. Öz üslubunuzda ideya yoxdursa, əməliyyat da yoxdur.</li>
             <li>Kartdakı yoxlama siyahısına baxın. Qiymət giriş zonasından uzaqlaşıbsa, arxasınca qaçmayın: zonaya limit order qoyun və ya bir az sonra analizi yeniləyin.</li>
-            <li>Yaxın saatlarda yüksək təsirli ABŞ xəbəri varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
+            <li id="howto-news">Yaxın saatlarda ABŞ üzrə yüksək təsirli xəbər varsa, xəbərdən əvvəl girməyin. Qızıl xəbər anında kəskin tərpənir.</li>
             <li>Brokerdə əməliyyatı həmişə stopla açın: Stop Loss və Take Profit kartdakı kimi. Bir əməliyyatda balansın 1–2%-dən çoxunu riskə qoymayın.</li>
             <li>Əməliyyat açanda "Qrafik" bölməsində "Əməliyyat əlavə et" düyməsi ilə giriş, SL və TP-ni yazın. Kart hər yeni analizlə dəyişir, sizin səviyyələriniz isə qalır: zərər/mənfəət nisbəti hesablanır, bot planın pozulub-pozulmadığını izləyir. Brokerdə bağlananda "Bağlandı" düyməsi əməliyyatı tarixçəyə köçürür.</li>
             <li>TP1-də yarısını bağlayın və stopu girişə çəkin. Qalan yarısı TP2-yə qədər qalsın.</li>
@@ -213,10 +214,11 @@
           <div>
             <div class="macro__score" id="fund-score"></div>
             <ul class="components" id="components"></ul>
+            <p class="note" id="fund-note" hidden></p>
             <p class="note" id="fund-errors" hidden></p>
           </div>
           <div>
-            <h3>ABŞ üzrə yüksək təsirli xəbərlər</h3>
+            <h3 id="cal-title">ABŞ üzrə yüksək təsirli xəbərlər</h3>
             <ul class="calendar" id="calendar"></ul>
             <p class="note" id="calendar-note" hidden></p>
             <h3>Son başlıqlar</h3>
@@ -238,7 +240,7 @@
   <footer class="foot">
     <div class="wrap">
       <p>Bu səhifə avtomatik analizdir, maliyyə məsləhəti deyil. Qərar və risk sizindir.</p>
-      <p>Qiymət datası Twelve Data (canlı qiymət 45 saniyədə bir yenilənir), makro data FRED və CFTC, təqvim ForexFactory. Botun qrafiki TradingView Lightweight Charts ilə qurulur, ikinci görünüş TradingView vidcetidir.</p>
+      <p>Qiymət datası Twelve Data (canlı qiymət yalnız baxdığınız alət üçün, 45 saniyədə bir yenilənir), qızılın makro datası FRED və CFTC, təqvim ForexFactory. Botun qrafiki TradingView Lightweight Charts ilə qurulur, ikinci görünüş TradingView vidcetidir.</p>
     </div>
   </footer>
 

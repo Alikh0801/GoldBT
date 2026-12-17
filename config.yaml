@@ -1,7 +1,24 @@
-# GoldBT — XAUUSD analiz botunun parametrləri.
+# GoldBT — XAUUSD analiz botunun parametrləri (EUR/USD: config.eurusd.yaml).
 # Bu faylı GitHub-da birbaşa redaktə edə bilərsiniz; növbəti keçiddə tətbiq olunur.
 
 symbol: "XAU/USD"
+
+# Alət. Hər alətin öz konfiqurasiya faylı var (EUR/USD: config.eurusd.yaml); analiz --pair ilə seçilir.
+instrument:
+  key: xauusd              # saytdakı data qovluğu (data/xauusd/) və cüt seçimindəki açar
+  name: "XAUUSD"
+  title: "Qızıl"
+  digits: 2                # qiymətin onluq rəqəm sayı
+  lot_size: 100            # 1 lot = 100 unsiya (0.01 lot = 1 unsiya)
+  unit: "unsiya"
+  price_range: [500, 20000]  # qiymət bu aralıqdan kənardırsa data səhv sayılır (sayt göstərmir)
+  cost: 0.40               # araşdırma: bir ideya üçün spred + komissiya, $/unsiya
+  week_open_ny: 18         # bazar günü bazarın açıldığı saat (Nyu-York)
+  fundamentals: gold       # tam fundamental bal: real gəlirlik, dollar, FED, inflyasiya gözləntisi, VIX, COT
+  calendar_countries: [USD]
+  news_query: '"gold price" OR "gold prices" OR XAUUSD when:2d'
+  tradingview: "OANDA:XAUUSD"
+  demo_price: 2650         # şəbəkəsiz test datası
 
 # Twelve Data-dan çəkilən əsas intervallar və bar sayı.
 # Qalan taymfreymlər bunlardan yığılır: M30 <- M15, H4 <- H1, W1/MN <- D1.

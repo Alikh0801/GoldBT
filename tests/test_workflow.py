@@ -32,7 +32,25 @@ def test_research_workflow_manual_and_read_only():
     run = next(s for s in steps if s.get("name") == "Araşdırma")
     # yeganə sirr Twelve Data açarıdır; araşdırma növü əl ilə seçilir (rules / filters)
     assert run["env"] == {"TWELVEDATA_API_KEY": "${{ secrets.TWELVEDATA_API_KEY }}",
-                          "STUDY": "${{ inputs.study || 'rules' }}"}
+                          "STUDY": "${{ inputs.study || 'rules' }}", "PAIR": "${{ inputs.pair || 'xauusd' }}"}
     assert on["workflow_dispatch"]["inputs"]["study"]["options"] == ["rules", "filters"]
-    assert '--study "$STUDY"' in run["run"]
+    assert on["workflow_dispatch"]["inputs"]["pair"]["options"] == ["xauusd", "eurusd"]
+    assert '--pair "$PAIR" --study "$STUDY" --cache "$cache"' in run["run"]
     assert not any("vercel" in str(s).lower() for s in steps)
+
+
+def test_each_run_analyzes_one_pair():
+    """Alət əl ilə və ya saytdan seçilir; backtest və analiz eyni aləti, vəziyyət hər iki faylı saxlayır."""
+    from goldbt.config import PAIRS
+
+    wf = yaml.safe_load(WF.read_text(encoding="utf-8"))
+    on = wf.get("on", wf.get(True))
+    pair = on["workflow_dispatch"]["inputs"]["pair"]
+    assert pair["options"] == list(PAIRS) and pair["default"] == "xauusd"
+    assert "inputs.pair" in wf["run-name"]
+    steps = {s.get("name"): s for s in wf["jobs"]["analyze"]["steps"]}
+    for name, cmd in (("Keçmiş data yoxlaması (həftədə bir)", "backtest"), ("Analiz, sayt və Telegram", "analyze")):
+        assert steps[name]["env"]["PAIR"] == "${{ inputs.pair || 'xauusd' }}"
+        assert f'python -m goldbt {cmd} --pair "$PAIR"' in steps[name]["run"]
+    assert "state/*.json" in steps["Vəziyyəti saxla"]["if"]
+    assert wf["concurrency"] == {"group": "goldbt-analyze", "cancel-in-progress": False}  # alətlər növbə ilə

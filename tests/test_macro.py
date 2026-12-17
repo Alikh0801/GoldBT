@@ -176,3 +176,41 @@ def test_last_week_cache_is_not_used(monkeypatch):
     assert calls["n"] == 1
     assert res.upcoming == [] and res.calendar_cache is None and res.calendar_note is None
     assert "iqtisadi təqvim alınmadı" in res.errors
+
+
+def test_eurusd_calendar_only_no_score(monkeypatch):
+    """EUR/USD: FRED və COT sorğusu getmir, bal yoxdur; təqvim ABŞ və Avrozona xəbərlərini göstərir."""
+    from goldbt.config import load_config
+    from goldbt.data import macro_sources as ms
+    from goldbt.fundamental.macro import analyze_fundamentals, calendar_to_cache
+
+    inst = load_config("config.eurusd.yaml").instrument
+    now = pd.Timestamp("2026-12-14 10:00", tz="UTC")
+    cal = pd.concat([_calendar_frame(now), pd.DataFrame([
+        {"title": "ECB Press Conference", "country": "EUR", "impact": "High", "time": now + pd.Timedelta(hours=1),
+         "forecast": "", "previous": "", "actual": ""},
+        {"title": "BoE Rate", "country": "GBP", "impact": "High", "time": now + pd.Timedelta(hours=2),
+         "forecast": "", "previous": "", "actual": ""},
+    ])], ignore_index=True)
+    calls = _offline_sources(monkeypatch, cal)
+    monkeypatch.setattr(ms, "fetch_all_fred", lambda start: (_ for _ in ()).throw(AssertionError("FRED çağırılmamalı")))
+    monkeypatch.setattr(ms, "fetch_cot", lambda *a, **k: (_ for _ in ()).throw(AssertionError("COT çağırılmamalı")))
+    seen = {}
+    monkeypatch.setattr(ms, "fetch_headlines", lambda **k: seen.update(k) or [])
+    res = analyze_fundamentals(now, calendar_cache=None, inst=inst)
+    assert calls["n"] == 1 and seen["query"] == inst.news_query
+    assert res.score is None and res.components == [] and res.errors == []
+    assert res.label == "Hesablanmır" and "EURUSD" in res.note
+    assert [e["title"] for e in res.upcoming] == ["ECB Press Conference", "CPI m/m", "ECB Rate"]  # GBP yoxdur
+    assert res.event_risk.startswith("60 dəq sonra") and "EUR ECB" in res.event_risk
+    assert res.calendar_cache["countries"] == ["EUR", "USD"]
+    # Qızılın (yalnız USD) nüsxəsi EUR/USD üçün yaramır və əksinə.
+    gold_cache = calendar_to_cache(cal, now - pd.Timedelta(minutes=5))
+    calls["n"] = 0
+    analyze_fundamentals(now, fetch_news=False, calendar_cache=gold_cache, inst=inst)
+    assert calls["n"] == 1
+    calls["n"] = 0
+    monkeypatch.setattr(ms, "fetch_all_fred", lambda start: {})
+    monkeypatch.setattr(ms, "fetch_cot", lambda *a, **k: pd.DataFrame())
+    gold = analyze_fundamentals(now, fetch_news=False, calendar_cache=res.calendar_cache)
+    assert calls["n"] == 1 and [e["title"] for e in gold.upcoming] == ["CPI m/m"]
