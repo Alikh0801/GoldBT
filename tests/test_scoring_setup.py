@@ -2,8 +2,8 @@ import pandas as pd
 
 from goldbt.config import load_config
 from goldbt.technical.mtf import combine
-from goldbt.technical.scoring import analyze_tf, label_for
-from goldbt.technical.setup import build_setups
+from goldbt.technical.scoring import analyze_tf, atr_rank_of, label_for
+from goldbt.technical.setup import build_setups, is_quiet
 from tests.conftest import make_trend
 
 
@@ -135,4 +135,40 @@ def test_config_horizon_rules_and_cooldowns():
     assert not cooldown_blocks(cfg)
     cd = cooldowns(cfg)
     assert cd["intraday"] == pd.Timedelta(hours=6) and cd["swing"] == pd.Timedelta(hours=24)
+    # Intraday: bazar sakitdirsə (ATR son 500 barın ən aşağı 30%-ində) ideya yoxdur; Swing-də bu filtr yoxdur.
+    assert horizon_params(cfg, "intraday")["min_atr_rank"] == 0.3
+    assert "min_atr_rank" not in horizon_params(cfg, "swing")
     assert "position" not in cd
+
+
+def test_atr_rank_uses_only_past_bars():
+    import numpy as np
+
+    calm_then_wild = pd.Series(np.r_[np.full(300, 0.2), [0.9]])
+    assert atr_rank_of(calm_then_wild) == 1.0
+    wild_then_calm = pd.Series(np.r_[np.full(300, 0.9), [0.2]])
+    assert atr_rank_of(wild_then_calm) == 0.0
+    # yalnız son 500 bar sayılır; tarixçə azdırsa və ya son dəyər yoxdursa None
+    assert atr_rank_of(pd.Series(np.r_[np.full(300, 0.1), np.full(500, 0.5), [0.3]])) == 0.0
+    assert atr_rank_of(pd.Series(np.r_[np.full(50, 0.2), [0.5]])) is None
+    assert atr_rank_of(pd.Series([0.2] * 200 + [float("nan")])) is None
+    # analizdə: metrics-də var və 0..1 arasındadır
+    r = analyze_tf(make_trend(n=400), "H1")
+    assert 0 <= r.metrics["atr_rank"] <= 1
+    assert analyze_tf(make_trend(n=80), "H1").metrics["atr_rank"] is None
+
+
+def test_quiet_market_blocks_only_styles_with_rule():
+    cfg = load_config()
+    frames = {tf: make_trend(n=300, slope=1.0, seed=i) for i, tf in enumerate(cfg.timeframes)}
+    results = {tf: analyze_tf(df, tf) for tf, df in frames.items()}
+    mtf = combine(results, cfg, frames)
+    price = float(frames["H1"]["close"].iloc[-1])
+    cfg.setup = {**cfg.setup, "by_horizon": {"intraday": {"min_atr_rank": 0.3}}}
+    for rank, blocked in ((0.1, True), (0.3, True), (0.31, False), (None, False)):
+        results["H1"].metrics["atr_rank"] = rank
+        assert is_quiet(results["H1"], {"min_atr_rank": 0.3}) is blocked
+        keys = {s.horizon_key for s in build_setups(results, mtf, price, cfg, None)}
+        assert ("intraday" not in keys) == blocked
+        assert "scalp" in keys  # qaydası olmayan üslublara təsir etmir
+    assert not is_quiet(results["H1"], {})

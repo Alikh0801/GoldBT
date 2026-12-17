@@ -13,6 +13,9 @@ from goldbt.technical import structure as st
 
 CATEGORY_WEIGHTS = {"trend": 0.40, "momentum": 0.30, "structure": 0.30}
 MIN_BARS = 60
+# ATR dərəcəsi: son barın ATR-i (qiymətə görə %) əvvəlki bu qədər barın neçə faizindən yüksəkdir (0..1).
+ATR_RANK_LOOKBACK = 500
+ATR_RANK_MIN_HISTORY = 100
 
 
 @dataclass
@@ -66,6 +69,19 @@ def _last(s: pd.Series) -> float:
 
 
 SR_LOOKBACK = 300
+
+
+def atr_rank_of(atr_pct: pd.Series, lookback: int = ATR_RANK_LOOKBACK,
+                min_history: int = ATR_RANK_MIN_HISTORY) -> float | None:
+    """Son barın ATR-i əvvəlki `lookback` barın neçə faizindən yüksəkdir (yalnız keçmiş barlarla).
+    0 — son dövrün ən sakit bazarı, 1 — ən hərəkətlisi. Tarixçə azdırsa None."""
+    v = atr_pct.to_numpy(dtype=float)
+    if not len(v) or not np.isfinite(v[-1]):
+        return None
+    past = v[:-1][np.isfinite(v[:-1])][-lookback:]
+    if len(past) < min_history:
+        return None
+    return round(float(np.mean(past < v[-1])), 3)
 
 
 def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnalysis:
@@ -205,6 +221,7 @@ def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnaly
             "adx": round(adx_v, 1) if np.isfinite(adx_v) else None,
             "atr": round(atr_v, 2),
             "atr_pct": round(100 * atr_v / c, 3),
+            "atr_rank": atr_rank_of(100 * a / close),
             "ema20": round(e20, 2),
             "ema50": round(e50, 2),
             "ema200": round(e200, 2) if np.isfinite(e200) else None,

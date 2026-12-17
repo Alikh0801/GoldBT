@@ -64,6 +64,8 @@ def test_build_site_writes_valid_json(tmp_path):
     assert "const LEVERAGE = 300;" in app and "margin: T.entry / LEVERAGE" in app and "Hesab 1:300" in html
     # Stopdan sonrakı fasilə: ideya gizlədilmir, kartda xəbərdarlıq və yoxlama siyahısında şərt olur.
     assert "function pauseNote" in app and "s.paused_until ? pauseNote(s)" in app and "Stopdan sonrakı fasilədədir" in app
+    # Bazar sakitdirsə (min_atr_rank) Intraday ideyası verilmir: səbəbi İdeyalar bölməsində yazılır.
+    assert "function quietStyles" in app and "bazar sakitdir" in app and "Bazar sakit deyil" in app
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html
@@ -73,6 +75,8 @@ def test_build_site_writes_valid_json(tmp_path):
     data = json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))
     assert data["bias"]["label"] == ctx.bias_label
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
+    assert data["setup_rules"]["by_horizon"]["intraday"]["min_atr_rank"] == 0.3
+    assert all("atr_rank" in t["metrics"] for t in data["timeframes"] if t["ok"])
     assert data["commentary"]["text"] == "şərh"
     # İzləyici üslubun öz filtrlərini (məs. trend TF-i) oxuyur.
     assert data["setup_rules"]["by_horizon"] == (cfg.setup.get("by_horizon") or {})

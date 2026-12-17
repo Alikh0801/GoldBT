@@ -149,20 +149,36 @@ Araşdırma Twelve Data-dan uzun tarixçə götürür: M15 ~7 ay, H1 ~2 il, D1 ~
 
 İkinci araşdırma, `--study filters` (Actions-da "study: filters"), sessiya və volatillik filtrlərini yoxlayır:
 - **sessiya:** ideyanın yarandığı saat, UTC. Variantlar: hamısı; Asiyasız (07:00–20:59); London+NY (12:00–16:59).
-- **volatillik:** giriş TF-in ADX-i (≥20, ≥25) və ATR-in son 500 nöqtə içindəki yeri (30%-dən yuxarı; 80%-dən aşağı).
+- **volatillik:** giriş TF-in ADX-i (≥20, ≥25) və ATR dərəcəsi (30%-dən yuxarı; 80%-dən aşağı). ATR dərəcəsi: giriş TF-in ATR-i (qiymətə görə %) son 500 şamın neçə faizindən yüksəkdir. Hər analizdə hesablanır (`metrics.atr_rank`).
 
-Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üzərində yoxlanılır. Filtr yalnız öz bazasından həm 1-ci, həm 2-ci yarıda yaxşıdırsa faydalı sayılır. Hesabatda bir də sessiyalar üzrə bölgü var: hansı saatda açılan ideya necə nəticə verib. Canlı bota heç nə tətbiq olunmur.
+Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üzərində yoxlanılır. Filtr yalnız öz bazasından həm 1-ci, həm 2-ci yarıda yaxşıdırsa faydalı sayılır. Hesabatda bir də sessiyalar üzrə bölgü var: hansı saatda açılan ideya necə nəticə verib. Araşdırma özü canlı botu dəyişmir.
+
+17 dekabr 2026 nəticəsi (xalis R, ideya başına; 1-ci / 2-ci yarı):
+
+| Intraday (6.6 ay) | İdeya | Xalis R | Maks. geriləmə |
+|---|---|---|---|
+| hazırkı qaydalar (ATR filtrindən əvvəl) | 181 | +0.13 / +0.05 | 16.4R |
+| + bazar sakit deyil (ATR > 30%) | 138 | +0.23 / +0.13 | 11.0R |
+| + yalnız London+NY saatları | 85 | +0.15 / +0.56 | 5.5R |
+| + hər ikisi | 73 | +0.28 / +0.60 | 4.9R |
+| + ADX ≥ 20 | 133 | −0.04 / −0.18 | 27.3R |
+
+- **Intraday-ə ATR filtri tətbiq olunub (`min_atr_rank: 0.3`):** hər iki yarıda yaxşılaşdırıb, filtrsiz ümumi qaydalarda da (+0.09 / −0.05 əvəzinə +0.17 / +0.02).
+- **London+NY saatları tətbiq olunmayıb:** rəqəmlər daha yaxşıdır, amma ümumi qaydalarda 1-ci yarıda pisləşdirib, sessiyalar üzrə bölgü də iki qayda dəsti arasında ziddiyyətlidir. Birlikdə ayda cəmi ~11 ideya qalır.
+- **ADX filtri zərər verir:** güclü trend tələb etmək girişi gecikdirir.
+- **Swing dəyişməyib:** heç bir filtr hər iki qayda dəstində ardıcıl yaxşılaşma verməyib.
 
 14 dekabr 2026 araşdırmasının nəticəsi (xalis R, ideya başına; 1-ci yarı / 2-ci yarı):
 
 | Üslub | Əvvəlki qaydalar | Yeni qaydalar | Filtrlər |
 |---|---|---|---|
 | Swing (21 ay) | +0.26 / −0.07, ayda 12 ideya, maks. geriləmə 22.5R | +0.60 / +0.16, ayda 5 ideya, maks. geriləmə 10.1R | bal ≥45, uyğunluq ≥75%; H4 RSI həddən artıq zonada deyil; stopdan sonra 6 H4 şamı (24 saat) fasilə: ölçüləndə bloklayırdı, indi yalnız xəbərdarlıqdır |
-| Intraday (6.7 ay) | +0.10 / −0.18, ayda 65 ideya, maks. geriləmə 43.7R | +0.32 / +0.03, ayda 25 ideya, maks. geriləmə 11.1R | D1 balı ideya istiqamətində (≥15); H1 RSI həddən artıq zonada deyil; stopdan sonra 6 H1 şamı fasilə: ölçüləndə bloklayırdı, indi yalnız xəbərdarlıqdır |
+| Intraday (6.7 ay) | +0.10 / −0.18, ayda 65 ideya, maks. geriləmə 43.7R | +0.32 / +0.03, ayda 25 ideya, maks. geriləmə 11.1R | D1 balı ideya istiqamətində (≥15); H1 RSI həddən artıq zonada deyil; stopdan sonra 6 H1 şamı fasilə: ölçüləndə bloklayırdı, indi yalnız xəbərdarlıqdır; 17 dek-dən: bazar sakitdirsə (H1 ATR-i son 500 şamın ən aşağı 30%-ində) ideya yoxdur |
 
 - **Swing:** sərt hədd və fasilə 2-ci yarıda da işləyib: sərt həddli 80 variantdan 69-u hər iki yarıda müsbətdir. Yenə də 2-ci yarıda cəmi 40 ideya var: bu, üstünlüyün sübutu deyil, yalnız ən dayanıqlı seçimdir.
 - **Intraday:** heç bir variant 2-ci yarıda etibarlı müsbət olmayıb. Filtr itkini azaldır, amma üstünlük yaratmır. Qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
 - Mövqe (D1) qaydaları dəyişməyib: həftəlik yoxlamada 12 ildə ideya başına +0.22R.
+- **Intraday-də sakit bazar filtri (17 dek 2026-dan, `min_atr_rank: 0.3`):** H1-in ATR-i son 500 şamın ən aşağı 30%-indədirsə Intraday ideyası verilmir. Saytda İdeyalar bölməsində "Intraday: bazar sakitdir …, yeni ideya verilmir" yazılır. Intraday kartının yoxlama siyahısında "Bazar sakit deyil" maddəsi olur. Səbəb yuxarıdakı filtr araşdırmasıdır: bu ideyalar keçmiş datada ümumilikdə zərər verib.
 - **Stopdan sonrakı fasilə xəbərdarlıqdır, ideyanı gizlətmir (17 dek 2026-dan, `setup.cooldown_mode: warn`):** ideya stopla bağlananda həmin üslub və istiqamət üçün 6 şamlıq fasilə başlayır (Intraday 6 saat, Swing 24 saat). Bu vaxt yeni ideya yenə göstərilir, amma kartda **"Xəbərdarlıq: stopdan sonrakı fasilə"** yazılır, fasilənin bitmə vaxtı ilə; yoxlama siyahısında "Stopdan sonrakı fasilədədir" ödənməyən şərt kimi çıxır, qrafikin altındakı siyahıda isə "stopdan sonra" işarəsi olur. Səbəb: araşdırmada fasilə Swing-də ən faydalı filtr idi (bloklayanda fasiləli variantların 61/80-i hər iki yarıda müsbət olub, fasiləsizlərin 32/80-i; orta xalis R +0.39 / +0.06 əvəzinə +0.26 / −0.01), Intraday-də təsiri kiçik idi. Keçmiş data yoxlaması fasilədə verilən ideyaların nəticəsini ayrıca göstərir və kartdakı xəbərdarlıq bu rəqəmləri yazır. Əvvəlki kimi gizlətmək üçün `config.yaml`-da `cooldown_mode: block` yazın; onda saytda "… ideyası fasilədədir" yazılır.
 
 ### İdeya jurnalı və hesab qaydası

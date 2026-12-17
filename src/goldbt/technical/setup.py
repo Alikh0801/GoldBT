@@ -54,6 +54,12 @@ def horizon_params(cfg: Config, key: str) -> dict:
     return {**{k: v for k, v in cfg.setup.items() if k != "by_horizon"}, **own}
 
 
+def is_quiet(tfa: TFAnalysis, p: dict) -> bool:
+    """min_atr_rank: giriş TF-in ATR dərəcəsi bu həddən yuxarı olmalıdır (dərəcə bilinmirsə filtr yoxdur)."""
+    lim, rank = p.get("min_atr_rank"), tfa.metrics.get("atr_rank")
+    return lim is not None and rank is not None and rank <= lim
+
+
 def cooldown_blocks(cfg: Config) -> bool:
     """Fasilə ideyanı gizlədirmi (block), yoxsa yalnız xəbərdarlıqdır (warn)."""
     return str(cfg.setup.get("cooldown_mode", "block")).lower() == "block"
@@ -124,6 +130,8 @@ def build_setups(
         rsi = tfa.metrics.get("rsi")
         if p.get("avoid_extreme") and rsi is not None and np.isfinite(rsi) and (rsi > 70 if long else rsi < 30):
             continue
+        if is_quiet(tfa, p):
+            continue  # bazar sakitdir: giriş TF-in ATR-i son dövrün ən aşağı payındadır
         if not tf_confirms:
             # Qrup istiqaməti var, amma giriş TF-i hələ təsdiqləmir.
             notes.append(f"{h.setup_tf} hələ təsdiqləmir ({tfa.score:+.0f}) — geri çəkilmə/təsdiq gözləyin")

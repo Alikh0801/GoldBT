@@ -141,13 +141,10 @@ def test_features_use_only_past_and_gates(setup_data):
     h = next(h for h in cfg.horizons if h.key == "intraday")
     track = frames["M15"]
     points = decision_points(rolls, cfg, h, track)
-    add_features(points, h.setup_tf, lookback=50, min_history=20)
+    add_features(points, h.setup_tf)
     assert all(p.feat["hour"] == p.t.hour for p in points)
-    assert all(p.feat["atr_rank"] is None for p in points[:20])
-    # dərəcə yalnız əvvəlki nöqtələrlə: sonrakı nöqtələri dəyişmək əvvəlkilərə təsir etmir
-    before = [p.feat["atr_rank"] for p in points[:60]]
-    add_features(points[:60], h.setup_tf, lookback=50, min_history=20)
-    assert [p.feat["atr_rank"] for p in points[:60]] == before
+    # ATR dərəcəsi analizdən gəlir (canlı botdakı ilə eyni hesab)
+    assert all(p.feat["atr_rank"] == p.results[h.setup_tf].metrics["atr_rank"] for p in points)
     ranks = [p.feat["atr_rank"] for p in points if p.feat["atr_rank"] is not None]
     assert ranks and all(0 <= r <= 1 for r in ranks)
 
@@ -164,11 +161,8 @@ def test_features_use_only_past_and_gates(setup_data):
     assert gated and all(12 <= pd.Timestamp(e["opened"]).hour < 17 for e in gated)
 
 
-def test_filter_study_rows_and_report(setup_data, monkeypatch):
-    import goldbt.research as R
-
+def test_filter_study_rows_and_report(setup_data):
     cfg, frames, rolls = setup_data
-    monkeypatch.setattr(R, "ATR_MIN_HISTORY", 20)
     h = next(h for h in cfg.horizons if h.key == "intraday")
     track = frames["M15"]
     points = decision_points(rolls, cfg, h, track)

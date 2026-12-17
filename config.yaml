@@ -60,6 +60,8 @@ setup:
   #   avoid_extreme       — giriş TF-in RSI-ı həddən artıq zonadadırsa (alışda >70, satışda <30) ideya yoxdur
   #   cooldown_bars       — stopdan sonrakı fasilə: ideya stopla bağlananda həmin üslub və istiqamət üçün
   #                         giriş TF-in bu qədər barı (0: fasilə yoxdur). Necə işlədiyini cooldown_mode təyin edir.
+  #   min_atr_rank        — bazar sakitdirsə ideya yoxdur: giriş TF-in ATR-i (qiymətə görə %) son 500 barın
+  #                         bu payından yüksək olmalıdır (0.3: ən sakit 30%-də ideya verilmir)
   by_horizon:
     intraday:            # üstünlük tapılmadı; filtr itkini azaldır (6.7 ay: −19R əvəzinə +31R, 2-ci yarı ≈0; fasilə bloklayanda ölçülüb)
       trend_tf: D1
@@ -67,6 +69,9 @@ setup:
       trend_min: 15
       avoid_extreme: true
       cooldown_bars: 6
+      # 17 dek 2026 araşdırması (python -m goldbt research --study filters, 6.6 ay): xalis R/ideya
+      # +0.13 / +0.05 əvəzinə +0.23 / +0.13 (1-ci / 2-ci yarı), filtrsiz qaydalarda da hər iki yarıda yaxşı.
+      min_atr_rank: 0.3
     swing:               # 21 ay: hər iki yarıda müsbət (ideya başına +0.60R və +0.16R, xərc çıxılıb; fasilə bloklayanda ölçülüb)
       min_score: 45
       min_alignment: 0.75

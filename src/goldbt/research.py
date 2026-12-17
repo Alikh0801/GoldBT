@@ -309,7 +309,7 @@ SESSIONS = {
 }
 # Hesabatdakı bölgü: hansı sessiyada açılan ideyalar necə nəticə verib.
 SESSION_BANDS = [("Asiya", 21, 7), ("London", 7, 12), ("London+NY", 12, 17), ("Nyu-York axşam", 17, 21)]
-# Giriş TF-in volatilliyi: ADX (trendin gücü) və ATR-in son ATR_LOOKBACK nöqtə içində dərəcəsi (0..1).
+# Giriş TF-in volatilliyi: ADX (trendin gücü) və ATR dərəcəsi (analizdən: son 500 bar içində yeri, 0..1).
 VOLATILITY = {
     "hamısı": None,
     "ADX≥20": ("adx", 20.0),
@@ -317,12 +317,10 @@ VOLATILITY = {
     "ATR sakit deyil": ("atr_min", 0.3),          # ATR son dövrün 30%-dən yuxarıdır
     "ATR həddən artıq deyil": ("atr_max", 0.8),   # ATR son dövrün 80%-dən aşağıdır
 }
-ATR_LOOKBACK = 500
-ATR_MIN_HISTORY = 100
 FILTER_BASES = ("config.yaml", "—")
 FILTERS_LEGEND = (
     "Sessiya: ideyanın yarandığı saat, UTC (Asiyasız = 07:00–20:59, London+NY = 12:00–16:59). "
-    "Volatillik: giriş TF-in ADX-i; ATR dərəcəsi = cari ATR-in son 500 nöqtə içindəki yeri "
+    "Volatillik: giriş TF-in ADX-i; ATR dərəcəsi = cari ATR-in son 500 bar içindəki yeri "
     "(sakit deyil: 30%-dən yuxarı; həddən artıq deyil: 80%-dən aşağı). "
     "Baza: config.yaml = botun hazırkı qaydaları (fasilə xəbərdarlıq olduğu üçün fasiləsiz); "
     "— = ümumi qaydalar (üslub filtri yoxdur)."
@@ -333,20 +331,11 @@ def in_hours(hour: int, lo: int, hi: int) -> bool:
     return lo <= hour < hi if lo < hi else hour >= lo or hour < hi
 
 
-def add_features(points: list[Point], tf: str, lookback: int = ATR_LOOKBACK,
-                 min_history: int = ATR_MIN_HISTORY) -> None:
-    """Hər nöqtəyə saat, giriş TF-in ADX-i və ATR dərəcəsi (yalnız keçmiş nöqtələrlə) yazılır."""
-    past: list[float] = []
+def add_features(points: list[Point], tf: str) -> None:
+    """Hər nöqtəyə saat, giriş TF-in ADX-i və ATR dərəcəsi (analizdən: canlı botdakı ilə eyni, yalnız keçmiş barlar)."""
     for pt in points:
         m = pt.results[tf].metrics
-        atr = m.get("atr_pct")
-        hist = past[-lookback:]
-        rank = None
-        if atr is not None and np.isfinite(atr) and len(hist) >= min_history:
-            rank = float(np.mean(np.array(hist) < atr))
-        pt.feat = {"hour": int(pt.t.hour), "adx": m.get("adx"), "atr_rank": rank}
-        if atr is not None and np.isfinite(atr):
-            past.append(float(atr))
+        pt.feat = {"hour": int(pt.t.hour), "adx": m.get("adx"), "atr_rank": m.get("atr_rank")}
 
 
 def make_gate(session: str, vol: str) -> Callable[[Point], bool] | None:

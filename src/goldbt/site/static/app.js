@@ -1030,6 +1030,7 @@
       }
       if (r.trend_tf) parts.push(`${r.trend_tf} ${TREND_MODE[r.trend_mode || "score"] || TREND_MODE.score}`);
       if (r.avoid_extreme) parts.push("giriş TF-in RSI-ı həddən artıq zonada deyil");
+      if (isNum(r.min_atr_rank)) parts.push(`bazar sakit deyil (giriş TF-in ATR-i son 500 şamın ən aşağı ${pct(r.min_atr_rank)}-ində deyil)`);
       if (r.cooldown_bars) {
         const n = `${r.cooldown_bars} ${hz[k] ? hz[k].setup_tf : ""} şamı`.replace("  ", " ");
         parts.push(rules.cooldown_mode === "warn"
@@ -1038,14 +1039,28 @@
       return parts.length ? `${hz[k] ? hz[k].name : k}: ${parts.join("; ")}.` : null;
     }).filter(Boolean);
   }
+  // min_atr_rank: giriş TF-in ATR-i son 500 şamın ən aşağı payındadırsa həmin üslubda ideya verilmir.
+  function atrRankOf(tf) {
+    const t = (S.latest.timeframes || []).find((x) => x.tf === tf && x.ok);
+    return t && t.metrics && isNum(t.metrics.atr_rank) ? t.metrics.atr_rank : null;
+  }
+  function quietStyles() {
+    const by = ((S.latest.setup_rules || {}).by_horizon) || {};
+    return (S.latest.horizons || []).filter((x) => by[x.key] && isNum(by[x.key].min_atr_rank)).map((x) => {
+      const rank = atrRankOf(x.setup_tf);
+      return { name: x.name, tf: x.setup_tf, lim: by[x.key].min_atr_rank, rank };
+    }).filter((q) => q.rank !== null && q.rank <= q.lim);
+  }
   function ideasFooter() {
     const L = S.latest;
     const paused = (L.paused || []).map((x) => h("p", {}, x.blocks === false
       ? `${x.horizon_name} ${x.direction === "ALIŞ" ? "alış" : "satış"}: bu istiqamətdə son ideya stopla bağlanıb. ${when(x.until)}-dək bu istiqamətdə ideyalar xəbərdarlıqla göstərilir.`
       : `${x.horizon_name} ${x.direction === "ALIŞ" ? "alış" : "satış"} ideyası fasilədədir: bu istiqamətdə son ideya stopla bağlanıb. Fasilə ${when(x.until)} bitir.`));
+    const quiet = quietStyles().map((q) => h("p", {},
+      `${q.name}: bazar sakitdir (${q.tf} ATR-i son 500 şamın ən aşağı ${pct(q.lim)}-indədir), yeni ideya verilmir.`));
     const rules = styleRules(L.setup_rules);
-    if (!paused.length && !rules.length) return null;
-    return h("div", { class: "ideas__foot" }, paused,
+    if (!paused.length && !quiet.length && !rules.length) return null;
+    return h("div", { class: "ideas__foot" }, paused, quiet,
       rules.length ? h("p", { class: "note" }, "Üslubların əlavə qaydaları (keçmiş data yoxlaması ilə seçilib): ", rules.join(" ")) : null);
   }
   // Qrafik bölməsində ideyaların qısa siyahısı: səviyyələr kartlara keçmədən görünür.
@@ -1209,6 +1224,14 @@
       items.push(s.paused_until
         ? { ok: false, text: `Stopdan sonrakı fasilədədir: bu istiqamətdə son ideya stopla bağlanıb (${when(s.paused_until)} bitir)` }
         : { ok: true, text: "Stopdan sonrakı fasilədə deyil" });
+    }
+    if (own && isNum(own.min_atr_rank)) {
+      const rank = atrRankOf(s.tf);
+      items.push(rank === null
+        ? { ok: null, text: "Bazarın hərəkətliliyi (ATR) bilinmir" }
+        : rank > own.min_atr_rank
+          ? { ok: true, text: `Bazar sakit deyil: ${s.tf} ATR-i son 500 şamın ${pct(rank)}-indən yüksəkdir` }
+          : { ok: false, text: `Bazar sakitdir: ${s.tf} ATR-i son 500 şamın ən aşağı ${pct(own.min_atr_rank)}-indədir` });
     }
     const sim = simOf(s.horizon_key);
     if (!sim || !sim.stats.closed) items.push({ ok: null, text: "Bu üslub keçmiş data ilə yoxlanmayıb" });
