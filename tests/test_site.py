@@ -204,19 +204,19 @@ def test_restore_from_site(monkeypatch):
     assert restore_from_site({"x": 1}, None) == {"x": 1}
 
 
-def test_live_price_every_45_seconds():
-    # Canlı qiymət 45 saniyədə bir: sayt 45 saniyədən bir soruşur, CDN cavabı bir az az saxlayır ki,
+def test_live_price_every_30_seconds():
+    # Canlı qiymət 30 saniyədə bir: sayt 30 saniyədən bir soruşur, CDN cavabı bir az az saxlayır ki,
     # bir neçə baxan olsa da Twelve Data-ya hər sorğu dövründə ən çox 1 sorğu (1 kredit) getsin.
     static = Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static"
     app = (static / "app.js").read_text(encoding="utf-8")
     live = (static / "api" / "live.js").read_text(encoding="utf-8")
-    assert "const LIVE_MS = 45 * 1000;" in app
+    assert "const LIVE_MS = 30 * 1000;" in app
     fresh = int(re.search(r"const FRESH_S = (\d+);", live).group(1))
-    assert 30 <= fresh < 45
+    assert 20 <= fresh < 30
 
 
 def test_online_offline_watch_modes():
-    # Bir anda bir alət online: ideyalar, 45 saniyəlik canlı qiymət və analiz düyməsi yalnız onun üçündür.
+    # Bir anda bir alət online: ideyalar, 30 saniyəlik canlı qiymət və analiz düyməsi yalnız onun üçündür.
     # Offline alət canlı qiymət soruşmur; açıq əməliyyatı olan offline alət izləmədədir (qiymət 15 dəqiqədən bir).
     static = Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static"
     app = (static / "app.js").read_text(encoding="utf-8")

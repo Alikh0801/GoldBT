@@ -24,7 +24,7 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 
 | Rejim | Nə vaxt | İdeyalar | Canlı qiymət | "Yeni analiz et" |
 |---|---|---|---|---|
-| **Online** | siz seçdiniz | göstərilir | 45 saniyədən bir | işləyir |
+| **Online** | siz seçdiniz | göstərilir | 30 saniyədən bir | işləyir |
 | **İzləmədə** | offline, amma açıq əməliyyatınız var | gizlidir | 15 dəqiqədən bir | işləyir (plan yoxlaması üçün) |
 | **Offline** | qalan hallar | gizlidir | yoxdur | bağlıdır |
 
@@ -106,7 +106,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
 - Ümumi qiymətləndirmə: bal, texniki və fundamental paylar, yaxın xəbər riski.
 - 4 ticarət üslubu üzrə bal və uyğunluq.
 - Qrafik iki görünüşdədir:
-  - **Botun qrafiki** (əsas): M1…MN şamları. Qiymət **45 saniyədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
+  - **Botun qrafiki** (əsas): M1…MN şamları. Qiymət **30 saniyədə bir canlı** yenilənir: son şam hərəkət edir, yeni şamlar əlavə olunur. Xətlər, səviyyələr və ballar isə hər analizlə yenilənir.
     - **Qatlar:** qrafikin altındakı düymələr həm izah, həm açar-söndürəndir. Bunlar EMA 20, EMA 50, EMA 200, Supertrend (əvvəlcə bağlıdır), RSI 14, Səviyyələr və həmin taymfreymin ideyasıdır. Seçim yadda qalır; analiz kodu yazılıbsa, bütün cihazlarda eynidir. EMA, Supertrend və RSI düymələrində kursorun altındakı şamın dəyəri yazılır. "Xətlər nəyi göstərir" bölməsi hər xətti sadə dillə izah edir.
     - **RSI 14** şamların altında ayrıca paneldədir (0–100). Qırmızı qırıq xətt 70 (həddən artıq alınıb), yaşıl qırıq xətt 30 (həddən artıq satılıb), nöqtəli xətt 50-dir. Analizdəki RSI ilə eynidir. Son şamın RSI-ı canlı qiymətlə yenilənir: sayt son bağlanmış şamın Wilder ortalamalarından (`candles.json`: `rsi_avg`) hesablayır. Düymədəki rəqəm 70-dən yuxarı qırmızı, 30-dan aşağı yaşıl olur. RSI bağlananda panel silinir və şamlar bütün yeri tutur.
     - **Səviyyələr** nazik zona kimi çəkilir, adı və qiyməti solda yazılır. Hər tərəfdən ən yaxın ikisi göstərilir.
@@ -125,7 +125,7 @@ Vaxtlar brauzerin yerli saatı ilə göstərilir.
 
 ### Əməliyyat açarkən
 
-Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə 45 saniyədə bir canlı yenilənən köməkçi göstərir:
+Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə 30 saniyədə bir canlı yenilənən köməkçi göstərir:
 
 - **Giriş vəziyyəti:** qiymət giriş zonasındadır; zonadan ideya istiqamətində uzaqlaşıb (indi girsəniz risk/mənfəət nə olur və zonaya hansı limit order qoymaq olar); stopa tərəf çıxıb; və ya stop/TP1 artıq keçilib, yəni ideya köhnəlib.
 - **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
@@ -140,7 +140,7 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 - **Əlavə et:** "Əməliyyat əlavə et" düyməsi formanı açır: giriş, Stop Loss, Take Profit, **lot** və üslub. Lot brokerdə açdığınız həcmdir (0.01–100, 0.01 addımla). Qızılda standart 0.01-dir, EUR/USD-də forma tövsiyə olunan lotla açılır və altında tövsiyə yazılır; lotu özünüz dəyişməyincə üslubu dəyişəndə lot da həmin üslubun tövsiyəsinə keçir. Lotu brokerdəki ilə eyni yazın. İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Yazdıqca xətlər qrafikdə görünür və zərər/mənfəət nisbəti hesablanır; rəqəm səhvdirsə (SL TP-nin o biri tərəfində deyil, qiymətdən çox uzaqdır), forma bunu deyir və əməliyyat saxlanmır.
 - **Bir neçə əməliyyat:** hər açıq əməliyyat bir sətirdir: istiqamət, səviyyələr, lot, hazırkı nəticə ($ və R) və izləyicinin qısa hökmü. Sətrə basanda o açılır və onun xətləri qrafikdə görünür: ağ qırıq xətt giriş, qırmızı və yaşıl qırıq xətlər SL və TP-dir, rəqəmləri sağdakı şkaladadır. Qrafikin miqyası xətlər sığacaq qədər genişlənir.
-- Açılan sətirdə: mümkün zərər və mənfəət (əməliyyatın öz lotu ilə, $; 0.01 lot qızılda 1 unsiya, EUR/USD-də 1000 avrodur), **zərər/mənfəət nisbəti** (məs. 1 : 2.33; bu leverec deyil), hazırkı nəticə, **marja** (1:300 hesab üçün: qızılda giriş × lot × 100 / 300, EUR/USD-də giriş × lot × 100 000 / 300), stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 45 saniyədə bir yenilənir.
+- Açılan sətirdə: mümkün zərər və mənfəət (əməliyyatın öz lotu ilə, $; 0.01 lot qızılda 1 unsiya, EUR/USD-də 1000 avrodur), **zərər/mənfəət nisbəti** (məs. 1 : 2.33; bu leverec deyil), hazırkı nəticə, **marja** (1:300 hesab üçün: qızılda giriş × lot × 100 / 300, EUR/USD-də giriş × lot × 100 000 / 300), stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 30 saniyədə bir yenilənir.
 - **Düzəlt:** stopu girişə (zərərsiz) və ya mənfəətə çəkəndə, TP-ni və ya lotu dəyişəndə. Lot əlavə olunmazdan əvvəl yazılmış əməliyyatlar 0.01 lot sayılır: EUR/USD-ni başqa lotla açmısınızsa, "Düzəlt" ilə lotu yazın. Stop zərər tərəfindən çıxanda R əvvəlki stop məsafəsi ilə ölçülməyə davam edir.
 - **Bağlandı:** brokerdə bağlanan əməliyyatın çıxış qiyməti yazılır (SL və TP düymələri qiyməti bir toxunuşla doldurur), əməliyyat tarixçəyə keçir.
 - **Tarixçə:** bağlanmış əməliyyatlar, ən yenisi yuxarıda: tarix, istiqamət, giriş → çıxış (TP-də, stopda və ya əl ilə), lot, nəticə ($ və R). Yuxarıda cəmi: say, mənfəətli/zərərli, cəmi nəticə (hər əməliyyat öz lotu ilə). Səhv yazılanı "Sil" ilə silmək olar.
@@ -165,8 +165,8 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saatın 1 dəqiqəlik şamlarını alır. Açar yalnız serverdə qalır, brauzerə düşmür; yerləşdirmə zamanı GitHub Secrets-dən ötürülür, sizdən əlavə heç nə tələb olunmur.
 
-- Sayt canlı qiyməti yalnız online alət üçün 45 saniyədə bir soruşur (izləmədəki alət üçün 15 dəqiqədə bir, offline alət üçün heç). Cavab Vercel-in CDN-ində 40 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 45 saniyədə təxminən 1 sorğu (1 kredit) gedir.
-- Sorğu yalnız sayt ekranda görünəndə gedir: tab arxa plandadırsa, pəncərə kiçildilibsə və ya telefonun ekranı kilidlidirsə, kredit xərclənmir. Sayt ekranda açıq qaldığı hər saat ~80 kredit edir.
+- Sayt canlı qiyməti yalnız online alət üçün 30 saniyədə bir soruşur (17 dekabr 2026-a qədər 45 saniyə idi; izləmədəki alət üçün 15 dəqiqədə bir, offline alət üçün heç). Cavab Vercel-in CDN-ində 25 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 30 saniyədə təxminən 1 sorğu (1 kredit) gedir.
+- Sorğu yalnız sayt ekranda görünəndə gedir: tab arxa plandadırsa, pəncərə kiçildilibsə və ya telefonun ekranı kilidlidirsə, kredit xərclənmir. Sayt ekranda açıq qaldığı hər saat ~120 kredit edir.
 - Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur. Həftə sonu analiz bazarı bağlı göstərir, canlı sorğu getmir.
 - **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günlük limitdən 150 sorğu qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Bu ehtiyat düymə ilə başladılan analizlər üçündür (gündə ən çox 25 analiz × 5 sorğu).
 
@@ -304,7 +304,7 @@ Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir.
 
 ## Limitlər və xərc
 
-- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Hər analiz 5 sorğu edir (gündə ən çox 25 analiz, yəni 125 sorğu). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt ekranda açıq olduğu hər 45 saniyədə 1 sorğu edir (saatda ~80); bu, gündə təxminən 7–8 saat canlı izləməyə çatır, sonra limit qoruyucusu canlı yenilənməni dayandırır.
+- **Twelve Data pulsuz plan:** dəqiqədə 8, gündə 800 sorğu. Hər analiz 5 sorğu edir (gündə ən çox 25 analiz, yəni 125 sorğu). Keçmiş data yoxlaması həftədə 3 sorğu edir. Canlı qiymət sayt ekranda açıq olduğu hər 30 saniyədə 1 sorğu edir (saatda ~120); bu, gündə təxminən 5–5.5 saat canlı izləməyə çatır (həmin gün edilən analizlər də bu limitdən gedir), sonra limit qoruyucusu canlı yenilənməni dayandırır. 45 saniyədə bir olanda 7.5–8 saat çatırdı: geri qaytarmaq üçün `app.js`-də `LIVE_MS`-i 45, `api/live.js`-də `FRESH_S`-i 40 edin.
 - **Vercel Hobby:** pulsuzdur. Hər analiz saytı bir dəfə yerləşdirir, gündə ən çox 25 dəfə (limit 100).
 - **GitHub Actions:** açıq (public) repoda pulsuzdur.
 - **Claude API:** açar varsa, hər analiz bir şərh yazır, təxminən $0.05–0.10 (model `claude-opus-5-5`). Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin.

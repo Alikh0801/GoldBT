@@ -13,7 +13,7 @@
     rsi: "#E8956A",
   };
   const REFRESH_MS = 5 * 60 * 1000;
-  const LIVE_MS = 45 * 1000; // canlı qiymət 45 saniyədə bir (sayt ekranda açıq olanda saatda ~80 kredit)
+  const LIVE_MS = 30 * 1000; // canlı qiymət 30 saniyədə bir (sayt ekranda açıq olanda saatda ~120 kredit)
   // İzləmədəki alət (offline, amma açıq əməliyyatı var): qiymət 15 dəqiqədən bir, saatda 4 kredit.
   const WATCH_MS = 15 * 60 * 1000;
   const INTRADAY = new Set(["M1", "M5", "M15", "M30", "H1", "H4"]);
@@ -35,7 +35,7 @@
   // ---------- alət (cüt) ----------
   // Sayt bir neçə aləti göstərir, amma hər dəfə yalnız birini: seçilmiş alətin datası, canlı qiyməti və əməliyyatları.
   // Alət dəyişəndə səhifə yenidən yüklənir: bir alətin qrafiki, taymerləri və rəqəmləri digərinə qarışmır.
-  // Rejim: istifadəçi bir aləti əl ilə "online" edir, ideyalar və 45 saniyəlik canlı qiymət yalnız onun üçündür.
+  // Rejim: istifadəçi bir aləti əl ilə "online" edir, ideyalar və 30 saniyəlik canlı qiymət yalnız onun üçündür.
   // Qalan alətlər offline-dır; açıq əməliyyatı olan offline alət "izləmədədir": əməliyyatları seyrək qiymətlə izlənir.
   const ONLINE_KEY = "goldbt.online";
   const OLD_PAIR_KEY = "goldbt.pair"; // əvvəlki versiya son baxılan aləti saxlayırdı; indi sayt online alətlə açılır
@@ -249,7 +249,7 @@
   }
 
   // ---------- rejim: online, izləmə, offline ----------
-  // Online alət: ideyalar, 45 saniyəlik canlı qiymət, analiz düyməsi. Bir anda yalnız bir alət online olur.
+  // Online alət: ideyalar, 30 saniyəlik canlı qiymət, analiz düyməsi. Bir anda yalnız bir alət online olur.
   // İzləmə: offline alətdə açıq əməliyyat var; ideyalar gizlidir, qiymət 15 dəqiqədən bir gəlir, analiz etmək olar.
   // Offline: nə ideya, nə canlı qiymət; son analiz yalnız baxmaq üçündür.
   const openOf = (key) => S.trades.filter((t) => t.pair === key && !t.closed);
@@ -528,7 +528,7 @@
     renderIdeasLive();
     renderTrade();
   }
-  // Sorğu tezliyi rejimdən asılıdır: online 45 saniyə, izləmə 15 dəqiqə, offline heç.
+  // Sorğu tezliyi rejimdən asılıdır: online 30 saniyə, izləmə 15 dəqiqə, offline heç.
   function scheduleLive() {
     clearInterval(S.liveTimer);
     S.liveTimer = null;

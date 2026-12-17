@@ -1,8 +1,8 @@
 // GoldBT canlı qiymət: Twelve Data-dan seçilmiş alətin son 1 dəqiqəlik şamları (api/live?pair=xauusd|eurusd).
 // Yalnız siyahıdakı alətlər soruşulur; cavabda alətin açarı və simvolu var ki, sayt başqa alətin
 // qiymətini qəbul etməsin. Açar (TWELVEDATA_API_KEY) yalnız serverdədir, brauzerə düşmür.
-// Sayt 45 saniyədə bir soruşur, cavab Vercel CDN-də 40 saniyə saxlanır: saytı neçə nəfər açsa da
-// Twelve Data-ya hər regiondan 45 saniyədə təxminən bir sorğu gedir.
+// Sayt 30 saniyədə bir soruşur, cavab Vercel CDN-də 25 saniyə saxlanır: saytı neçə nəfər açsa da
+// Twelve Data-ya hər regiondan 30 saniyədə təxminən bir sorğu gedir.
 // Günlük limit qorunur: istifadə həddə yaxınlaşanda canlı yenilənmə dayanır ki,
 // "Yeni analiz et" düyməsi ilə başladılan analizlərə sorğu qalsın.
 
@@ -13,7 +13,7 @@ export const PAIRS = {
   eurusd: { symbol: "EUR/USD", digits: 5 },
 };
 const BARS = 240;                       // son 4 saat
-const FRESH_S = 40;                     // CDN-də saxlanma, saniyə (saytın 45 saniyəlik sorğusundan bir az az)
+const FRESH_S = 25;                     // CDN-də saxlanma, saniyə (saytın 30 saniyəlik sorğusundan bir az az)
 const USAGE_EVERY_MS = 30 * 60 * 1000;  // günlük istifadəni yoxlama tezliyi (hər yoxlama 1 sorğudur)
 // Analizlər üçün saxlanan sorğu: gündə ən çox 25 analiz (api/analyze) × ~5 sorğu + həftəlik yoxlama.
 const RESERVE = 150;
