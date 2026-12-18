@@ -66,6 +66,12 @@ jobs:
           key: goldbt-state-${{ github.run_id }}
           restore-keys: goldbt-state-
 
+      # EUR/USD 18 dekabr 2026-da çıxarıldı: onun vəziyyəti keşdən silinir (növbəti saxlamada olmur).
+      - name: Çıxarılmış alətin vəziyyətini sil
+        run: |
+          if [ -f state/eurusd.json ]; then rm -f state/eurusd.json; echo "state/eurusd.json silindi"; else echo "state/eurusd.json yoxdur"; fi
+          ls state 2>/dev/null || true
+
       - name: Keçmiş data yoxlaması (həftədə bir)
         continue-on-error: true
         env:

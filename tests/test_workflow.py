@@ -54,3 +54,12 @@ def test_each_run_analyzes_one_pair():
         assert f'python -m goldbt {cmd} --pair "$PAIR"' in steps[name]["run"]
     assert "state/*.json" in steps["Vəziyyəti saxla"]["if"]
     assert wf["concurrency"] == {"group": "goldbt-analyze", "cancel-in-progress": False}  # alətlər növbə ilə
+
+
+def test_removed_pair_state_is_dropped_after_restore():
+    """EUR/USD-nin vəziyyəti keşdən bərpa olunandan dərhal sonra silinir: növbəti saxlamaya düşmür."""
+    wf = yaml.safe_load(WF.read_text(encoding="utf-8"))
+    names = [s.get("name") for s in wf["jobs"]["analyze"]["steps"]]
+    i = names.index("Əvvəlki vəziyyəti bərpa et")
+    assert names[i + 1] == "Çıxarılmış alətin vəziyyətini sil"
+    assert "rm -f state/eurusd.json" in wf["jobs"]["analyze"]["steps"][i + 1]["run"]
