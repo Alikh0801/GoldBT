@@ -1,4 +1,4 @@
-"""Fundamental data mənbələri (açar tələb etmir): FRED, ECB, CFTC COT, iqtisadi təqvim, xəbər başlıqları."""
+"""Fundamental data mənbələri (açar tələb etmir): FRED, CFTC COT, iqtisadi təqvim, xəbər başlıqları."""
 
 from __future__ import annotations
 
@@ -39,15 +39,7 @@ def fetch_fred(series_id: str, start: str, session: requests.Session | None = No
     return out.dropna()
 
 
-# EUR/USD üçün ABŞ tərəfi və iki mərkəzi bankın faizi (FRED, gündəlik).
-EUR_FRED_SERIES = {
-    "DGS2": "ABŞ 2 illik gəlirlik",
-    "DFF": "FED-in effektiv faizi",
-    "ECBDFR": "ECB-nin depozit faizi",
-}
-
-
-def fetch_all_fred(start: str, series: dict[str, str] | None = None) -> dict[str, pd.Series]:
+def fetch_all_fred(start: str) -> dict[str, pd.Series]:
     def one(sid: str) -> tuple[str, pd.Series | None]:
         try:
             return sid, fetch_fred(sid, start)
@@ -56,29 +48,8 @@ def fetch_all_fred(start: str, series: dict[str, str] | None = None) -> dict[str
             return sid, None
 
     with ThreadPoolExecutor(max_workers=3) as pool:
-        results = list(pool.map(one, series or FRED_SERIES))
+        results = list(pool.map(one, FRED_SERIES))
     return {sid: s for sid, s in results if s is not None}
-
-
-# Avrozonanın 2 illik gəlirliyi: ECB-nin AAA reytinqli dövlət istiqrazları üzrə gəlirlik əyrisi
-# (əsasən Almaniya və Niderland), gündəlik. Açar tələb etmir.
-ECB_YIELD_URL = "https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_{tenor}"
-
-
-def fetch_ecb_yield(start: str, tenor: str = "2Y", session: requests.Session | None = None) -> pd.Series:
-    s = session or requests
-    resp = s.get(ECB_YIELD_URL.format(tenor=tenor), params={"startPeriod": start, "format": "csvdata"},
-                 headers=UA, timeout=60)
-    resp.raise_for_status()
-    df = pd.read_csv(io.StringIO(resp.text))
-    if df.empty or "OBS_VALUE" not in df.columns or "TIME_PERIOD" not in df.columns:
-        raise ValueError("ECB cavabında gəlirlik yoxdur")
-    out = pd.Series(pd.to_numeric(df["OBS_VALUE"], errors="coerce").to_numpy(),
-                    index=pd.to_datetime(df["TIME_PERIOD"]), name=f"EU{tenor}")
-    out = out.dropna().sort_index()
-    if out.empty:
-        raise ValueError("ECB cavabında gəlirlik yoxdur")
-    return out
 
 
 # CFTC Disaggregated Futures Only — Gold (COMEX), kod 088691.
@@ -108,35 +79,6 @@ def fetch_cot(weeks: int = 160, session: requests.Session | None = None) -> pd.D
     df["mm_net"] = df["m_money_positions_long_all"] - df["m_money_positions_short_all"]
     df["mm_net_pct_oi"] = 100 * df["mm_net"] / df["open_interest_all"]
     return df[["open_interest_all", "mm_net", "mm_net_pct_oi"]]
-
-
-# CFTC Legacy Futures Only — Euro FX (CME), kod 099741. Spekulyantlar = qeyri-kommersiya iştirakçıları.
-CFTC_LEGACY_URL = "https://publicreporting.cftc.gov/resource/6dca-aqww.json"
-EURO_FX_CODE = "099741"
-
-
-def fetch_cot_euro(weeks: int = 220, session: requests.Session | None = None) -> pd.DataFrame:
-    """Euro FX fyuçersində spekulyantların xalis mövqeyi (həftəlik, köhnədən yeniyə)."""
-    s = session or requests
-    params = {
-        "cftc_contract_market_code": EURO_FX_CODE,
-        "$order": "report_date_as_yyyy_mm_dd DESC",
-        "$limit": weeks,
-        "$select": "report_date_as_yyyy_mm_dd,open_interest_all,noncomm_positions_long_all,noncomm_positions_short_all",
-    }
-    resp = s.get(CFTC_LEGACY_URL, params=params, headers=UA, timeout=30)
-    resp.raise_for_status()
-    rows = resp.json()
-    if not rows:
-        raise ValueError("COT cavabı boşdur")
-    df = pd.DataFrame(rows)
-    df["date"] = pd.to_datetime(df["report_date_as_yyyy_mm_dd"])
-    for col in ("open_interest_all", "noncomm_positions_long_all", "noncomm_positions_short_all"):
-        df[col] = pd.to_numeric(df[col], errors="coerce")
-    df = df.set_index("date").sort_index()
-    df["spec_net"] = df["noncomm_positions_long_all"] - df["noncomm_positions_short_all"]
-    df["spec_net_pct_oi"] = 100 * df["spec_net"] / df["open_interest_all"]
-    return df[["open_interest_all", "spec_net", "spec_net_pct_oi"]]
 
 
 CALENDAR_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"

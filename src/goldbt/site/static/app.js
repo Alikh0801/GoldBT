@@ -58,7 +58,7 @@
   let DIGITS = 2;        // qiymətin onluq rəqəmləri
   let CENT = 0.005;      // bundan kiçik qiymət fərqi sıfır sayılır (yarım ən kiçik addım)
   let PIP = null;        // valyuta cütündə məsafələr pip-lə (1 pip = 0.0001); qızılda dollarla
-  let UNIT = 1;          // 0.01 lotda neçə vahid var: qızıl 1 unsiya, EUR/USD 1000 avro
+  let UNIT = 1;          // 0.01 lotda neçə vahid var: qızılda 1 unsiya
   const validInst = (p) => Boolean(p && typeof p === "object" && PAIR_RE.test(p.key) && typeof p.name === "string"
     && Number.isInteger(p.digits) && p.digits >= 0 && p.digits <= 6 && typeof p.lot_size === "number" && p.lot_size > 0
     && Array.isArray(p.price_range) && p.price_range.length === 2 && p.price_range.every((x) => typeof x === "number" && x > 0));
@@ -102,7 +102,7 @@
   const isNum = (x) => typeof x === "number" && Number.isFinite(x);
   const px = (x) => (isNum(x) ? x.toFixed(DIGITS) : "—");
   const signed = (x, nd = 0) => (isNum(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(nd) : "—");
-  // Lot: əməliyyatın həcmi, 0.01 addımla. 0.01 lot = UNIT vahid (qızıl 1 unsiya, EUR/USD 1000 avro).
+  // Lot: əməliyyatın həcmi, 0.01 addımla. 0.01 lot = UNIT vahid (qızılda 1 unsiya).
   // Lotu olmayan köhnə əməliyyatlar 0.01 sayılır (sayt əvvəl məbləğləri yalnız 0.01 lot üçün yazırdı).
   const LOT_MIN = 0.01, LOT_MAX = 100;
   const roundLot = (x) => Math.round(x * 100) / 100;
@@ -1664,7 +1664,7 @@
   const FIELD_ID = { ...TRADE_FIELDS, lot: "mt-lot" }; // xəta olan xananın id-si (lot qiymət deyil, qrafikdə xətti yoxdur)
   const TRADE_BAND = 0.2; // cari qiymətdən ±20%-dən uzaq rəqəm yəqin ki, yazı səhvidir
   // Hesabın leverec-i (MT5 demo hesabı: 1:300). Zərər və mənfəəti dəyişmir, yalnız marjanı:
-  // marja = giriş qiyməti × lotdakı vahid (0.01 lot: qızıl 1 unsiya, EUR/USD 1000 avro) / leverec, dollarla.
+  // marja = giriş qiyməti × lotdakı vahid (0.01 lot: qızılda 1 unsiya) / leverec, dollarla.
   const LEVERAGE = 300;
   const posNum = (x) => isNum(x) && x > 0;
   const plausible = (v) => posNum(v) && (!S.latest || Math.abs(v - curPrice()) <= curPrice() * TRADE_BAND);
@@ -1832,68 +1832,23 @@
   const TF_HOURS = { M15: 0.25, M30: 0.5, H1: 1, H4: 4, D1: 24, W1: 168 };
   const CADENCE = { M15: "15 dəqiqədən bir", H1: "saatda bir", H4: "4 saatda bir", D1: "gündə bir" };
   const tfOf = (name) => (S.latest.timeframes || []).find((t) => t.tf === name && t.ok) || null;
-  // ---------- tövsiyə olunan lot ----------
-  // Qızılda 0.01 lot standartdır. Başqa alətdə tövsiyə: qızılda 0.01 lotla eyni dollar riski verən lot.
-  // Hər iki alətin eyni taymfreymdəki ATR-i (orta şam hərəkəti) müqayisə olunur: stop ATR-ə görə qoyulduğu üçün
-  // bu lotla stop, TP və gündəlik tərpəniş dollarla qızıldakına yaxın olur. Qızılın ATR-i onun son analizindən gəlir.
-  const BASE_PAIR = "xauusd";
-  S.baseAtr = null; // { TF: ATR } qızılın son analizindən; yüklənməyibsə null
-  function recLot(tf) {
-    if (PAIR === BASE_PAIR) return LOT_MIN;
-    const base = PAIRS.find((x) => x.key === BASE_PAIR);
-    const own = S.latest ? tfOf(tf) : null;
-    const atr = own && own.metrics ? own.metrics.atr : null;
-    const baseAtr = S.baseAtr ? S.baseAtr[tf] : null;
-    if (!base || !posNum(atr) || !posNum(baseAtr)) return null;
-    const lot = (LOT_MIN * baseAtr * base.lot_size) / (atr * INST.lot_size);
-    return Math.min(LOT_MAX, Math.max(LOT_MIN, roundLot(lot)));
-  }
-  async function loadBase() {
-    if (PAIR === BASE_PAIR || !PAIRS.some((x) => x.key === BASE_PAIR)) return;
-    try {
-      const L = await getJSON(`data/${BASE_PAIR}/latest.json`);
-      const map = {};
-      for (const t of (L && L.timeframes) || []) if (t && t.ok && t.metrics && posNum(t.metrics.atr)) map[t.tf] = t.metrics.atr;
-      S.baseAtr = Object.keys(map).length ? map : null;
-    } catch (err) { console.warn(err); return; }
-    if (!S.latest) return;
-    renderIdeas();
-    renderDraft();
-  }
-  // Formada lot xanasının altındakı ipucu: seçilmiş üslub üçün tövsiyə olunan lot.
-  function renderLotHint() {
-    const el = $("mt-lot-hint");
-    const hz = S.draft ? tradeStyle(true, $("mt-style").value || S.draft.style) : null;
-    const rec = hz && PAIR !== BASE_PAIR ? recLot(hz.setup_tf) : null;
-    if (rec && S.draft.lotAuto && rec !== S.draft.lot) {
-      S.draft.lot = rec;
-      $("mt-lot").value = fmtLot(rec);
-    }
-    el.hidden = !rec;
-    el.textContent = rec
-      ? `Tövsiyə olunan lot: ${fmtLot(rec)} (${hz.name}, ${hz.setup_tf}). Qızılda 0.01 lotla eyni dollar riski verir.`
-      : "";
-  }
   // İdeya kartında lot seçici: lotu azaldıb-artırdıqca stop, TP1, TP2 və marja dollarla dərhal yenilənir.
-  // Başlanğıc dəyər tövsiyə olunan lotdur (qızılda 0.01). Seçim kart yenidən qurulanda qalır,
-  // səhifə yenilənəndə tövsiyəyə qayıdır; kartdan "Əməliyyat əlavə et" basılanda formaya keçir.
+  // Başlanğıc dəyər 0.01-dir (qızılda standart lot). Seçim kart yenidən qurulanda qalır,
+  // səhifə yenilənəndə 0.01-ə qayıdır; kartdan "Əməliyyat əlavə et" basılanda formaya keçir.
   S.ideaLots = {}; // ideya açarı → xanada yazılan mətn
   const ideaKey = (s) => `${s.horizon_key}:${s.direction}`;
-  const ideaRec = (s) => recLot(s.tf) || LOT_MIN;
   function ideaLotOf(s) {
     const raw = S.ideaLots[ideaKey(s)];
-    if (raw === undefined) return ideaRec(s);
+    if (raw === undefined) return LOT_MIN;
     const v = parseFloat(raw);
     return lotOk(v) ? v : null;
   }
   function ideaLot(s) {
-    const rec = recLot(s.tf);
-    const base = PAIR === BASE_PAIR;
     const key = ideaKey(s);
     const id = `il-${s.horizon_key}-${s.direction === "ALIŞ" ? "buy" : "sell"}`;
     const mid = (s.entry_low + s.entry_high) / 2;
     const input = h("input", { type: "number", id, class: "lotpick__in", inputmode: "decimal", min: String(LOT_MIN), max: String(LOT_MAX),
-      step: "0.01", autocomplete: "off", value: key in S.ideaLots ? S.ideaLots[key] : fmtLot(ideaRec(s)), "aria-describedby": `${id}-out` });
+      step: "0.01", autocomplete: "off", value: key in S.ideaLots ? S.ideaLots[key] : fmtLot(LOT_MIN), "aria-describedby": `${id}-out` });
     const val = (dd) => h("dd", {}, dd);
     const cells = { sl: val(""), tp1: val(""), tp2: val(""), margin: val(""), step: val("") };
     const out = h("dl", { class: "lotpick__out", id: `${id}-out` },
@@ -1901,8 +1856,8 @@
       h("div", {}, h("dt", {}, `Marja, 1:${LEVERAGE}`), cells.margin),
       h("div", {}, h("dt", {}, PIP ? "1 pip" : `1$ tərpəniş`), cells.step));
     const err = h("p", { class: "lotpick__err", hidden: true }, `Lot ${fmtLot(LOT_MIN)} ilə ${LOT_MAX} arasında, 0.01 addımla yazılır.`);
-    const reset = h("button", { type: "button", class: "linkbtn lotpick__reset", onclick: () => { set(fmtLot(ideaRec(s))); input.focus(); } },
-      base ? "0.01-ə qaytar" : `Tövsiyəyə qaytar (${fmtLot(ideaRec(s))})`);
+    const reset = h("button", { type: "button", class: "linkbtn lotpick__reset", onclick: () => { set(fmtLot(LOT_MIN)); input.focus(); } },
+      "0.01-ə qaytar");
     const upd = () => {
       const lot = ideaLotOf(s);
       err.hidden = lot !== null;
@@ -1915,20 +1870,16 @@
       cells.tp2.className = "is-buy";
       cells.margin.textContent = lot === null ? "—" : `${((mid * lot * INST.lot_size) / LEVERAGE).toFixed(2)}$`;
       cells.step.textContent = money(PIP || 1, "");
-      reset.hidden = lot !== null && Math.abs(lot - ideaRec(s)) < 1e-9;
+      reset.hidden = lot !== null && Math.abs(lot - LOT_MIN) < 1e-9;
     };
     const set = (v) => { input.value = v; S.ideaLots[key] = v; upd(); };
     const nudge = (d) => {
       const cur = ideaLotOf(s);
-      set(fmtLot(Math.min(LOT_MAX, Math.max(LOT_MIN, roundLot((cur === null ? ideaRec(s) : cur) + d)))));
+      set(fmtLot(Math.min(LOT_MAX, Math.max(LOT_MIN, roundLot((cur === null ? LOT_MIN : cur) + d)))));
     };
     input.addEventListener("input", () => { S.ideaLots[key] = input.value; upd(); });
     upd();
-    const note = base
-      ? "Qızılda standart lot 0.01-dir. Lotu dəyişin: stop, TP və marja həmin lotla hesablanır."
-      : rec
-        ? [h("strong", {}, `Tövsiyə olunan lot: ${fmtLot(rec)}`), " (qızılda 0.01 lotla eyni risk). Lotu dəyişin: stop, TP və marja həmin lotla hesablanır."]
-        : "Tövsiyə olunan lot qızılın son analizi ilə hesablanır, o yüklənmədi. Lotu dəyişin: stop, TP və marja həmin lotla hesablanır.";
+    const note = "Qızılda standart lot 0.01-dir. Lotu dəyişin: stop, TP və marja həmin lotla hesablanır.";
     return h("div", { class: "lotpick" },
       h("div", { class: "lotpick__row" },
         h("label", { for: id, class: "lotpick__label" }, "Lot"),
@@ -2069,7 +2020,6 @@
   function renderDraft(showErr = false) {
     if (!S.draft || !S.latest) return;
     renderStyle();
-    renderLotHint();
     const out = $("mt-out");
     const c = tradeCalc(S.draft);
     if (c.empty) {
@@ -2095,12 +2045,9 @@
     const num = (x) => (posNum(x) ? x : null);
     S.draft = { id: t ? t.id : null, entry: num(seed.entry), sl: num(seed.sl), tp: num(seed.tp),
       style: typeof seed.style === "string" ? seed.style : null, risk0: t ? t.risk0 : null };
-    // Lot: düzəldiləndə əməliyyatınkı; yenidə tövsiyə olunan lot (üslubun giriş TF-inə görə), yoxdursa 0.01.
-    // Yeni əməliyyatda lotu əl ilə dəyişməyincə lot seçilmiş üslubun tövsiyəsini izləyir (renderLotHint).
-    const hz = tradeStyle(true, S.draft.style);
-    const seedLot = !t && lotOk(seed.lot) ? seed.lot : null; // ideya kartında seçilmiş lot
-    S.draft.lot = t ? lotOf(t) : seedLot || (hz && recLot(hz.setup_tf)) || LOT_MIN;
-    S.draft.lotAuto = !t && !seedLot;
+    // Lot: düzəldiləndə əməliyyatınkı; yenidə ideya kartında seçilmiş lot, yoxdursa 0.01.
+    const seedLot = !t && lotOk(seed.lot) ? seed.lot : null;
+    S.draft.lot = t ? lotOf(t) : seedLot || LOT_MIN;
     S.closing = null;
     for (const [k, id] of Object.entries(TRADE_FIELDS)) $(id).value = isNum(S.draft[k]) ? String(S.draft[k]) : "";
     $("mt-lot").value = fmtLot(S.draft.lot);
@@ -2385,7 +2332,6 @@
       if (!S.draft) return;
       const v = parseFloat(e.target.value);
       S.draft.lot = isNum(v) ? v : null;
-      S.draft.lotAuto = false; // istifadəçi öz lotunu yazır: tövsiyə onu dəyişmir
       renderDraft();
     });
     $("mt-lot").addEventListener("blur", () => renderDraft());
@@ -2905,7 +2851,6 @@
       $("load-error").hidden = true;
       renderAll();
       startLive();
-      loadBase(); // tövsiyə olunan lot üçün qızılın ATR-i (gözlənilmir: gəlməsə, tövsiyə göstərilmir)
     } catch (err) {
       const e = $("load-error");
       e.hidden = false;

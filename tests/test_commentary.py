@@ -39,11 +39,3 @@ def test_request_shape_and_text(monkeypatch):
 def test_refusal_returns_none(monkeypatch):
     _mock_client(monkeypatch, _msg(stop_reason="refusal", text=""), {})
     assert commentary.write_commentary({}, [], "sk-test", "claude-opus-5-5") is None
-
-
-def test_prompt_follows_instrument():
-    from goldbt.ai.commentary import SYSTEM_PROMPT, system_prompt
-
-    eur = system_prompt("eurusd")
-    assert "EUR/USD bazarı" in eur and "ECB" in eur and "qızıl" not in eur and "{" not in eur
-    assert system_prompt("xauusd") == SYSTEM_PROMPT and "real gəlirlik" in SYSTEM_PROMPT

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GoldBT: XAUUSD analizi</title>
-  <meta name="description" content="XAUUSD və EUR/USD üçün texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
+  <meta name="description" content="XAUUSD (qızıl) üçün texniki və fundamental analiz: bütün taymfreymlər, ticarət ideyaları, makro fon.">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#101B33">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 9h18l5 15H2z' fill='%23E0B44C'/%3E%3C/svg%3E">
@@ -141,10 +141,9 @@
                   <label>Giriş<input type="number" id="mt-entry" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3691.10"></label>
                   <label>Stop Loss<input type="number" id="mt-sl" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3680.00"></label>
                   <label>Take Profit<input type="number" id="mt-tp" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="məs. 3720.00"></label>
-                  <label class="mytrade__lot">Lot<input type="number" id="mt-lot" inputmode="decimal" min="0.01" max="100" step="0.01" autocomplete="off" value="0.01" aria-describedby="mt-lot-hint"></label>
+                  <label class="mytrade__lot">Lot<input type="number" id="mt-lot" inputmode="decimal" min="0.01" max="100" step="0.01" autocomplete="off" value="0.01"></label>
                   <label>Üslub<select id="mt-style"></select></label>
                 </div>
-                <p class="mytrade__hint" id="mt-lot-hint" hidden></p>
                 <div class="mytrade__out" id="mt-out" role="status" aria-live="polite"></div>
                 <div class="mytrade__actions">
                   <button type="submit" class="mtbtn mtbtn--solid" id="mt-save">Əlavə et</button>
@@ -246,7 +245,7 @@
   <footer class="foot">
     <div class="wrap">
       <p>Bu səhifə avtomatik analizdir, maliyyə məsləhəti deyil. Qərar və risk sizindir.</p>
-      <p>Qiymət datası Twelve Data (canlı qiymət yalnız baxdığınız alət üçün, 30 saniyədə bir yenilənir), makro data FRED, ECB (avrozona gəlirliyi) və CFTC, təqvim ForexFactory. Botun qrafiki TradingView Lightweight Charts ilə qurulur, ikinci görünüş TradingView vidcetidir.</p>
+      <p>Qiymət datası Twelve Data (canlı qiymət 30 saniyədə bir yenilənir), makro data FRED və CFTC, təqvim ForexFactory. Botun qrafiki TradingView Lightweight Charts ilə qurulur, ikinci görünüş TradingView vidcetidir.</p>
     </div>
   </footer>
 

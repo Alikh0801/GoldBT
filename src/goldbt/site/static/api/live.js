@@ -1,16 +1,15 @@
-// GoldBT canlı qiymət: Twelve Data-dan seçilmiş alətin son 1 dəqiqəlik şamları (api/live?pair=xauusd|eurusd).
-// Yalnız siyahıdakı alətlər soruşulur; cavabda alətin açarı və simvolu var ki, sayt başqa alətin
-// qiymətini qəbul etməsin. Açar (TWELVEDATA_API_KEY) yalnız serverdədir, brauzerə düşmür.
+// GoldBT canlı qiymət: Twelve Data-dan seçilmiş alətin son 1 dəqiqəlik şamları (api/live?pair=xauusd).
+// Yalnız siyahıdakı alət (qızıl) soruşulur; cavabda alətin açarı və simvolu var ki, sayt səhv
+// cavabı qəbul etməsin. Açar (TWELVEDATA_API_KEY) yalnız serverdədir, brauzerə düşmür.
 // Sayt 30 saniyədə bir soruşur, cavab Vercel CDN-də 25 saniyə saxlanır: saytı neçə nəfər açsa da
 // Twelve Data-ya hər regiondan 30 saniyədə təxminən bir sorğu gedir.
 // Günlük limit qorunur: istifadə həddə yaxınlaşanda canlı yenilənmə dayanır ki,
 // "Yeni analiz et" düyməsi ilə başladılan analizlərə sorğu qalsın.
 
 const TD = "https://api.twelvedata.com";
-// config.yaml / config.eurusd.yaml ilə eyni: Twelve Data simvolu və qiymətin rəqəm sayı.
+// config.yaml ilə eyni: Twelve Data simvolu və qiymətin rəqəm sayı.
 export const PAIRS = {
   xauusd: { symbol: "XAU/USD", digits: 2 },
-  eurusd: { symbol: "EUR/USD", digits: 5 },
 };
 const BARS = 240;                       // son 4 saat
 const FRESH_S = 25;                     // CDN-də saxlanma, saniyə (saytın 30 saniyəlik sorğusundan bir az az)

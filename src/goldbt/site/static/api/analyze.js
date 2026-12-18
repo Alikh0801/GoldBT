@@ -12,7 +12,7 @@ const COOLDOWN_S = 5 * 60;
 const DAILY_LIMIT = 25;          // 25 analiz × ~5 Twelve Data sorğusu: api/live ehtiyatına sığır
 const ACTIVE = new Set(["queued", "in_progress", "waiting", "requested", "pending"]);
 // Analiz olunan alətlər (config.PAIRS ilə eyni). Başqa dəyər GitHub-a ötürülmür.
-export const PAIRS = ["xauusd", "eurusd"];
+export const PAIRS = ["xauusd"];
 const DEFAULT_PAIR = PAIRS[0];
 
 function json(status, body, cdnSeconds = 0) {
@@ -61,9 +61,10 @@ function summarize(runs, now) {
   };
 }
 
-// İşin adı (run-name) "Analiz: <alət>" şəklindədir; köhnə işlərdə alət yoxdur (qızıl idi).
+// İşin adı (run-name) "Analiz <alət>" şəklindədir; köhnə işlərdə alət yoxdur (qızıl idi).
+const PAIR_RE = new RegExp(`\\b(${PAIRS.join("|")})\\b`, "i");
 export function runPair(r) {
-  const m = /\b(xauusd|eurusd)\b/i.exec(String((r && r.display_title) || ""));
+  const m = PAIR_RE.exec(String((r && r.display_title) || ""));
   return m ? m[1].toLowerCase() : DEFAULT_PAIR;
 }
 

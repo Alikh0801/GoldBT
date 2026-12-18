@@ -1,11 +1,11 @@
-# GoldBT — XAUUSD analiz botunun parametrləri (EUR/USD: config.eurusd.yaml).
+# GoldBT — XAUUSD (qızıl) analiz botunun parametrləri.
 # Bu faylı GitHub-da birbaşa redaktə edə bilərsiniz; növbəti keçiddə tətbiq olunur.
 
 symbol: "XAU/USD"
 
-# Alət. Hər alətin öz konfiqurasiya faylı var (EUR/USD: config.eurusd.yaml); analiz --pair ilə seçilir.
+# Alət. Analiz yalnız qızıl üzərindədir (--pair xauusd).
 instrument:
-  key: xauusd              # saytdakı data qovluğu (data/xauusd/) və cüt seçimindəki açar
+  key: xauusd              # saytdakı data qovluğu (data/xauusd/)
   name: "XAUUSD"
   title: "Qızıl"
   digits: 2                # qiymətin onluq rəqəm sayı

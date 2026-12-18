@@ -1,8 +1,7 @@
 """Aktiv alətin prosesdə paylaşılan parametrləri: qiymətin rəqəm sayı və bazarın açılış saatı.
 
 Bir proses (analiz, backtest, araşdırma) yalnız bir alətlə işləyir: CLI konfiqurasiyanı oxuyanda
-activate(cfg.instrument) çağırılır. Standart dəyərlər qızıldır (2 rəqəm: 3612.45), EUR/USD 5 rəqəmdir
-(1.08345). Qiymətlər, səviyyələr və ATR bu modul vasitəsilə yuvarlaqlaşdırılır.
+activate(cfg.instrument) çağırılır. Standart dəyərlər qızıldır (2 rəqəm: 3612.45). Qiymətlər, səviyyələr və ATR bu modul vasitəsilə yuvarlaqlaşdırılır.
 """
 
 from __future__ import annotations

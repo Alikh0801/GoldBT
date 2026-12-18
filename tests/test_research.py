@@ -77,16 +77,6 @@ def test_variant_grid_codes_unique():
         assert all("atr" in f and "cooldown" not in f for *_, f in atr)
 
 
-def test_eurusd_rules_are_researched_variants():
-    """config.eurusd.yaml-dakı üslub qaydaları araşdırmanın seçilmiş variantları ilə eynidir (fasilə xəbərdarlıqdır)."""
-    cfg = load_config("config.eurusd.yaml")
-    for key, code in (("intraday", "D1e+G2+V"), ("swing", "W1s+R+S+V")):
-        grid = {c: o for c, o, _ in variants(key, "atr")}
-        own = {k: v for k, v in cfg.setup["by_horizon"][key].items() if k not in ("cooldown_bars", "trend_min")}
-        assert own == grid[code], key
-        assert cfg.setup["by_horizon"][key].get("trend_min", 15) == 15
-
-
 def test_measure_cost_split_and_drawdown():
     def e(opened, r, risk=10.0, d="ALIŞ"):
         return {"status": "closed", "result_r": r, "risk": risk, "opened": opened, "closed_at": opened,

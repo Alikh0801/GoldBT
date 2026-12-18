@@ -1,45 +1,16 @@
-# GoldBT — XAUUSD və EUR/USD analiz botu
+# GoldBT — XAUUSD (qızıl) analiz botu
 
-Qızıl (XAUUSD) və EUR/USD üçün **texniki + fundamental analiz** edən bot. Analizi saytdakı **"Yeni analiz et"** düyməsi ilə
+Qızıl (XAUUSD) üçün **texniki + fundamental analiz** edən bot. Analizi saytdakı **"Yeni analiz et"** düyməsi ilə
 başladırsınız, nəticə 2–3 dəqiqəyə **canlı saytda** görünür: **https://goldbt.vercel.app**.
 Telegram-a yalnız qısa bildiriş və sayta link gəlir.
 Ticarət əməliyyatı **açmır**. Bias, səviyyələr və ticarət ideyaları verir, qərarı siz verirsiniz.
 
 Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə yükləmək lazım deyil.
 
-## İki alət: XAUUSD və EUR/USD
+## Alət
 
-Sayt bir, sistem iki: hər alətin öz ayarları (`config.yaml` qızıl, `config.eurusd.yaml` EUR/USD), datası, vəziyyəti, ideya jurnalı, keçmiş data yoxlaması və əməliyyatları var.
-
-- **Seçim:** səhifənin başlığında **XAU/USD | EUR/USD**, hər birinin altında rejimi (online, izləmədə, offline). Seçim səhifəni həmin alətlə yenidən açır (ünvan: `goldbt.vercel.app/?pair=eurusd`). Sayt açılanda online alət göstərilir. Bir alətin qrafiki, rəqəmləri və taymerləri digərinə keçmir.
-- **Online, offline və izləmə** (aşağıda) hansı alət üçün ideya, canlı qiymət və analiz olduğunu təyin edir.
-- **"Yeni analiz et"** baxdığınız aləti analiz edir (offline alət üçün düymə bağlıdır). Analizlər növbə ilə gedir: bir alətin analizi gedərkən digəri üçün düymə gözləyir və "… analizi gedir" yazır. GitHub-da **Run workflow** pəncərəsində `pair` seçilir.
-- **Əməliyyatlarınız alətə bağlıdır:** EUR/USD səhifəsində əlavə edilən əməliyyat yalnız orada görünür və EUR/USD qiyməti ilə hesablanır. Əvvəl yazılmış əməliyyatlar qızıla aiddir.
-- **Qarışmaya qarşı qoruma:** hər faylda alətin simvolu yazılır və sayt onu yoxlayır; qiymət alətin mümkün aralığından kənardadırsa (qızıl 500–20000, EUR/USD 0.5–2.5), data göstərilmir. Canlı qiymət funksiyası yalnız siyahıdakı alətləri qəbul edir və hər alətin cavabını ayrıca saxlayır.
-- **Bir alətin analizi digərinin datasını silmir:** sayt bütövlükdə yerləşdirilir, ona görə digər alətin son datası canlı saytdan dəyişmədən götürülür. Götürmək alınmasa, sayt yerləşdirilmir (köhnə versiya qalır).
-
-### Online, offline və izləmə
-
-Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qızıl.
-
-| Rejim | Nə vaxt | İdeyalar | Canlı qiymət | "Yeni analiz et" |
-|---|---|---|---|---|
-| **Online** | siz seçdiniz | göstərilir | 30 saniyədən bir | işləyir |
-| **İzləmədə** | offline, amma açıq əməliyyatınız var | gizlidir | 15 dəqiqədən bir | işləyir (plan yoxlaması üçün) |
-| **Offline** | qalan hallar | gizlidir | yoxdur | bağlıdır |
-
-- **Aləti online etmək:** həmin alətin səhifəsinə keçin, yuxarıdakı zolaqda **Online et** düyməsini basın. Əvvəlki online alət açıq əməliyyatı varsa izləməyə, yoxsa offline keçir. Seçim analiz kodu yazılmış bütün cihazlarınızda eyni olur.
-- **Offline alətin** son analizi (bal, qrafik, makro) baxmaq üçün qalır; yuxarıdakı zolaq "Offline-dır: son analiz …" yazır.
-- **İzləmə:** məsələn, qızılda günlərlə açıq qalan Swing əməliyyatı var, siz isə EUR/USD-yə baxırsınız. EUR/USD online olur, qızıl izləməyə keçir. EUR/USD səhifəsinin yuxarısında qızıl əməliyyatlarının qısa vəziyyəti görünür: qızılın öz qiyməti, nəticə, stopa və TP-yə məsafə, "stop keçilib" xəbərdarlığı. Qızıl səhifəsində əməliyyatın plan yoxlaması əvvəlki kimi işləyir. Əməliyyat bağlananda qızıl özü offline olur.
-- İzləmə qiyməti həftə sonu (bazar bağlı olanda) soruşulmur. Bir qızıl əməliyyatının izlənməsi saatda ən çox 4 kredit xərcləyir.
-
-**EUR/USD hazırda (3-cü mərhələ):**
-
-- Texniki analiz qızılla eynidir: 9 taymfreym, üslublar, ideyalar, izləyici. Qiymətlər 5 rəqəmlə göstərilir.
-- Intraday və Swing ideyalarının qaydaları EUR/USD-nin öz keçmiş data araşdırması ilə seçilib və qızıldakından fərqlidir (`config.eurusd.yaml`; rəqəmlər aşağıda, "EUR/USD araşdırması" bölməsində).
-- Fundamental balın öz modeli var: faiz fərqi, FED və ECB gözləntisi, Euro FX üzrə COT (aşağıda, "EUR/USD-nin fundamental modeli"). Fundamental bölmədə ABŞ və avrozona üzrə yüksək təsirli xəbərlər və EUR/USD başlıqları da göstərilir.
-- Məbləğlər dollarladır: 0.01 lot = 1000 avro, yəni 0.01 lotda 1 pip (0.0001) = 0.10$. Məsafələr pip-lə yazılır. Marja = giriş × lot × 100 000 / 300.
-- **Tövsiyə olunan lot** (ideya kartının lot seçicisində və əməliyyat formasında): qızılda 0.01 lotla eyni dollar riski verən lot, hazırda təxminən 0.12–0.14. Aşağıda: "Lot seçici".
+Analiz yalnız qızıl (XAU/USD) üzərindədir. Ayarlar `config.yaml`-dadır, sayt datası `data/xauusd/` qovluğundadır.
+18 dekabr 2026-a qədər EUR/USD də analiz olunurdu; o, saytdan və analizdən çıxarılıb (kodu git tarixçəsində qalır).
 
 ## Nə edir
 
@@ -55,7 +26,7 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 - Hər taymfreym −100…+100 bal alır: Güclü satış / Satış / Neytral / Alış / Güclü alış.
 - Taymfreymlər çəkili birləşdirilir: böyük TF-lərin çəkisi daha çoxdur.
 - Ayrıca 4 ticarət üslubu üzrə bal: **Scalping** (M1–M15), **Intraday** (M15–H4), **Swing** (H4–W1), **Mövqe** (D1–MN).
-- Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R; EUR/USD Intraday-də 1R / 2R) və etibarlılıq dərəcəsi.
+- Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R) və etibarlılıq dərəcəsi.
 - **Həftə sonu barları atılır.** Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır, amma Twelve Data bu saatlarda da düz barlar verir. Onlar EMA, ATR, ADX və strukturu təhrif edirdi: bazar ertəsi M15-də son 300 barın 196-sı belə idi. İndi analiz, keçmiş data yoxlaması və qrafik yalnız ticarət saatlarına görədir. Bazar ertəsi səhər də kifayət qədər bar qalsın deyə M1 5000, M5 2000 bar çəkilir; kredit sorğu başınadır, bar sayından asılı deyil.
 
 **Fundamental analiz** (açarsız, açıq mənbələr)
@@ -71,23 +42,7 @@ Bir anda yalnız bir alət **online** olur, onu siz seçirsiniz. Standart: qız�
 | İqtisadi təqvim (USD, yüksək təsir) | ForexFactory | yaxın 4 saatda xəbər varsa, risk xəbərdarlığı |
 | Xəbər başlıqları | Google News | AI şərhi üçün kontekst |
 
-**EUR/USD-nin fundamental modeli** (açarsız; müsbət bal = avro dollara qarşı güclənir)
-
-| Amil | Mənbə | EUR/USD-yə təsiri | Çəki |
-|---|---|---|---|
-| ABŞ–avrozona 2 illik faiz fərqi, 20 iş günlük dəyişmə | FRED DGS2, ECB (AAA reytinqli dövlət istiqrazları, əsasən Almaniya) | fərq daralırsa, müsbət | 35% |
-| FED və ECB gözləntisi: 2 illik gəlirliyin cari faizdən fərqi | FRED DFF, ECBDFR, DGS2; ECB | bazar ECB-dən nisbətən sərt siyasət gözləyirsə, müsbət | 25% |
-| CFTC COT, Euro FX: spekulyantların xalis mövqeyi 3 illik normaya görə | CFTC (Legacy, qeyri-kommersiya) | normadan çox alışdadırlarsa, müsbət | 40% |
-| İqtisadi təqvim (USD və EUR, yüksək təsir) | ForexFactory | yaxın 4 saatda xəbər varsa, risk xəbərdarlığı | — |
-
-Model 2008–2026 datasında yoxlanılıb: üst-üstə düşməyən 20 günlük pəncərələr (224), bölgü dekabr 2017. Bal sonrakı 20 gündə EUR/USD-nin dəyişməsi ilə hər iki yarıda eyni istiqamətdədir: korrelyasiya +0.12 / +0.22; 10 gündə +0.11 / +0.10, 60 gündə +0.21 / +0.17. Bal ≥ +25 olanda sonrakı 20 gündə orta hesabla +27 / +38 pip, ≤ −25 olanda −84 / −79 pip olub. Bu, zəif, amma ardıcıl fondur; giriş anını göstərmir.
-
-- **COT qızıldakı kimi kontrarian deyil:** EUR/USD-də spekulyantların mövqe istiqaməti sonrakı 1–3 ayda davam edib, ifrat mövqelərdə də (korrelyasiya +0.19 / +0.12).
-- **Faiz fərqi və gözlənti** təkbaşına zəifdir (fərq −0.01 / +0.18, gözlənti +0.03 / +0.09), amma COT ilə birlikdə balı hər iki yarıda yaxşılaşdırır.
-- **Daxil edilməyib:** VIX (yarılar arasında ziddiyyətli: +0.02 / −0.17), dollar indeksi (yarısından çoxu elə avrodur), ABŞ 2 illik gəlirliyi təkbaşına (−0.08 / +0.01).
-- ECB mənbəyi cavab verməsə faiz fərqi və gözlənti çıxır, bal yalnız COT-dan hesablanır. Fundamental bölmədə "ECB: avrozonanın 2 illik gəlirliyi alınmadı" yazılır.
-
-**Ümumi bias** = 65% texniki + 35% fundamental (`config.yaml` və `config.eurusd.yaml`-da dəyişdirilə bilər).
+**Ümumi bias** = 65% texniki + 35% fundamental (`config.yaml`-da dəyişdirilə bilər).
 
 **AI şərhi:** Claude bütün rəqəmləri Azərbaycan dilində qısa şərhə çevirir: ümumi mənzərə, fundamental fon, texniki vəziyyət, ssenarilər və risklər.
 
@@ -113,12 +68,12 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
     - **İdeya** analiz anından başlayan qutudur: boz zolaq giriş aralığı, qırmızı sahə risk (SL-ə qədər), yaşıl sahə hədəf (TP1 qırıq, TP2 bərk xətt). SL/TP yazıları qutunun sağındadır. Ekrandan kənarda qalan səviyyə ox ilə (↑/↓) göstərilir.
     - **Sağdakı qiymət şkalasında** yalnız cari qiymət (qızılı) və sizin əməliyyatınızın giriş/SL/TP rəqəmləri var. Etiketlər artıq bir-birinin üstünə yığılmır.
     - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) gündaxili qrafikdə göstərilmir (analizdə də atılır, yuxarıya baxın).
-  - **TradingView:** seçilmiş alətin qrafiki (OANDA:XAUUSD və ya OANDA:EURUSD), öz alətlərinizlə sərbəst baxmaq üçün.
-- Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır" (EUR/USD-də pip-lə). Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
+  - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
+- Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
 - **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti, hazırkı nəticə və marja (hesab 1:300) hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
-- Ticarət ideyaları, fundamental amillər, xəbər təqvimi (qızıl: ABŞ, EUR/USD: ABŞ və Avrozona), son başlıqlar, pivotlar.
+- Ticarət ideyaları, fundamental amillər, xəbər təqvimi (ABŞ), son başlıqlar, pivotlar.
 - Son 2 həftənin bal tarixçəsi. Claude şərhi bölməsi yalnız açar varsa görünür və hər analizdə yenilənir; açar yoxdursa gizlidir.
 
 Vaxtlar brauzerin yerli saatı ilə göstərilir.
@@ -129,19 +84,14 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 - **Giriş vəziyyəti:** qiymət giriş zonasındadır; zonadan ideya istiqamətində uzaqlaşıb (indi girsəniz risk/mənfəət nə olur və zonaya hansı limit order qoymaq olar); stopa tərəf çıxıb; və ya stop/TP1 artıq keçilib, yəni ideya köhnəlib.
 - **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
-- **Lot seçici:** kartda "Lot" xanası və − / + düymələri var. Lotu azaldıb-artırdıqca və ya yazdıqca stop, TP1, TP2, marja (1:300) və 1 pip-in (qızılda 1$ tərpənişin) dollarla dəyəri dərhal dəyişir. Seçici qızılda 0.01-dən, EUR/USD-də **tövsiyə olunan lotdan** başlayır; yanında tövsiyə yazılır, lotu dəyişəndə "Tövsiyəyə qaytar" çıxır.
-  - Məsələn, EUR/USD Scalping ideyası: 0.12 lotla stop −14.64$, TP1 +22.98$, TP2 +44.82$; 0.05 lotla isə stop −6.10$, TP1 +9.58$, TP2 +18.68$.
-  - Seçim yalnız baxmaq üçündür: yeni analizdə kart yenilənəndə qalır, səhifə yenilənəndə tövsiyəyə qayıdır. Kartın altındakı "Əməliyyat əlavə et" basılanda forma həmin kartın üslubu və seçdiyiniz lotla açılır.
-  - Səbəb: EUR/USD-də 0.01 lot 1000 avrodur və 1 pip cəmi 0.10$ edir, ona görə 0.01 lotla stop və TP məbləğləri qızıldakından təxminən 13 dəfə kiçik olur.
-  - Hesablama: hər iki alətin eyni taymfreymdəki (ideyanın giriş TF-i) ATR-i, yəni orta şam hərəkəti, müqayisə olunur. Lot = 0.01 × (qızılın ATR-i × 1 unsiya) / (EUR/USD-nin ATR-i × 1000 avro), 0.01-ə yuvarlanır. Stop ATR-ə görə qoyulduğu üçün bu lotla stop, TP və adi tərpəniş dollarla qızılın 0.01 lotuna yaxın olur. 17 dekabr 2026-da: M15 0.12, H1 0.13, H4 və D1 0.14.
-  - Qızılın ATR-i onun son analizindən (`data/xauusd/latest.json`) götürülür. Qızıl heç analiz olunmayıbsa, tövsiyə göstərilmir və məbləğlər 0.01 lotla yazılır.
-  - Bu, riski qızıldakı kimi saxlamaq üçün tövsiyədir, məcburi deyil: hesabınıza görə seçicidə daha kiçik və ya böyük lot seçə bilərsiniz.
+- **Lot seçici:** kartda "Lot" xanası və − / + düymələri var. Lotu azaldıb-artırdıqca və ya yazdıqca stop, TP1, TP2, marja (1:300) və 1$ tərpənişin dollarla dəyəri dərhal dəyişir. Seçici 0.01-dən (qızılda standart lot) başlayır; lotu dəyişəndə "0.01-ə qaytar" çıxır.
+  - Seçim yalnız baxmaq üçündür: yeni analizdə kart yenilənəndə qalır, səhifə yenilənəndə 0.01-ə qayıdır. Kartın altındakı "Əməliyyat əlavə et" basılanda forma həmin kartın üslubu və seçdiyiniz lotla açılır.
 Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir, ona görə açdığınız əməliyyatı Qrafik bölməsindəki **"Mənim əməliyyatlarım"** hissəsinə yazın (kartdakı keçid formanı açır):
 
-- **Əlavə et:** "Əməliyyat əlavə et" düyməsi formanı açır: giriş, Stop Loss, Take Profit, **lot** və üslub. Lot brokerdə açdığınız həcmdir (0.01–100, 0.01 addımla). Qızılda standart 0.01-dir, EUR/USD-də forma tövsiyə olunan lotla açılır və altında tövsiyə yazılır; lotu özünüz dəyişməyincə üslubu dəyişəndə lot da həmin üslubun tövsiyəsinə keçir. Lotu brokerdəki ilə eyni yazın. İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Yazdıqca xətlər qrafikdə görünür və zərər/mənfəət nisbəti hesablanır; rəqəm səhvdirsə (SL TP-nin o biri tərəfində deyil, qiymətdən çox uzaqdır), forma bunu deyir və əməliyyat saxlanmır.
+- **Əlavə et:** "Əməliyyat əlavə et" düyməsi formanı açır: giriş, Stop Loss, Take Profit, **lot** və üslub. Lot brokerdə açdığınız həcmdir (0.01–100, 0.01 addımla). Standart 0.01-dir (ideya kartından açılanda kartda seçdiyiniz lot). Lotu brokerdəki ilə eyni yazın. İstiqamət TP-dən bilinir: TP girişdən yuxarıdadırsa alış, aşağıdadırsa satış. Yazdıqca xətlər qrafikdə görünür və zərər/mənfəət nisbəti hesablanır; rəqəm səhvdirsə (SL TP-nin o biri tərəfində deyil, qiymətdən çox uzaqdır), forma bunu deyir və əməliyyat saxlanmır.
 - **Bir neçə əməliyyat:** hər açıq əməliyyat bir sətirdir: istiqamət, səviyyələr, lot, hazırkı nəticə ($ və R) və izləyicinin qısa hökmü. Sətrə basanda o açılır və onun xətləri qrafikdə görünür: ağ qırıq xətt giriş, qırmızı və yaşıl qırıq xətlər SL və TP-dir, rəqəmləri sağdakı şkaladadır. Qrafikin miqyası xətlər sığacaq qədər genişlənir.
-- Açılan sətirdə: mümkün zərər və mənfəət (əməliyyatın öz lotu ilə, $; 0.01 lot qızılda 1 unsiya, EUR/USD-də 1000 avrodur), **zərər/mənfəət nisbəti** (məs. 1 : 2.33; bu leverec deyil), hazırkı nəticə, **marja** (1:300 hesab üçün: qızılda giriş × lot × 100 / 300, EUR/USD-də giriş × lot × 100 000 / 300), stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 30 saniyədə bir yenilənir.
-- **Düzəlt:** stopu girişə (zərərsiz) və ya mənfəətə çəkəndə, TP-ni və ya lotu dəyişəndə. Lot əlavə olunmazdan əvvəl yazılmış əməliyyatlar 0.01 lot sayılır: EUR/USD-ni başqa lotla açmısınızsa, "Düzəlt" ilə lotu yazın. Stop zərər tərəfindən çıxanda R əvvəlki stop məsafəsi ilə ölçülməyə davam edir.
+- Açılan sətirdə: mümkün zərər və mənfəət (əməliyyatın öz lotu ilə, $; 0.01 lot 1 unsiyadır), **zərər/mənfəət nisbəti** (məs. 1 : 2.33; bu leverec deyil), hazırkı nəticə, **marja** (1:300 hesab üçün: giriş × lot × 100 / 300), stopa/TP-yə qalan məsafə və izləyici. Canlı qiymətlə 30 saniyədə bir yenilənir.
+- **Düzəlt:** stopu girişə (zərərsiz) və ya mənfəətə çəkəndə, TP-ni və ya lotu dəyişəndə. Lot əlavə olunmazdan əvvəl yazılmış əməliyyatlar 0.01 lot sayılır: başqa lotla açmısınızsa, "Düzəlt" ilə lotu yazın. Stop zərər tərəfindən çıxanda R əvvəlki stop məsafəsi ilə ölçülməyə davam edir.
 - **Bağlandı:** brokerdə bağlanan əməliyyatın çıxış qiyməti yazılır (SL və TP düymələri qiyməti bir toxunuşla doldurur), əməliyyat tarixçəyə keçir.
 - **Tarixçə:** bağlanmış əməliyyatlar, ən yenisi yuxarıda: tarix, istiqamət, giriş → çıxış (TP-də, stopda və ya əl ilə), lot, nəticə ($ və R). Yuxarıda cəmi: say, mənfəətli/zərərli, cəmi nəticə (hər əməliyyat öz lotu ilə). Səhv yazılanı "Sil" ilə silmək olar.
 - **Bütün cihazlarda eyni:** hər cihazda (noutbuk, telefon, başqa brauzer) bir dəfə analiz kodunu yazın: "Mənim əməliyyatlarım" başlığının altında **"Kodu yaz"**. Kod "Yeni analiz et" düyməsinin kodudur (`ANALYZE_CODE`); düymə ilə artıq analiz başlatmısınızsa, həmin cihazda kod yadda saxlanıb və heç nə yazmaq lazım deyil. Bundan sonra açıq əməliyyatlar, tarixçə, qrafikin qatları və görünüşü (botun qrafiki və ya TradingView) bütün cihazlarda eynidir. Başlığın altında "Bütün cihazlarınızda eynidir. Son eyniləşdirmə: …" yazılır.
@@ -165,19 +115,19 @@ Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar"
 
 Saytda kiçik Vercel funksiyası var (`api/live`). O, Twelve Data-dan son 4 saatın 1 dəqiqəlik şamlarını alır. Açar yalnız serverdə qalır, brauzerə düşmür; yerləşdirmə zamanı GitHub Secrets-dən ötürülür, sizdən əlavə heç nə tələb olunmur.
 
-- Sayt canlı qiyməti yalnız online alət üçün 30 saniyədə bir soruşur (17 dekabr 2026-a qədər 45 saniyə idi; izləmədəki alət üçün 15 dəqiqədə bir, offline alət üçün heç). Cavab Vercel-in CDN-ində 25 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 30 saniyədə təxminən 1 sorğu (1 kredit) gedir.
+- Sayt canlı qiyməti 30 saniyədə bir soruşur (17 dekabr 2026-a qədər 45 saniyə idi). Cavab Vercel-in CDN-ində 25 saniyə saxlanır: saytı neçə nəfər açsa da, Twelve Data-ya 30 saniyədə təxminən 1 sorğu (1 kredit) gedir.
 - Sorğu yalnız sayt ekranda görünəndə gedir: tab arxa plandadırsa, pəncərə kiçildilibsə və ya telefonun ekranı kilidlidirsə, kredit xərclənmir. Sayt ekranda açıq qaldığı hər saat ~120 kredit edir.
 - Sayt yalnız ekranda açıq olanda və bazar açıq olanda soruşur. Həftə sonu analiz bazarı bağlı göstərir, canlı sorğu getmir.
 - **Limit qoruyucusu:** funksiya 30 dəqiqədən bir günlük istifadəni yoxlayır. Günlük limitdən 150 sorğu qalanda canlı yenilənmə həmin gün dayanır və saytda bu barədə yazılır. Bu ehtiyat düymə ilə başladılan analizlər üçündür (gündə ən çox 25 analiz × 5 sorğu).
 
 ### Analiz düyməsi
 
-Qrafikin altında **"Yeni analiz et"** düyməsi var. Basanda saytın kiçik server funksiyası (`api/analyze`) GitHub-da "XAUUSD analiz" işini baxdığınız alət üçün başladır (iş "Analiz xauusd" və ya "Analiz eurusd" adı ilə görünür). İş 2–3 dəqiqə çəkir: yeni qiymətlər alınır, analiz edilir, sayt yenidən yerləşdirilir və açıq səhifə özü yenilənir. Düymənin yanında keçən vaxt və nəticə yazılır.
+Qrafikin altında **"Yeni analiz et"** düyməsi var. Basanda saytın kiçik server funksiyası (`api/analyze`) GitHub-da "XAUUSD analiz" işini başladır (iş "Analiz xauusd" adı ilə görünür). İş 2–3 dəqiqə çəkir: yeni qiymətlər alınır, analiz edilir, sayt yenidən yerləşdirilir və açıq səhifə özü yenilənir. Düymənin yanında keçən vaxt və nəticə yazılır.
 
 - **Kod:** düyməni yalnız kodu bilən başlada bilər. İlk dəfə sayt kodu soruşur, düz olanda brauzer onu yadda saxlayır (`localStorage`) və bir daha soruşmur. Kod yanlışdırsa, yadda saxlanmır. Eyni kod "Mənim əməliyyatlarım"ı cihazlar arasında eyniləşdirir. 10 dəqiqədə 20 yanlış kod yazılsa, server kodu 10 dəqiqəlik qəbul etmir (təxminə qarşı); kod nə qədər uzundursa, bir o qədər etibarlıdır.
 - **Qoruma:** eyni anda bir analiz gedir; iki analiz arasında ən azı 5 dəqiqə olmalıdır; gündə (UTC) ən çox 25 analiz.
 - **Gizlilik:** GitHub tokeni və kod yalnız serverdədir, brauzerə düşmür. Yerləşdirmə zamanı GitHub Secrets-dən ötürülür.
-- Analizi GitHub-da **Actions → XAUUSD analiz → Run workflow** ilə də başlatmaq olar: `pair` sahəsində `xauusd` və ya `eurusd` seçin.
+- Analizi GitHub-da **Actions → XAUUSD analiz → Run workflow** ilə də başlatmaq olar (`pair`: `xauusd`).
 
 **Düyməni qoşmaq (bir dəfə):**
 
@@ -238,20 +188,6 @@ Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üz�
 - **Intraday-də sakit bazar filtri (17 dek 2026-dan, `min_atr_rank: 0.3`):** H1-in ATR-i son 500 şamın ən aşağı 30%-indədirsə Intraday ideyası verilmir. Saytda İdeyalar bölməsində "Intraday: bazar sakitdir …, yeni ideya verilmir" yazılır. Intraday kartının yoxlama siyahısında "Bazar sakit deyil" maddəsi olur. Səbəb yuxarıdakı filtr araşdırmasıdır: bu ideyalar keçmiş datada ümumilikdə zərər verib.
 - **Stopdan sonrakı fasilə xəbərdarlıqdır, ideyanı gizlətmir (17 dek 2026-dan, `setup.cooldown_mode: warn`):** ideya stopla bağlananda həmin üslub və istiqamət üçün 6 şamlıq fasilə başlayır (Intraday 6 saat, Swing 24 saat). Bu vaxt yeni ideya yenə göstərilir, amma kartda **"Xəbərdarlıq: stopdan sonrakı fasilə"** yazılır, fasilənin bitmə vaxtı ilə; yoxlama siyahısında "Stopdan sonrakı fasilədədir" ödənməyən şərt kimi çıxır, qrafikin altındakı siyahıda isə "stopdan sonra" işarəsi olur. Səbəb: araşdırmada fasilə Swing-də ən faydalı filtr idi (bloklayanda fasiləli variantların 61/80-i hər iki yarıda müsbət olub, fasiləsizlərin 32/80-i; orta xalis R +0.39 / +0.06 əvəzinə +0.26 / −0.01), Intraday-də təsiri kiçik idi. Keçmiş data yoxlaması fasilədə verilən ideyaların nəticəsini ayrıca göstərir və kartdakı xəbərdarlıq bu rəqəmləri yazır. Əvvəlki kimi gizlətmək üçün `config.yaml`-da `cooldown_mode: block` yazın; onda saytda "… ideyası fasilədədir" yazılır.
 
-#### EUR/USD araşdırması (17 dekabr 2026)
-
-Eyni araşdırma EUR/USD üçün ayrıca işlədilib: `python -m goldbt research --pair eurusd` (Actions-da `pair: eurusd`). Hər ideyadan 1.2 pip xərc çıxılır. Stopdan sonrakı fasilə xəbərdarlıq olduğu üçün (ideyanı gizlətmir) fasiləli variantlar yoxlanmayıb, onların yerinə ATR filtri (bazar sakit deyil) yoxlanılıb. Xalis R ideya başına, 1-ci / 2-ci yarı:
-
-| Üslub | Qızılın qaydaları ilə | EUR/USD-nin öz qaydaları | Qaydalar |
-|---|---|---|---|
-| Swing (22.6 ay) | −0.11 / +0.08, ayda 5 ideya, maks. geriləmə 26.8R | +0.15 / +0.31, ayda 3 ideya, maks. geriləmə 6.9R | bal ≥45, uyğunluq ≥75%; W1 balı ideya istiqamətində (≥15); H4 RSI həddən artıq zonada deyil; bazar sakit deyil (H4 ATR-i son 500 şamın ən aşağı 30%-ində deyil) |
-| Intraday (6.5 ay) | −0.32 / +0.28, ayda 21 ideya, maks. geriləmə 22.3R | −0.01 / +0.20, ayda 33 ideya, maks. geriləmə 11.3R | qiymət D1 EMA50-nin ideya tərəfində; bazar sakit deyil (H1 ATR-i son 500 şamın ən aşağı 30%-ində deyil); TP1 1R, TP2 2R (qızılda 1.5R / 3R) |
-
-- **Swing:** seçilmiş qaydalar hər iki yarıda müsbətdir. RSI və ATR filtrləri ən ardıcıl amillərdir: hər birinin olduğu 80 variantdan 20-si hər iki yarıda müsbətdir, olmayanlardan heç biri. 2-ci yarıda ən yaxşı trend filtri W1 balı olub. Yenə də 1-ci yarıda cəmi 26 ideya var: bu, üstünlüyün sübutu deyil, ən dayanıqlı seçimdir.
-- **Intraday:** 128 variantdan heç biri hər iki yarıda müsbət olmayıb. Seçilmiş qaydalar 1-ci yarıda zərərsizdir (qızılın qaydaları −0.32 idi), maks. geriləmə iki dəfə azalıb. 2-ci yarıda qızılın qaydaları bir az yaxşı olub (+0.28 / +0.20). Kiçik hədəflər (1R / 2R) 1-ci yarıda kömək edib, 2-ci yarıda orta hesabla zəiflədib: bu seçim bazar rejimindən asılıdır. EUR/USD-də də qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
-- **Filtrlər yeni qaydalarla yenidən yoxlanılıb, heç biri tətbiq olunmayıb.** Intraday-də Asiya saatlarında (UTC 21:00–06:59) açılan ideyalar hər iki yarıda zərərli olub (39 ideya, −0.22 / −0.01), London saatlarındakılar (07:00–11:59) ən yaxşı olub (+0.11 / +0.39). Amma Asiya saatlarını çıxarmaq 1-ci yarını demək olar dəyişmir (−0.01), ona görə filtr qoyulmayıb: Asiya saatlarındakı Intraday ideyasına ehtiyatla yanaşın. London+NY saatları (12:00–16:59) hər iki üslubda cəmi nəticəni pisləşdirib, ADX filtrinin təsiri isə yarılar arasında ziddiyyətlidir.
-- Stopdan sonrakı fasilə qızıldakı kimidir: 6 şam, yalnız xəbərdarlıq. Mövqe (D1) qaydaları dəyişməyib.
-
 ### İdeya jurnalı və hesab qaydası
 
 Bot verdiyi hər ideyanı daxildə qeyd edir və sonrakı şamlarla nəticəsini izləyir. Saytda ayrıca bölmə kimi göstərilmir: lazım olduğu yer stopdan sonrakı fasilədir (ideya stopla bağlananda həmin üslub və istiqamət `cooldown_bars` qədər şam fasiləyə çıxır; `cooldown_mode: warn` olanda bu vaxt verilən ideya xəbərdarlıqla göstərilir və jurnalda `warned` kimi qeyd olunur). Keçmiş data yoxlaması da nəticəni eyni qaydayla hesablayır:
@@ -310,9 +246,9 @@ Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir.
 - **Claude API:** açar varsa, hər analiz bir şərh yazır, təxminən $0.05–0.10 (model `claude-opus-5-5`). Ucuzlaşdırmaq üçün `config.yaml`-da `ai.model`-i `claude-sonnet-5-5` və ya `claude-haiku-5-5` edin.
 - Kodlar açıq repoda görünür. Açarlar isə yalnız GitHub Secrets-də saxlanır və heç yerdə görünmür.
 
-## Tənzimləmə: `config.yaml` (qızıl) və `config.eurusd.yaml` (EUR/USD)
+## Tənzimləmə: `config.yaml`
 
-Hər faylın `instrument` bölməsi alətin özüdür: rəqəm sayı, lot ölçüsü, mümkün qiymət aralığı, xəbər təqviminin ölkələri, xəbər axtarışı və TradingView simvolu. Qalan bölmələr hər alət üçün ayrıdır:
+`instrument` bölməsi alətin özüdür: rəqəm sayı, lot ölçüsü, mümkün qiymət aralığı, xəbər təqviminin ölkələri, xəbər axtarışı və TradingView simvolu. Qalan bölmələr:
 
 - `timeframes`: taymfreymlər və onların ümumi baldakı çəkisi.
 - `horizons`: ticarət üslubları və ideyanın hansı TF-də qurulacağı.
@@ -328,7 +264,6 @@ Hər faylın `instrument` bölməsi alətin özüdür: rəqəm sayı, lot ölç�
 
 ```bash
 python -m goldbt analyze --mode print            # canlı analiz, ekrana çap (Telegram-a getmir)
-python -m goldbt analyze --mode print --pair eurusd   # EUR/USD (standart: xauusd); backtest və research də --pair qəbul edir
 python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkəsiz sınaq
 python -m goldbt backtest --max-age-days 0 --out bt.json   # keçmiş data yoxlaması (3 sorğu, 3–5 dəqiqə)
 python -m goldbt research --cache raw.pkl --out r.md       # üslub qaydalarının araşdırması (~10 sorğu, ~7 dəqiqə)
@@ -361,13 +296,8 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | "Çox sayda yanlış kod yazılıb" | Son 10 dəqiqədə çox yanlış kod yazılıb. 10 dəqiqə gözləyib düz kodu yazın. |
 | "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
-| EUR/USD fundamental bölməsində "ECB: avrozonanın 2 illik gəlirliyi alınmadı" | ECB-nin data API-si (`data-api.ecb.europa.eu`) cavab vermədi. Bal bu dəfə yalnız COT-dan hesablanıb; növbəti analizdə özü bərpa olunur. |
 | Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi 50 dəqiqədə ən çox bir dəfə soruşur. |
-| Saytda "… datası yoxlamadan keçmədi" | Gələn fayl başqa alətə aiddir və ya qiyməti alətin aralığından kənardadır. Sayt onu göstərmir. Bir neçə dəqiqə sonra səhifəni yeniləyin; təkrarlansa, həmin alət üçün analizi yenidən başladın. |
-| Saytda "EUR/USD üçün hələ analiz yoxdur" | Bu alət hələ bir dəfə də analiz olunmayıb. Aləti online edin, sonra "Yeni analiz et" düyməsini basın. |
-| İdeyalar bölməsi boşdur: "İdeyalar yalnız online alət üçün göstərilir" | Baxdığınız alət offline və ya izləmədədir. Yuxarıdakı zolaqda "Online et" düyməsini basın. |
-| "Yeni analiz et" düyməsi bağlıdır: "… offline-dır" | Offline alət analiz olunmur. Əvvəlcə onu online edin. |
-| Analiz xəta ilə bitdi, logda "Digər alətin datası canlı saytdan alınmadı" | Sayt yerləşdirilmədi ki, digər alətin datası itməsin; köhnə versiya qalır. Bir az sonra analizi yenidən başladın. |
+| Saytda "… datası yoxlamadan keçmədi" | Gələn fayl başqa alətə aiddir və ya qiymət qızılın aralığından (500–20000) kənardadır. Sayt onu göstərmir. Bir neçə dəqiqə sonra səhifəni yeniləyin; təkrarlansa, analizi yenidən başladın. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |
 
 ## Struktur
@@ -380,12 +310,12 @@ src/goldbt/
   ai/            commentary.py (Claude şərhi)
   report/        telegram_msg.py (mesaj), chart.py (qrafik)
   notify/        telegram.py
-  site/          build.py (data/<alət>/*.json), pairs.py (alətlər siyahısı, digər alətin datasının köçürülməsi), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, api/sync.js, qrafik kitabxanası)
+  site/          build.py (data/<alət>/*.json), pairs.py (alət siyahısı: data/instruments.json), static/ (index.html, style.css, app.js, api/live.js, api/analyze.js, api/sync.js, qrafik kitabxanası)
   journal.py     ideya jurnalı (nəticənin izlənməsi)
   backtest.py    keçmiş data yoxlaması
   research.py    üslub qaydalarının, sessiya və volatillik filtrlərinin araşdırması
   analysis.py, state.py (state/<alət>.json), instrument.py (alətin rəqəm sayı və s.), cli.py
-config.yaml, config.eurusd.yaml   hər alətin ayarları
+config.yaml                     qızılın ayarları
 .github/workflows/analyze.yml   əl ilə / düymə ilə: həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
 .github/workflows/research.yml  əl ilə: üslub qaydalarının və ya filtrlərin araşdırması (sayta toxunmur)
 .github/workflows/ci.yml        testlər

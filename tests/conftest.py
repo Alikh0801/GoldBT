@@ -28,7 +28,7 @@ def downtrend():
 
 @pytest.fixture(autouse=True)
 def gold_instrument():
-    """Hər test qızılın standart alət parametrləri ilə başlayır (CLI testləri EUR/USD-ni aktivləşdirə bilər)."""
+    """Hər test qızılın standart alət parametrləri ilə başlayır (testlər başqa parametrlər aktivləşdirə bilər)."""
     from goldbt import instrument
 
     instrument.reset()

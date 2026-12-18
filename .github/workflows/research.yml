@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       pair:
-        description: "Alət: xauusd (qızıl) və ya eurusd"
+        description: "Alət: xauusd (qızıl)"
         type: choice
-        options: [xauusd, eurusd]
+        options: [xauusd]
         default: xauusd
       study:
         description: "Araşdırma: rules (üslub qaydaları) və ya filters (sessiya və volatillik)"

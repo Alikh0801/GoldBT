@@ -23,7 +23,7 @@ def e(text: object) -> str:
 
 
 def fmt(x: float | None, nd: int | None = None) -> str:
-    """Qiymət: nd verilməsə alətin rəqəm sayı (qızıl 2, EUR/USD 5)."""
+    """Qiymət: nd verilməsə alətin rəqəm sayı (qızıl 2)."""
     nd = instrument.DIGITS if nd is None else nd
     return "—" if x is None or pd.isna(x) else f"{x:.{nd}f}"
 

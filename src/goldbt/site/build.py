@@ -52,7 +52,7 @@ def clean(obj):
 
 
 def _round(values, nd: int | None = None) -> list:
-    """nd verilməsə alətin qiymət rəqəm sayı (qızıl 2, EUR/USD 5)."""
+    """nd verilməsə alətin qiymət rəqəm sayı (qızıl 2)."""
     nd = instrument.DIGITS if nd is None else nd
     return [None if v is None or not math.isfinite(v) else round(float(v), nd) for v in values]
 

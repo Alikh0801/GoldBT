@@ -143,13 +143,14 @@ test("başqa metodlar qəbul olunmur", async () => {
 
 test("alət: yalnız siyahıdakı alət GitHub-a ötürülür", async () => {
   runs = [{ status: "completed", conclusion: "success", event: "workflow_dispatch", created_at: minutesAgo(30) }];
-  const r = await post({ code: ENV.ANALYZE_CODE, pair: "eurusd" });
+  const r = await post({ code: ENV.ANALYZE_CODE, pair: "xauusd" });
   assert.equal(r.status, 202);
-  assert.equal((await r.json()).pair, "eurusd");
+  assert.equal((await r.json()).pair, "xauusd");
   const d = calls.find((c) => c.url.endsWith("/dispatches"));
-  assert.deepEqual(JSON.parse(d.init.body), { ref: "main", inputs: { mode: "full", pair: "eurusd" } });
+  assert.deepEqual(JSON.parse(d.init.body), { ref: "main", inputs: { mode: "full", pair: "xauusd" } });
   calls = [];
-  for (const pair of ["btcusd", "", null, 5, "EURUSD"]) {
+  // EUR/USD analizdən çıxarılıb: artıq qəbul olunmur.
+  for (const pair of ["eurusd", "btcusd", "", null, 5, "EURUSD"]) {
     const bad = await post({ code: ENV.ANALYZE_CODE, pair });
     assert.equal(bad.status, 400, String(pair));
     assert.equal((await bad.json()).reason, "bad_pair");
@@ -159,15 +160,18 @@ test("alət: yalnız siyahıdakı alət GitHub-a ötürülür", async () => {
 
 test("vəziyyət: gedən işin aləti işin adından oxunur", async () => {
   runs = [
-    { status: "in_progress", conclusion: null, event: "workflow_dispatch", created_at: minutesAgo(1), display_title: "Analiz eurusd" },
+    { status: "in_progress", conclusion: null, event: "workflow_dispatch", created_at: minutesAgo(1), display_title: "Analiz xauusd" },
     { status: "completed", conclusion: "success", event: "workflow_dispatch", created_at: minutesAgo(30), display_title: "XAUUSD analiz" },
   ];
   const s = await (await get()).json();
   assert.equal(s.running, true);
-  assert.equal(s.run.pair, "eurusd");
+  assert.equal(s.run.pair, "xauusd");
   const r = await post({ code: ENV.ANALYZE_CODE, pair: "xauusd" });
   assert.equal(r.status, 409);
-  assert.equal((await r.json()).pair, "eurusd");
+  assert.equal((await r.json()).pair, "xauusd");
   runs = runs.slice(1);  // köhnə iş: adında alət yoxdur, qızıl idi
+  assert.equal((await (await get()).json()).run.pair, "xauusd");
+  // Köhnə EUR/USD işi siyahıda olmayan alətdir: standart alət (qızıl) göstərilir.
+  runs = [{ status: "completed", conclusion: "success", event: "workflow_dispatch", created_at: minutesAgo(5), display_title: "Analiz eurusd" }];
   assert.equal((await (await get()).json()).run.pair, "xauusd");
 });

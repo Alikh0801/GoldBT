@@ -14,8 +14,7 @@ beforeEach(() => {
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url, init });
     if (url.includes("/api_usage")) return Response.json({ daily_usage: 10, plan_daily_limit: 800 });
-    const sym = new URL(url).searchParams.get("symbol");
-    const px = sym === "EUR/USD" ? "1.0834567" : "3612.4567";
+    const px = "3612.4567";
     const t = minute(new Date(Date.now() - 60000));
     return Response.json({ values: [{ datetime: t, open: px, high: px, low: px, close: px }] });
   };
@@ -23,14 +22,14 @@ beforeEach(() => {
 
 const live = (q = "") => handler.fetch(new Request(`https://x/api/live${q}`));
 
-test("EUR/USD: 5 rəqəm, cavabda alət və simvol", async () => {
-  const b = await (await live("?pair=eurusd")).json();
+test("qızıl: 2 rəqəm, cavabda alət və simvol", async () => {
+  const b = await (await live("?pair=xauusd")).json();
   assert.equal(b.ok, true);
-  assert.equal(b.pair, "eurusd");
-  assert.equal(b.symbol, "EUR/USD");
-  assert.equal(b.price, 1.08346);
+  assert.equal(b.pair, "xauusd");
+  assert.equal(b.symbol, "XAU/USD");
+  assert.equal(b.price, 3612.46);
   const ts = calls.find((c) => c.url.includes("/time_series"));
-  assert.equal(new URL(ts.url).searchParams.get("symbol"), "EUR/USD");
+  assert.equal(new URL(ts.url).searchParams.get("symbol"), "XAU/USD");
   assert.equal(ts.init.headers.Authorization, "apikey td_test_key");  // açar URL-də deyil
   assert.ok(!ts.url.includes("td_test_key"));
 });
@@ -43,11 +42,11 @@ test("parametr yoxdursa qızıl (köhnə səhifələr), 2 rəqəm", async () => 
 });
 
 test("siyahıda olmayan alət Twelve Data-ya getmir", async () => {
-  for (const q of ["?pair=btcusd", "?pair=__proto__", "?pair=constructor", "?pair=EURUSD"]) {
+  for (const q of ["?pair=eurusd", "?pair=btcusd", "?pair=__proto__", "?pair=constructor", "?pair=EURUSD"]) {
     const b = await (await live(q)).json();
     assert.equal(b.ok, false, q);
     assert.equal(b.reason, "bad_pair", q);
   }
   assert.equal(calls.length, 0);
-  assert.deepEqual(Object.keys(PAIRS), ["xauusd", "eurusd"]);
+  assert.deepEqual(Object.keys(PAIRS), ["xauusd"]);
 });

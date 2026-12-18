@@ -34,7 +34,7 @@ def test_research_workflow_manual_and_read_only():
     assert run["env"] == {"TWELVEDATA_API_KEY": "${{ secrets.TWELVEDATA_API_KEY }}",
                           "STUDY": "${{ inputs.study || 'rules' }}", "PAIR": "${{ inputs.pair || 'xauusd' }}"}
     assert on["workflow_dispatch"]["inputs"]["study"]["options"] == ["rules", "filters"]
-    assert on["workflow_dispatch"]["inputs"]["pair"]["options"] == ["xauusd", "eurusd"]
+    assert on["workflow_dispatch"]["inputs"]["pair"]["options"] == ["xauusd"]
     assert '--pair "$PAIR" --study "$STUDY" --cache "$cache"' in run["run"]
     assert not any("vercel" in str(s).lower() for s in steps)
 

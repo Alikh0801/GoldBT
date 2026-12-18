@@ -1,4 +1,4 @@
-/* GoldBT — XAUUSD və EUR/USD analiz paneli */
+/* GoldBT — XAUUSD (qızıl) analiz paneli */
 :root {
   --vault: #101B33;
   --ledger: #18264A;
@@ -368,8 +368,6 @@ button { font: inherit; color: inherit; }
 .mytrade__fields { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-4); max-width: 46rem; }
 .mytrade__fields label { display: grid; gap: 0.3rem; flex: 1 1 8rem; font-size: 0.8125rem; color: var(--pewter); }
 .mytrade__fields .mytrade__lot { flex: 0 1 5.5rem; }
-.mytrade__hint { font-size: 0.875rem; color: var(--gold); max-width: 46rem; }
-.mytrade__hint[hidden] { display: none; }
 .mytrade__out { display: grid; gap: var(--s-3); font-size: 0.9375rem; }
 .mytrade__error { color: var(--sell); }
 .mytrade__nums { display: grid; grid-template-columns: repeat(6, auto); justify-content: start; align-items: end; gap: var(--s-3) var(--s-5); }

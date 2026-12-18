@@ -1,4 +1,4 @@
-"""Komanda sətri: python -m goldbt analyze --pair xauusd|eurusd --mode auto|full|print"""
+"""Komanda sətri: python -m goldbt analyze --pair xauusd --mode auto|full|print"""
 
 from __future__ import annotations
 
@@ -85,8 +85,7 @@ def refresh_commentary(action: str, args, cfg, ctx, prev: dict) -> dict | None:
     from goldbt.ai.commentary import write_commentary
 
     model = cfg.ai.get("model", "claude-opus-5-5")
-    text = write_commentary(ai_payload(ctx), ctx.fund.headlines, cfg.anthropic_key, model, cfg.ai.get("effort", "medium"),
-                            instrument=cfg.instrument.key)
+    text = write_commentary(ai_payload(ctx), ctx.fund.headlines, cfg.anthropic_key, model, cfg.ai.get("effort", "medium"))
     if not text:
         return saved
     ctx.commentary = text
@@ -276,7 +275,7 @@ def cmd_research(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="goldbt", description="XAUUSD və EUR/USD texniki + fundamental analiz botu")
+    parser = argparse.ArgumentParser(prog="goldbt", description="XAUUSD (qızıl) texniki + fundamental analiz botu")
     sub = parser.add_subparsers(dest="cmd", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--pair", choices=list(PAIRS), default=DEFAULT_PAIR,

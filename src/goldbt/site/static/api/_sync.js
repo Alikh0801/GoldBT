@@ -5,7 +5,7 @@
 //   trades — açıq və bağlanmış əməliyyatlar (hər birinin lotu ilə); gone — silinmiş əməliyyatların izi (başqa cihaz geri qaytarmasın);
 //   prefs  — qrafikin qatları, görünüşü və online alət (ideyalar və canlı qiymət yalnız onun üçündür).
 // Birləşdirmə: hər əməliyyat üçün ən son dəyişdirilmiş variant qalır (upd vaxtı), silinmə də dəyişiklikdir.
-// Hər əməliyyat bir alətə aiddir (pair: "xauusd", "eurusd"). Sahəsi olmayan əməliyyat köhnə saytdan gəlir
+// Hər əməliyyat bir alətə aiddir (pair, məs. "xauusd"). Sahəsi olmayan əməliyyat köhnə saytdan gəlir
 // (o vaxt yalnız qızıl idi). Köhnə sayt əməliyyatı alətsiz göndərsə, alət əvvəlki variantdan götürülür:
 // əməliyyat başqa alətə keçmir.
 

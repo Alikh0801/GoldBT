@@ -34,7 +34,7 @@ RESAMPLED = {
 
 
 # Analiz olunan alətlər: açar -> konfiqurasiya faylı. Açar saytdakı data qovluğudur (data/<açar>/).
-PAIRS = {"xauusd": "config.yaml", "eurusd": "config.eurusd.yaml"}
+PAIRS = {"xauusd": "config.yaml"}
 DEFAULT_PAIR = "xauusd"
 CALENDAR_COUNTRIES = ("USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD", "CNY")
 
@@ -51,7 +51,7 @@ class Instrument:
     price_range: tuple[float, float] = (500.0, 20000.0)  # bu aralıqdan kənar qiymət səhv data sayılır
     cost: float = 0.40                  # araşdırma: bir ideya üçün spred + komissiya (qiymət vahidi ilə)
     week_open_ny: int = 18              # bazar günü bazarın açıldığı saat (Nyu-York vaxtı)
-    fundamentals: str = "gold"          # gold / eurusd: alətin fundamental modeli; calendar: yalnız təqvim və xəbərlər
+    fundamentals: str = "gold"          # gold: tam fundamental bal; calendar: yalnız təqvim və xəbərlər
     calendar_countries: list[str] = field(default_factory=lambda: ["USD"])
     news_query: str = "\"gold price\" OR \"gold prices\" OR XAUUSD when:2d"
     tradingview: str = "OANDA:XAUUSD"
@@ -143,8 +143,8 @@ def load_instrument(raw: dict | None) -> Instrument:
         raise ValueError("instrument.digits 0..6 olmalıdır")
     if not inst.price_range[0] < inst.demo_price < inst.price_range[1]:
         raise ValueError("instrument.demo_price price_range daxilində olmalıdır")
-    if inst.fundamentals not in ("gold", "eurusd", "calendar"):
-        raise ValueError("instrument.fundamentals yalnız gold, eurusd və ya calendar ola bilər")
+    if inst.fundamentals not in ("gold", "calendar"):
+        raise ValueError("instrument.fundamentals yalnız gold və ya calendar ola bilər")
     bad = [c for c in inst.calendar_countries if c not in CALENDAR_COUNTRIES]
     if bad:
         raise ValueError(f"instrument.calendar_countries: naməlum ölkə kodu {bad}")

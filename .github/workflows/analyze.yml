@@ -1,6 +1,5 @@
-# XAUUSD / EUR/USD texniki + fundamental analiz -> Vercel saytı + Telegram bildirişləri.
-# Hər keçid bir aləti analiz edir (pair). Sayt bütövlükdə yerləşdirilir: digər alətin son datası canlı
-# saytdan dəyişmədən götürülür; alınmasa sayt yerləşdirilmir (köhnəsi qalır).
+# XAUUSD (qızıl) texniki + fundamental analiz -> Vercel saytı + Telegram bildirişləri.
+# Analiz yalnız qızıl üzərindədir; pair parametri saytın "Yeni analiz et" düyməsi ilə uyğunluq üçün qalır.
 # Secret-lər (Settings -> Secrets and variables -> Actions):
 #   TWELVEDATA_API_KEY  — mütləq
 #   VERCEL_TOKEN        — sayt üçün (yoxdursa sayt yerləşdirilmir). TWELVEDATA_API_KEY saytın canlı
@@ -20,9 +19,9 @@ on:
   workflow_dispatch:
     inputs:
       pair:
-        description: "Alət: xauusd (qızıl) və ya eurusd"
+        description: "Alət: xauusd (qızıl)"
         type: choice
-        options: [xauusd, eurusd]
+        options: [xauusd]
         default: xauusd
       mode:
         description: "full = tam analiz (AI şərhi + sayt + qısa Telegram xülasəsi); auto = Telegram yalnız dəyişiklik olanda"
