@@ -178,29 +178,30 @@ test("yalnız POST", async () => {
 });
 
 // ---------- alətlər: hər əməliyyat öz alətini daşıyır ----------
-const E = (id, extra = {}) => T(id, { pair: "eurusd", entry: 1.085, sl: 1.082, tp: 1.091, risk0: 0.003, ...extra });
+// Alət mexanizmi ümumidir: testdə ikinci alət şərtidir (xagusd). EUR/USD saytdan çıxarılıb (aşağıda).
+const E = (id, extra = {}) => T(id, { pair: "xagusd", entry: 30.85, sl: 30.52, tp: 31.51, risk0: 0.33, ...extra });
 
 test("əməliyyatın aləti saxlanır; yanlış yazılmış alət qəbul edilmir", async () => {
-  const r = await (await post({ code: CODE, doc: { trades: [E("eur01"), T("xau01", { pair: "xauusd" }), T("old01"), T("bad01", { pair: "EUR/USD" })] } })).json();
+  const r = await (await post({ code: CODE, doc: { trades: [E("eur01"), T("xau01", { pair: "xauusd" }), T("old01"), T("bad01", { pair: "XAG/USD" })] } })).json();
   const by = Object.fromEntries(r.doc.trades.map((t) => [t.id, t.pair]));
-  assert.deepEqual(by, { eur01: "eurusd", xau01: "xauusd", old01: null, bad01: null });
-  assert.equal(r.doc.trades.find((t) => t.id === "eur01").entry, 1.085);
+  assert.deepEqual(by, { eur01: "xagusd", xau01: "xauusd", old01: null, bad01: null });
+  assert.equal(r.doc.trades.find((t) => t.id === "eur01").entry, 30.85);
 });
 
 test("köhnə sayt əməliyyatı alətsiz göndərsə, alət əvvəlki variantdan qalır", async () => {
   await post({ code: CODE, doc: { trades: [E("eur02", { upd: "2026-12-14T10:00:00.000Z" })] } });
   // Köhnə səhifə əməliyyatı bağlayır (daha yeni), amma pair sahəsini bilmir.
-  const legacy = { ...E("eur02"), closed: "2026-12-14T12:00:00.000Z", exit: 1.09, upd: "2026-12-14T12:00:00.000Z" };
+  const legacy = { ...E("eur02"), closed: "2026-12-14T12:00:00.000Z", exit: 31.0, upd: "2026-12-14T12:00:00.000Z" };
   delete legacy.pair;
   const r = await (await post({ code: CODE, doc: { trades: [legacy] } })).json();
   const t = r.doc.trades.find((x) => x.id === "eur02");
-  assert.equal(t.pair, "eurusd");
-  assert.equal(t.exit, 1.09);
+  assert.equal(t.pair, "xagusd");
+  assert.equal(t.exit, 31.0);
   // Birləşdirmə tərəflərin sırasından asılı deyil.
   const a = cleanDoc({ trades: [E("eur03", { upd: "2026-12-14T10:00:00.000Z" })] });
   const b = cleanDoc({ trades: [{ ...T("eur03"), upd: "2026-12-14T11:00:00.000Z" }] });
   assert.deepEqual(mergeDocs(a, b), mergeDocs(b, a));
-  assert.equal(mergeDocs(a, b).trades[0].pair, "eurusd");
+  assert.equal(mergeDocs(a, b).trades[0].pair, "xagusd");
 });
 
 test("əməliyyatın lotu saxlanır: 0.01 addımla yuvarlanır, yanlış lot qəbul edilmir", async () => {
@@ -213,11 +214,11 @@ test("əməliyyatın lotu saxlanır: 0.01 addımla yuvarlanır, yanlış lot qə
 
 test("köhnə sayt əməliyyatı lotsuz göndərsə, lot əvvəlki variantdan qalır", async () => {
   await post({ code: CODE, doc: { trades: [E("lot11", { lot: 0.14, upd: "2026-12-14T10:00:00.000Z" })] } });
-  const legacy = { ...E("lot11"), closed: "2026-12-14T12:00:00.000Z", exit: 1.09, upd: "2026-12-14T12:00:00.000Z" };
+  const legacy = { ...E("lot11"), closed: "2026-12-14T12:00:00.000Z", exit: 31.0, upd: "2026-12-14T12:00:00.000Z" };
   const r = await (await post({ code: CODE, doc: { trades: [legacy] } })).json();
   const t = r.doc.trades.find((x) => x.id === "lot11");
   assert.equal(t.lot, 0.14);
-  assert.equal(t.exit, 1.09);
+  assert.equal(t.exit, 31.0);
   // Yeni sayt lotu dəyişəndə yeni lot qalib gəlir.
   const r2 = await (await post({ code: CODE, doc: { trades: [{ ...t, lot: 0.2, upd: "2026-12-14T13:00:00.000Z" }] } })).json();
   assert.equal(r2.doc.trades.find((x) => x.id === "lot11").lot, 0.2);
@@ -225,31 +226,58 @@ test("köhnə sayt əməliyyatı lotsuz göndərsə, lot əvvəlki variantdan qa
 
 test("tarixçə həddi hər alət üçün ayrıdır", async () => {
   const closed = (mk, prefix) => Array.from({ length: HIST_MAX + 3 }, (_, i) => mk(`${prefix}${String(i).padStart(4, "0")}`, {
-    closed: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(), exit: prefix === "e" ? 1.09 : 3710,
+    closed: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(), exit: prefix === "e" ? 31.0 : 3710,
   }));
   const doc = cleanDoc({ trades: [...closed(E, "e"), ...closed(T, "x")] });
   const merged = mergeDocs(emptyDoc(), doc);
   const count = (p) => merged.trades.filter((t) => t.closed && (t.pair || "xauusd") === p).length;
-  assert.equal(count("eurusd"), HIST_MAX);
+  assert.equal(count("xagusd"), HIST_MAX);
   assert.equal(count("xauusd"), HIST_MAX);
 });
 
 test("online alət cihazlar arasında: sonra seçilən qalib gəlir, səhv dəyər atılır", async () => {
   await post({ code: CODE, doc: { prefs: { view: "bot", online: "xauusd", upd: "2026-12-14T10:00:00.000Z" } } });
-  const r = await (await post({ code: CODE, doc: { prefs: { view: "bot", online: "eurusd", upd: "2026-12-14T11:00:00.000Z" } } })).json();
-  assert.equal(r.doc.prefs.online, "eurusd");
+  const r = await (await post({ code: CODE, doc: { prefs: { view: "bot", online: "xagusd", upd: "2026-12-14T11:00:00.000Z" } } })).json();
+  assert.equal(r.doc.prefs.online, "xagusd");
   const old = await (await post({ code: CODE, doc: { prefs: { view: "tv", online: "xauusd", upd: "2026-12-14T09:00:00.000Z" } } })).json();
-  assert.equal(old.doc.prefs.online, "eurusd");
+  assert.equal(old.doc.prefs.online, "xagusd");
   assert.equal(cleanDoc({ prefs: { online: "<b>x</b>" } }).prefs, null);
-  assert.deepEqual(cleanDoc({ prefs: { online: "eurusd" } }).prefs, { layers: {}, view: null, online: "eurusd", upd: null });
+  assert.deepEqual(cleanDoc({ prefs: { online: "xagusd" } }).prefs, { layers: {}, view: null, online: "xagusd", upd: null });
 });
 
 test("köhnə sayt online sahəsini bilmir: daha yeni prefs gəlsə də online alət itmir", async () => {
-  await post({ code: CODE, doc: { prefs: { view: "bot", online: "eurusd", upd: "2026-12-14T10:00:00.000Z" } } });
+  await post({ code: CODE, doc: { prefs: { view: "bot", online: "xagusd", upd: "2026-12-14T10:00:00.000Z" } } });
   const r = await (await post({ code: CODE, doc: { prefs: { layers: { st: true }, view: "tv", upd: "2026-12-14T12:00:00.000Z" } } })).json();
   assert.equal(r.doc.prefs.view, "tv");
-  assert.equal(r.doc.prefs.online, "eurusd");
-  const a = cleanDoc({ prefs: { view: "bot", online: "eurusd", upd: "2026-12-14T10:00:00.000Z" } });
+  assert.equal(r.doc.prefs.online, "xagusd");
+  const a = cleanDoc({ prefs: { view: "bot", online: "xagusd", upd: "2026-12-14T10:00:00.000Z" } });
   const b = cleanDoc({ prefs: { view: "tv", upd: "2026-12-14T12:00:00.000Z" } });
   assert.deepEqual(mergeDocs(a, b), mergeDocs(b, a));
+});
+
+// ---------- EUR/USD saytdan çıxarılıb: əməliyyatları serverdə silinir ----------
+test("çıxarılmış alətin əməliyyatları silinir və başqa cihazdan geri qayıtmır", async () => {
+  const eur = (id, extra = {}) => T(id, { pair: "eurusd", entry: 1.085, sl: 1.082, tp: 1.091, risk0: 0.003, upd: "2026-12-17T10:00:00.000Z", ...extra });
+  const closedEur = eur("eur91", { closed: "2026-12-17T12:00:00.000Z", exit: 1.09, upd: "2026-12-17T12:00:00.000Z" });
+  blob = { doc: { v: 2, trades: [eur("eur90"), closedEur, T("xau90", { pair: "xauusd" }), T("old90")], gone: [],
+    prefs: { layers: { st: true }, view: "bot", online: "eurusd", upd: "2026-12-17T09:00:00.000Z" } }, etag: "e0" };
+  // Hər hansı cihazın ilk eyniləşdirməsi (boş da olsa) serverdəki EUR/USD əməliyyatlarını silir.
+  const r = await (await post({ code: CODE, doc: {} })).json();
+  assert.deepEqual(r.doc.trades.map((t) => t.id).sort(), ["old90", "xau90"]);
+  assert.deepEqual(r.doc.gone.map((g) => g.id).sort(), ["eur90", "eur91"]);
+  assert.ok(r.doc.gone.every((g) => g.upd > "2026-12-17T12:00:00.000Z"));
+  assert.equal(r.doc.prefs.online, null);
+  assert.equal(r.doc.prefs.view, "bot");
+  assert.equal(writes, 1);
+  assert.deepEqual(blob.doc.trades.map((t) => t.id).sort(), ["old90", "xau90"]);
+  // Köhnə nüsxəsi olan cihaz (telefon) əməliyyatları yenidən göndərir: geri qayıtmır, yazılmır.
+  const again = await (await post({ code: CODE, doc: { trades: [eur("eur90"), closedEur, eur("eur92")] } })).json();
+  assert.deepEqual(again.doc.trades.map((t) => t.id).sort(), ["old90", "xau90"]);
+  assert.deepEqual(again.doc.gone.map((g) => g.id).sort(), ["eur90", "eur91", "eur92"]);
+  assert.equal(writes, 2); // yalnız indiyə qədər görünməyən eur92-nin izi yazıldı
+  const third = await (await post({ code: CODE, doc: { trades: [eur("eur90")] } })).json();
+  assert.equal(third.doc.trades.length, 2);
+  assert.equal(writes, 2); // dəyişiklik yoxdur: yazılmır
+  // Qızılın əməliyyatı toxunulmazdır.
+  assert.equal(third.doc.trades.find((t) => t.id === "xau90").pair, "xauusd");
 });

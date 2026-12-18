@@ -18,6 +18,9 @@ const GONE_MAX = 1000;
 const TRADES_MAX = 2000;
 const MAX_BODY = 600_000;
 export const LEGACY_PAIR = "xauusd"; // alət sahəsi olmayan köhnə əməliyyatlar
+// Saytdan çıxarılmış alətlər: onların əməliyyatları silinir (silinmə izi ilə, başqa cihaz geri qaytarmasın).
+// EUR/USD 18 dekabr 2026-da çıxarıldı; istifadəçi əməliyyatlarının da silinməsini istədi.
+export const REMOVED_PAIRS = ["eurusd"];
 const TRIES = 3;
 const LAYER_KEYS = ["ema20", "ema50", "ema200", "st", "rsi", "levels", "idea"];
 const VIEWS = new Set(["bot", "tv"]);
@@ -145,6 +148,24 @@ export function mergeDocs(a, b) {
   return { v: 2, trades, gone, prefs: prefs || null };
 }
 
+// Çıxarılmış alətin əməliyyatları silinmiş sayılır: siyahıdan çıxır, izi (gone) indiki vaxtla yazılır.
+// İz əməliyyatın son dəyişikliyindən yenidir: köhnə nüsxə göndərən cihaz onu geri qaytarmır.
+export function dropRemoved(doc, now) {
+  const removed = new Set(REMOVED_PAIRS);
+  const drop = doc.trades.filter((t) => removed.has(t.pair));
+  const online = doc.prefs && removed.has(doc.prefs.online);
+  if (!drop.length && !online) return doc;
+  const ids = new Set(drop.map((t) => t.id));
+  const gone = [...doc.gone.filter((g) => !ids.has(g.id)), ...drop.map((t) => ({ id: t.id, upd: now }))]
+    .sort(byTime("upd")).slice(-GONE_MAX);
+  return {
+    ...doc,
+    trades: doc.trades.filter((t) => !ids.has(t.id)),
+    gone,
+    prefs: online ? { ...doc.prefs, online: null } : doc.prefs,
+  };
+}
+
 export const sameDoc = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Fayl ~1 KB-dan böyüyəndə CDN onu sıxır və oxunan etag "zəif" olur: W/"abc".
@@ -182,7 +203,7 @@ export function makeHandler(store) {
         for (let i = 0; i < TRIES; i++) {
           const cur = await store.read();
           const base = cur ? cleanDoc(cur.doc) : emptyDoc();
-          const merged = mergeDocs(base, incoming);
+          const merged = dropRemoved(mergeDocs(base, incoming), new Date().toISOString());
           // Yeni heç nə yoxdursa yazılmır (yazma pulsuz limitdən sayılır).
           if (cur && sameDoc(merged, base)) return json(200, { ok: true, doc: merged });
           try {

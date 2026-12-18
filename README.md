@@ -11,6 +11,7 @@ Hər şey buludda işləyir: analiz GitHub Actions-da, sayt Vercel-də. Heç nə
 
 Analiz yalnız qızıl (XAU/USD) üzərindədir. Ayarlar `config.yaml`-dadır, sayt datası `data/xauusd/` qovluğundadır.
 18 dekabr 2026-a qədər EUR/USD də analiz olunurdu; o, saytdan və analizdən çıxarılıb (kodu git tarixçəsində qalır).
+"Mənim əməliyyatlarım"dakı EUR/USD əməliyyatları da silinir: server onları ilk eyniləşdirmədə silir və silinmə izini saxlayır, ona görə köhnə nüsxəsi olan cihaz onları geri qaytarmır; kod yazılmamış brauzerdə isə sayt açılanda yerli yaddaşdan silinir (`REMOVED_PAIRS`: `api/_sync.js` və `app.js`).
 
 ## Nə edir
 

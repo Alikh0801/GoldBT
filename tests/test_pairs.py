@@ -226,6 +226,10 @@ def test_site_functions_know_the_same_pairs():
     assert f'export const LEGACY_PAIR = "{DEFAULT_PAIR}";' in sync
     app = (api.parent / "app.js").read_text(encoding="utf-8")
     assert f'const LEGACY_PAIR = "{DEFAULT_PAIR}";' in app
+    # Saytdan çıxarılmış alətlər (əməliyyatları silinir): server və sayt eyni siyahını işlədir, qızıl orada yoxdur.
+    removed = re.search(r'export const REMOVED_PAIRS = \[(.*?)\];', sync).group(1)
+    assert removed == '"eurusd"' and f'const REMOVED_PAIRS = [{removed}];' in app
+    assert not set(re.findall(r'"(\w+)"', removed)) & set(PAIRS)
     gold = next(p for p in registry() if p["key"] == DEFAULT_PAIR)
     fallback = re.search(r"const FALLBACK = \{(.*?)\};", app, re.S).group(1)
     assert f'key: "{gold["key"]}"' in fallback and f'digits: {gold["digits"]}' in fallback

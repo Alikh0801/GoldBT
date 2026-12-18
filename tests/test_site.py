@@ -72,7 +72,9 @@ def test_build_site_writes_valid_json(tmp_path):
     for gone in ("BASE_PAIR", "function recLot", "function loadBase", "renderLotHint", "mt-lot-hint", "lotAuto"):
         assert gone not in app and gone not in html, gone
     assert "Qızılda standart lot 0.01-dir." in app
-    assert "EUR/USD" not in html and "eurusd" not in app and "ECB" not in html
+    # eurusd yalnız silinən alətlər siyahısındadır (onun əməliyyatları silinir).
+    assert "EUR/USD" not in html and "ECB" not in html and "EUR/USD" not in app
+    assert app.count("eurusd") == 1 and 'const REMOVED_PAIRS = ["eurusd"];' in app
     # İdeya kartında lot seçici: − / + və xana; lot dəyişdikcə stop, TP və marja yenilənir, seçim formaya keçir.
     assert 'class: "lotpick"' in app and '"aria-label": "Lotu 0.01 artır"' in app and '"aria-label": "Lotu 0.01 azalt"' in app
     assert "S.draftSeed = { style: s.horizon_key, lot: ideaLotOf(s) }" in app and ".lotpick__in" in (site / "style.css").read_text(encoding="utf-8")

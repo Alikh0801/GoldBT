@@ -42,6 +42,8 @@
   const MODE_TEXT = { online: "online", watch: "izləmədə", offline: "offline" };
   const PAIR_RE = /^[a-z]{6}$/;
   const LEGACY_PAIR = "xauusd"; // alət sahəsi olmayan köhnə əməliyyatlar qızıldır (sayt əvvəl yalnız onu göstərirdi)
+  // Saytdan çıxarılmış alətlər (api/_sync.js ilə eyni): əməliyyatları bu cihazda da silinir, izi serverə gedir.
+  const REMOVED_PAIRS = ["eurusd"];
   // data/instruments.json alınmasa: yalnız qızıl, köhnə data yolu ilə.
   const FALLBACK = {
     key: "xauusd", name: "XAUUSD", title: "Qızıl", digits: 2, lot_size: 100, unit: "unsiya", symbol: "XAU/USD",
@@ -1705,6 +1707,13 @@
       S.trades = raw && Array.isArray(raw.trades) ? raw.trades.map(cleanTrade).filter(Boolean) : [];
       S.gone = cleanGone(raw && raw.gone);
     } catch { S.trades = []; S.gone = []; }
+    const drop = S.trades.filter((t) => REMOVED_PAIRS.includes(t.pair));
+    if (drop.length) {
+      const at = nowIso();
+      S.trades = S.trades.filter((t) => !REMOVED_PAIRS.includes(t.pair));
+      S.gone.push(...drop.map((t) => ({ id: t.id, upd: at })));
+      storeTrades();
+    }
   }
   function storeTrades() {
     try { localStorage.setItem(TRADES_KEY, JSON.stringify({ v: 2, trades: S.trades, gone: S.gone })); return true; } catch { return false; }
