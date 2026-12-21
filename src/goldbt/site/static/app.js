@@ -964,14 +964,24 @@
       ctx.font = FONT;
       ctx.textBaseline = "middle";
       const narrow = width < 480;
+      const plan = this.trade ? this.tradePlan(ctx, height) : null;
       if (S.layers.levels && this.levels.length) {
-        const tags = this.levels.map((lv) => ({ y: this.y(lv.price), color: lv.color,
-          text: `${narrow ? lv.short : lv.name} ${px(lv.price)}` })).filter((x) => x.y !== null && x.y > -8 && x.y < height + 8);
-        spread(tags, 18, 10, height - 10);
+        let tags = this.levels.map((lv) => ({ y: this.y(lv.price), color: lv.color,
+          text: `${narrow ? lv.short : lv.name} ${px(lv.price)}` })).filter((x) => x.y !== null);
+        // Əməliyyat göstərilərkən ekrandan kənardakı səviyyə kənarda oxla göstərilir (yoxsa itərdi).
+        if (plan) {
+          for (const g of tags) {
+            if (g.y < 0) { g.y = 0; g.text += " ↑"; } else if (g.y > height) { g.y = height; g.text += " ↓"; }
+          }
+        } else tags = tags.filter((x) => x.y > -8 && x.y < height + 8);
+        // Planın sütunu ilə yan-yana düşürsə (dar ekran), hamısı bir sütun kimi aralanır.
+        const lw = Math.max(0, ...tags.map((g) => ctx.measureText(g.text).width + 10));
+        if (plan && plan.tags.length && 52 + lw + 4 > plan.left) spread([...tags, ...plan.tags], 18, 10, height - 10);
+        else spread(tags, 18, 10, height - 10);
         // Aşağı sol küncdə qrafik kitabxanasının loqosu var: oradakı yazı loqonun sağına keçir.
         for (const g of tags) tag(ctx, g.text, g.y > height - 40 ? 52 : 6, g.y, g.color, "left");
       }
-      if (this.trade) this.tradeTop(ctx, width, height, narrow);
+      if (plan) this.tradeTop(ctx, width, height, narrow, plan);
       if (!S.layers.idea) return;
       for (const it of this.ideas) {
         // Yazılar xəttin ideya qutusunun içinə baxan tərəfindədir; ekrandan çıxan səviyyə kənarda oxla göstərilir.
@@ -1031,10 +1041,24 @@
     }
     // Şamların üstündə: giriş (ağ) və çıxış (nəticənin rəngi) nöqtələri, aralarında qırıq xətt.
     // Planın rəqəmləri sahənin solunda bir sütundadır, nəticə çıxış nöqtəsinin yanında.
-    tradeTop(ctx, width, height, narrow) {
+    // Planın rəqəmləri (TP, giriş, SL): sahənin solunda sağa düzlənmiş sütun. Yerləri drawText-də aralanır.
+    tradePlan(ctx, height) {
       const g = this.trade;
       const b = this.tradeBox(g);
-      if (!b) return;
+      if (!b) return null;
+      const tags = [
+        { p: g.tp, text: `TP ${px(g.tp)}`, color: C.buy },
+        { p: g.entry, text: `Giriş ${px(g.entry)}`, color: C.parchment },
+        { p: g.sl, text: `SL ${px(g.sl)}`, color: C.sell },
+      ].map((r) => ({ ...r, y: this.y(r.p) })).filter((r) => r.y !== null && r.y > -8 && r.y < height + 8);
+      const tw = Math.max(0, ...tags.map((r) => ctx.measureText(r.text).width + 10));
+      const xr = Math.max(b.x0 - 8, tw + 4);
+      spread(tags, 18, 10, height - 10);
+      return { b, tags, xr, left: xr - tw };
+    }
+    tradeTop(ctx, width, height, narrow, plan) {
+      const g = this.trade;
+      const b = plan.b;
       const ye = g.i0 === null ? null : this.y(g.entry);
       const yx = this.y(g.exit);
       if (ye !== null && yx !== null) {
@@ -1059,15 +1083,7 @@
       };
       if (ye !== null) dot(b.xa, ye, C.parchment, 4.5);
       if (yx !== null) dot(b.xb, yx, g.color, 5.5);
-      const plan = [
-        { p: g.tp, text: `TP ${px(g.tp)}`, color: C.buy },
-        { p: g.entry, text: `Giriş ${px(g.entry)}`, color: C.parchment },
-        { p: g.sl, text: `SL ${px(g.sl)}`, color: C.sell },
-      ].map((r) => ({ ...r, y: this.y(r.p) })).filter((r) => r.y !== null && r.y > -8 && r.y < height + 8);
-      spread(plan, 18, 10, height - 10);
-      const tw = Math.max(0, ...plan.map((r) => ctx.measureText(r.text).width + 10));
-      const xr = Math.max(b.x0 - 8, tw + 4);
-      for (const r of plan) tag(ctx, r.text, xr, r.y, r.color, "right");
+      for (const r of plan.tags) tag(ctx, r.text, plan.xr, r.y, r.color, "right");
       if (yx === null) return;
       const text = narrow ? `Çıxış ${signed(g.money, 2)}$` : `Çıxış ${px(g.exit)}, ${signed(g.money, 2)}$`;
       const right = b.xb + 12 + ctx.measureText(text).width + 10 <= width - 4;
@@ -1284,6 +1300,44 @@
     }
     return null;
   }
+  // Dəstək/müqavimət giriş anına görə: yalnız end şamından əvvəl bağlanmış şamlar (sonradan yaranan zirvə/dib yoxdur).
+  // Serverdəki structure.find_swings + sr_levels kimi: hər tərəfdə k şam olan fraktal zirvə/diblər,
+  // ATR(14)-in yarısı tolerantlıqla qruplaşdırılır; price-dan yuxarı müqavimət, aşağı dəstək, ən yaxın n-i.
+  function levelsAt(bars, end, k, price, n = 2) {
+    const B = bars.slice(0, Math.max(0, end));
+    if (B.length < 2 * k + 15) return null;
+    let atr = null;
+    for (let i = 0; i < B.length; i++) {
+      const tr = i ? Math.max(B[i].high - B[i].low, Math.abs(B[i].high - B[i - 1].close), Math.abs(B[i].low - B[i - 1].close))
+        : B[i].high - B[i].low;
+      atr = atr === null ? tr : atr + (tr - atr) / 14;
+    }
+    if (!(atr > 0)) return null;
+    const pts = [];
+    for (let i = k; i < B.length - k; i++) {
+      let hi = true, lo = true;
+      for (let j = i - k; j <= i + k && (hi || lo); j++) {
+        if (j === i) continue;
+        // Bərabər qiymət: soldakı qalib gəlir (serverdəki argmax/argmin kimi).
+        if (j < i ? B[j].high >= B[i].high : B[j].high > B[i].high) hi = false;
+        if (j < i ? B[j].low <= B[i].low : B[j].low < B[i].low) lo = false;
+      }
+      if (hi) pts.push(B[i].high);
+      if (lo) pts.push(B[i].low);
+    }
+    const tol = 0.5 * atr;
+    const groups = [];
+    for (const p of pts.sort((a, b) => a - b)) {
+      const g = groups[groups.length - 1];
+      if (g && p - g[0] <= tol) g.push(p); else groups.push([p]);
+    }
+    const lv = groups.map((g) => g.reduce((a, b) => a + b, 0) / g.length);
+    return {
+      atr,
+      support: lv.filter((x) => x < price).sort((a, b) => b - a).slice(0, n),
+      resistance: lv.filter((x) => x > price).sort((a, b) => a - b).slice(0, n),
+    };
+  }
   function tradeDur(sec) {
     const m = Math.max(1, Math.round(sec / 60));
     if (m < 60) return `${m} dəq`;
@@ -1368,11 +1422,16 @@
     S.lines = [S.liveLine];
 
     // Səviyyələr: hər tərəfdən ən yaxın iki zona (tam siyahı aşağıdadır). Zonanın eni ATR-in 0.1-i.
-    // Tarixçədən bağlanmış əməliyyat göstərilirsə, indiki səviyyələr və ideya qutusu çəkilmir: qrafikdə yalnız o qalır.
+    // Tarixçədən bağlanmış əməliyyat göstərilirsə, səviyyələr giriş anına görədir (indikilər deyil), ideya qutusu çəkilmir.
     const viewing = !!viewedTrade();
     const t = tfData(S.tf);
     const levels = [];
-    if (t && t.ok && !viewing) {
+    const at = viewing ? tradeLevels() : null;
+    if (at) {
+      const half = at.atr * 0.1;
+      for (const p of at.resistance) levels.push({ price: p, half, color: C.sell, name: "Müqavimət", short: "Müq" });
+      for (const p of at.support) levels.push({ price: p, half, color: C.buy, name: "Dəstək", short: "Dəst" });
+    } else if (t && t.ok && !viewing) {
       const half = isNum(t.metrics && t.metrics.atr) ? t.metrics.atr * 0.1 : 0;
       for (const lv of (t.levels.resistance || []).slice(0, 2)) levels.push({ price: lv.price, half, color: C.sell, name: "Müqavimət", short: "Müq" });
       for (const lv of (t.levels.support || []).slice(0, 2)) levels.push({ price: lv.price, half, color: C.buy, name: "Dəstək", short: "Dəst" });
@@ -1434,7 +1493,7 @@
       layer("ema200", "thick", alpha(C.ema200, 0.7), "EMA 200", "ema200"),
       layer("st", "step", null, "Supertrend", "st"),
       hasRsi(S.candles && S.candles[S.tf]) ? layer("rsi", "line", C.rsi, "RSI 14", "rsi") : null,
-      viewing ? null : layer("levels", "zone", null, "Səviyyələr"),
+      layer("levels", "zone", null, viewing ? "Səviyyələr (giriş anı)" : "Səviyyələr"),
       hasIdea ? layer("idea", "box", null, `${S.tf} ideyası`) : null,
       viewing ? h("span", { class: "layer layer--static" }, sw("path"), h("span", {}, "Bağlanmış əməliyyat"))
         : S.tradeLines.length ? h("span", { class: "layer layer--static" }, sw("dash", C.parchment),
@@ -2087,6 +2146,13 @@
       risky: (r.long ? 1 : -1) * (t.entry - t.sl) > CENT,
       color: r.move > CENT ? C.buy : r.move < -CENT ? C.sell : C.neutral };
   }
+  // Göstərilən əməliyyatın girişindəki dəstək/müqavimət (bu taymfreymin şamları ilə).
+  function tradeLevels() {
+    const t = viewedTrade();
+    const sp = t ? tradeSpan(t, S.tf) : null;
+    if (!sp) return null;
+    return levelsAt(barsFor(S.tf), sp.i0 ?? sp.i1, ["D1", "W1", "MN"].includes(S.tf) ? 2 : 3, t.entry);
+  }
   // Əməliyyat qrafikin ortasında: hər tərəfdə müddətinin 60%-i qədər (ən azı 14 şam) boş yer, yazılar sığsın.
   function focusTrade() {
     const g = S.overlay && S.overlay.trade;
@@ -2121,7 +2187,8 @@
           ? `${when(t.added)} → ${when(t.closed)}, ${tradeDur(t1 - t0)}. ${S.tf} qrafiki.`
           : `Bağlanıb: ${when(t.closed)}, açılış vaxtı yazılmayıb. ${S.tf} qrafiki.`),
         note ? h("p", { class: "tradeview__note" }, note) : null,
-        h("p", { class: "tradeview__note" }, "Nöqtələrin vaxtı əməliyyatı sayta yazdığınız və bağladığınız andır.")),
+        h("p", { class: "tradeview__note" },
+          "Nöqtələrin vaxtı əməliyyatı sayta yazdığınız və bağladığınız andır. Səviyyələr giriş anına qədərki şamlarla hesablanıb.")),
       h("button", { type: "button", class: "runbar__ghost", onclick: () => endView({ back: true }) }, "Qrafikdən götür"));
   }
   // Tarixçədəki sətrə basanda. Eyni sətrə yenidən basmaq göstərməni bağlayır.

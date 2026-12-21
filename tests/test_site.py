@@ -265,3 +265,6 @@ def test_closed_trade_shown_on_chart():
     assert '"Qrafikdən götür"' in app
     # Göstərmə bağlananda əvvəlki taymfreym və görünüş qayıdır.
     assert "if (!S.viewTrade) S.viewFrom = { tf: S.tf, view: S.view };" in app
+    # Səviyyələr göstərilir: giriş anına qədərki şamlarla (indiki analizin səviyyələri deyil).
+    assert "const at = viewing ? tradeLevels() : null;" in app
+    assert "levelsAt(barsFor(S.tf), sp.i0 ?? sp.i1," in app
