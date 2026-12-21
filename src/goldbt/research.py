@@ -1,7 +1,8 @@
 """İdeya qaydalarının araşdırması: Intraday və Swing üçün filtr variantları keçmiş datada.
 
-İki araşdırma var: `rules` (üslub qaydalarının variantları) və `filters` (sessiya və volatillik
-filtrləri: ideyanın yarandığı saat, giriş TF-in ADX-i və ATR səviyyəsi).
+Üç araşdırma var: `rules` (üslub qaydalarının variantları), `filters` (sessiya və volatillik
+filtrləri: ideyanın yarandığı saat, giriş TF-in ADX-i və ATR səviyyəsi) və `levels`
+(dəstək/müqavimət səviyyələrində giriş, research_levels.py).
 
 Hər variant canlı botun eyni kodu (build_setups + setup.by_horizon) və jurnalın eyni hesab
 qaydası ilə yoxlanılır. Seçim qaydası: variantlar dövrün birinci yarısında (A) sıralanır,
@@ -302,6 +303,10 @@ def ranked(rows: list[dict], top: int = 12) -> list[dict]:
 
 def run_research(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
                  window: int = WINDOW, warmup: int = WARMUP, study: str = "rules") -> dict:
+    if study == "levels":
+        from goldbt.research_levels import run_levels
+
+        return run_levels(cfg, raw, now)
     started = time.monotonic()
     frames = load_frames(raw, now)
     rolls = build_rolls(frames, window, warmup)
@@ -424,6 +429,10 @@ def _f(x, nd=3):
 def markdown(res: dict) -> str:
     if res.get("study") == "filters":
         return markdown_filters(res)
+    if res.get("study") == "levels":
+        from goldbt.research_levels import markdown_levels
+
+        return markdown_levels(res)
     lines = [f"# İdeya qaydalarının araşdırması ({res['generated_utc']})", "",
              f"Xərc: hər ideyadan {cost_text(res['cost'])} (spred + komissiya). " + LEGEND.format(last=LAST[res.get("last", "cooldown")]), "",
              "Data: " + ", ".join(f"{tf} {d['from'][:10]}…{d['to'][:10]} ({d['bars']})" for tf, d in res["data"].items()), ""]

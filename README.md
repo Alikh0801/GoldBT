@@ -276,6 +276,7 @@ python -m goldbt analyze --mode print --offline  # sintetik data ilə şəbəkə
 python -m goldbt backtest --max-age-days 0 --out bt.json   # keçmiş data yoxlaması (3 sorğu, 3–5 dəqiqə)
 python -m goldbt research --cache raw.pkl --out r.md       # üslub qaydalarının araşdırması (~10 sorğu, ~7 dəqiqə)
 python -m goldbt research --study filters --cache raw.pkl  # sessiya və volatillik filtrləri (eyni data)
+python -m goldbt research --study levels --cache raw.pkl   # dəstək/müqavimət səviyyələrində giriş (eyni data)
 python -m http.server -d out/site 8000           # qurulmuş saytı lokal açmaq
 python -m pytest -q                              # testlər
 node --test tests/js/*.test.mjs                  # saytın server funksiyalarının testləri
@@ -324,10 +325,11 @@ src/goldbt/
   journal.py     ideya jurnalı (nəticənin izlənməsi)
   backtest.py    keçmiş data yoxlaması
   research.py    üslub qaydalarının, sessiya və volatillik filtrlərinin araşdırması
+  research_levels.py  M15/H1/H4 dəstək/müqavimət səviyyələrində giriş: limit və rədd şamı, təsadüfi girişlə müqayisə
   analysis.py, state.py (state/<alət>.json), instrument.py (alətin rəqəm sayı və s.), cli.py
 config.yaml                     qızılın ayarları
 .github/workflows/analyze.yml   əl ilə / düymə ilə: həftəlik yoxlama, analiz, Vercel-ə yerləşdirmə
-.github/workflows/research.yml  əl ilə: üslub qaydalarının və ya filtrlərin araşdırması (sayta toxunmur)
+.github/workflows/research.yml  əl ilə: üslub qaydalarının, filtrlərin və ya S/R səviyyələrinin araşdırması (sayta toxunmur)
 .github/workflows/ci.yml        testlər
 ```
 

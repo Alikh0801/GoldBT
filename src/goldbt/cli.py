@@ -302,8 +302,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cache", default=None, help="xam datanı bu faylda saxla/oradan götür (72 saatdan təzədirsə)")
     r.add_argument("--out", default=None, help="hesabatı bu markdown faylına da yaz")
     r.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
-    r.add_argument("--study", choices=["rules", "filters"], default="rules",
-                   help="rules: üslub qaydalarının variantları; filters: sessiya və volatillik filtrləri")
+    r.add_argument("--study", choices=["rules", "filters", "levels"], default="rules",
+                   help="rules: üslub qaydalarının variantları; filters: sessiya və volatillik filtrləri; "
+                        "levels: dəstək/müqavimət səviyyələrində giriş")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if args.cmd == "analyze":

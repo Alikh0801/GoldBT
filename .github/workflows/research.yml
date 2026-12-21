@@ -1,6 +1,7 @@
-# İdeya qaydalarının araşdırması: Intraday və Swing üçün filtr variantları keçmiş datada.
-#   rules   — üslub qaydalarının variantları (trend filtri, RSI, sərt hədd, TP, fasilə)
+# İdeya qaydalarının araşdırması keçmiş datada.
+#   rules   — Intraday/Swing üslub qaydalarının variantları (trend filtri, RSI, sərt hədd, TP, fasilə)
 #   filters — sessiya (ideyanın yarandığı saat) və volatillik (ADX, ATR səviyyəsi) filtrləri
+#   levels  — M15/H1/H4 dəstək və müqavimət səviyyələrində giriş (limit və rədd şamı), təsadüfi girişlə müqayisə
 # Yalnız əl ilə başladılır; nəticə (yekun cədvəllər) işin xülasəsində görünür. Sayta heç nə yazılmır.
 name: Qaydaların araşdırması
 
@@ -13,9 +14,9 @@ on:
         options: [xauusd]
         default: xauusd
       study:
-        description: "Araşdırma: rules (üslub qaydaları) və ya filters (sessiya və volatillik)"
+        description: "Araşdırma: rules (üslub qaydaları), filters (sessiya və volatillik), levels (S/R səviyyələri)"
         type: choice
-        options: [rules, filters]
+        options: [rules, filters, levels]
         default: rules
 
 concurrency:

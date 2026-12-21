@@ -62,19 +62,30 @@ def market_structure(df: pd.DataFrame, swings: list[Swing]) -> dict:
     return result
 
 
-def sr_levels(swings: list[Swing], price: float, atr_value: float, max_levels: int = 3) -> dict:
-    """Swing-ləri ATR tolerantlığı ilə qruplaşdırıb dəstək/müqavimət zonaları qurur."""
-    if not swings or not np.isfinite(atr_value) or atr_value <= 0:
-        return {"support": [], "resistance": []}
-    tol = 0.5 * atr_value
+LEVEL_TOL_ATR = 0.5  # zona eni: ATR-in bu payı
+
+
+def cluster_levels(prices, atr_value: float) -> list[tuple[float, int]]:
+    """Swing qiymətlərini ATR tolerantlığı ilə qruplaşdırır: [(səviyyə, toxunuş sayı)], artan sırada.
+    Canlı analiz (sr_levels) və səviyyə araşdırması eyni funksiyanı işlədir."""
+    if not np.isfinite(atr_value) or atr_value <= 0:
+        return []
+    tol = LEVEL_TOL_ATR * atr_value
     clusters: list[list[float]] = []
-    for p in sorted(s.price for s in swings):
+    for p in sorted(prices):
         # Klasterin ilk elementi ilə müqayisə: zona eni tol-dan böyük olmur.
         if clusters and p - clusters[-1][0] <= tol:
             clusters[-1].append(p)
         else:
             clusters.append([p])
-    levels = [(float(np.mean(c)), len(c)) for c in clusters]
+    return [(float(np.mean(c)), len(c)) for c in clusters]
+
+
+def sr_levels(swings: list[Swing], price: float, atr_value: float, max_levels: int = 3) -> dict:
+    """Swing-ləri ATR tolerantlığı ilə qruplaşdırıb dəstək/müqavimət zonaları qurur."""
+    if not swings or not np.isfinite(atr_value) or atr_value <= 0:
+        return {"support": [], "resistance": []}
+    levels = cluster_levels([s.price for s in swings], atr_value)
     support = sorted([lv for lv in levels if lv[0] < price], key=lambda x: price - x[0])[:max_levels]
     resistance = sorted([lv for lv in levels if lv[0] > price], key=lambda x: x[0] - price)[:max_levels]
     return {
