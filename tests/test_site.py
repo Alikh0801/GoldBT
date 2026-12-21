@@ -236,7 +236,8 @@ def test_online_offline_watch_modes():
     assert 'return openOf(key).length ? "watch" : "offline";' in app
     assert 'if (m === "offline" || (m === "online" && !S.latest.market_open)) return;' in app
     assert "const showIdeas = () => MODE() === \"online\";" in app
-    assert "(showIdeas() ? S.latest.setups : [])" in app  # qrafikdəki ideya qutuları
+    # Qrafikdəki ideya qutuları (tarixçədən bağlanmış əməliyyat göstərilərkən gizlənir).
+    assert "(showIdeas() && !viewing ? S.latest.setups : [])" in app
     assert "btn.disabled = busy || S.runConfigured === false || off;" in app
     assert "prefs: { layers: S.layers, view: S.view, online: S.online, upd: S.prefsUpd }" in app
     assert "fetch(`api/live?pair=${key}`)" in app and "if (b.pair !== key)" in app  # izləmə zolağı öz alətini yoxlayır
@@ -251,3 +252,16 @@ def test_trades_kept_in_browser_and_old_trade_migrated():
     # Əməliyyatlar yalnız saytın öz serverinə (api/sync, kodla) gedir, başqa heç yerə.
     section = app.split("// ---------- mənim əməliyyatlarım")[1].split("// ---------- ümumi köməkçilər")[0]
     assert re.findall(r"fetch\(([^,]+),", section) == ['"api/sync"']
+
+
+def test_closed_trade_shown_on_chart():
+    # Tarixçədəki sətir düymədir: basanda giriş və çıxış qrafikdə, üstündə xülasə zolağı, "Qrafikdən götür" ilə bağlanır.
+    static = Path(__file__).resolve().parents[1] / "src" / "goldbt" / "site" / "static"
+    app = (static / "app.js").read_text(encoding="utf-8")
+    html = (static / "index.html").read_text(encoding="utf-8")
+    assert 'id="trade-view"' in html and "sw--path" in html
+    assert 'class: "mthist__show", "aria-pressed": String(on)' in app and "onclick: () => showClosed(t.id)" in app
+    assert "S.overlay.setTrade(closedGeom());" in app and "focusTrade();" in app
+    assert '"Qrafikdən götür"' in app
+    # Göstərmə bağlananda əvvəlki taymfreym və görünüş qayıdır.
+    assert "if (!S.viewTrade) S.viewFrom = { tf: S.tf, view: S.view };" in app

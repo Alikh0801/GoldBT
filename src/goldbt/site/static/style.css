@@ -288,11 +288,33 @@ button { font: inherit; color: inherit; }
     linear-gradient(rgba(217, 89, 107, 0.45), rgba(217, 89, 107, 0.45)) top / 100% 35% no-repeat,
     linear-gradient(rgba(77, 184, 154, 0.45), rgba(77, 184, 154, 0.45)) bottom / 100% 35% no-repeat;
 }
+/* Bağlanmış əməliyyat: ağ nöqtə (giriş), qırıq xətt, yaşıl nöqtə (çıxış). */
+.sw--path {
+  background:
+    radial-gradient(circle, var(--parchment) 0 2.5px, transparent 3px) left center / 0.4rem 0.4rem no-repeat,
+    radial-gradient(circle, var(--buy) 0 2.5px, transparent 3px) right center / 0.4rem 0.4rem no-repeat,
+    linear-gradient(90deg, var(--pewter) 0 2px, transparent 2px 4px) 0 50% / 4px 1.5px repeat-x;
+}
 .sw--box {
   height: 0.8rem; border-top: 2px solid var(--sell); border-bottom: 2px solid var(--buy);
   background: linear-gradient(to bottom, rgba(217, 89, 107, 0.35) 0 40%, rgba(236, 230, 214, 0.22) 40% 60%, rgba(77, 184, 154, 0.32) 60% 100%);
 }
 .chartkey { margin-top: var(--s-3); max-width: 48rem; font-size: 0.875rem; }
+/* Tarixçədən qrafikdə göstərilən bağlanmış əməliyyat: qrafikin üstündə qısa xülasə. Solda zolaq istiqamətdir. */
+.tradeview {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s-2) var(--s-4);
+  margin-bottom: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3);
+  border-left: 3px solid var(--buy); border-radius: 0 4px 4px 0; background: var(--ledger); scroll-margin-top: var(--s-4);
+}
+.tradeview.is-short { border-left-color: var(--sell); }
+.tradeview[hidden] { display: none; }
+.tradeview:focus:not(:focus-visible) { outline: none; }
+.tradeview__text { display: grid; gap: 0.2rem; min-width: 0; }
+.tradeview__title { font: 600 1.0625rem/1.35 var(--serif); font-variant-numeric: tabular-nums; }
+.tradeview__title small { font: 500 0.875rem var(--sans); color: var(--pewter); }
+.tradeview__time { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.tradeview__note { font-size: 0.8125rem; color: var(--pewter); }
+.tradeview__note .linkbtn { font-size: inherit; }
 .chartkey summary { cursor: pointer; color: var(--gold); font-weight: 600; width: max-content; max-width: 100%; }
 .chartkey summary:hover { color: #F0CC74; }
 .chartkey dl { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 0.55rem 1rem; margin-top: var(--s-3); }
@@ -424,18 +446,25 @@ button { font: inherit; color: inherit; }
 .mthist summary:hover { color: var(--gold); }
 .mthist__body { display: grid; gap: var(--s-4); margin-top: var(--s-4); }
 .mthist__body > .linkbtn { justify-self: start; font-size: 0.875rem; }
+.mthist__hint { margin-bottom: calc(-1 * var(--s-2)); font-size: 0.8125rem; color: var(--pewter); }
 .mthist__list { display: grid; }
-.mthist__row {
-  display: grid; grid-template-columns: 7.5rem 3.4rem minmax(0, 1fr) auto auto; grid-template-areas: "when dir lv res del";
-  align-items: baseline; gap: 0.2rem var(--s-4); padding: 0.6rem 0; border-bottom: 1px solid var(--rule);
+/* Sətir düymədir: basanda əməliyyat qrafikdə göstərilir, seçilən sətrin solunda qızılı zolaq olur. */
+.mthist__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); border-bottom: 1px solid var(--rule); }
+.mthist__show {
+  display: grid; grid-template-columns: 7.5rem 3.4rem minmax(0, 1fr) auto; grid-template-areas: "when dir lv res";
+  align-items: baseline; gap: 0.2rem var(--s-4); width: 100%; padding: 0.6rem var(--s-2) 0.6rem var(--s-3);
+  border: 0; border-left: 3px solid transparent; background: none; color: var(--parchment); text-align: left; cursor: pointer;
   font-size: 0.9375rem; font-variant-numeric: tabular-nums;
 }
+.mthist__show:hover { background: var(--ledger); }
+.mthist__show[aria-pressed="true"] { border-left-color: var(--gold); background: var(--ledger-2); }
+.mthist__show:focus-visible { outline-offset: -2px; }
 .mthist__when { grid-area: when; color: var(--pewter); font-size: 0.8125rem; }
 .mthist__dir { grid-area: dir; font-weight: 600; }
 .mthist__lv { grid-area: lv; }
 .mthist__lv small, .mthist__res small { color: var(--pewter); font-weight: 400; }
 .mthist__res { grid-area: res; font-weight: 600; text-align: right; white-space: nowrap; }
-.mthist__del { grid-area: del; border: 0; padding: 0.15rem 0.25rem; background: none; color: var(--pewter); cursor: pointer; font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 0.18em; }
+.mthist__del { border: 0; padding: 0.15rem 0.25rem; background: none; color: var(--pewter); cursor: pointer; font-size: 0.8125rem; text-decoration: underline; text-underline-offset: 0.18em; }
 .mthist__del:hover { color: var(--sell); }
 .mtbar { max-width: 34rem; }
 /* İzləyici: solda rəngli zolaq vəziyyəti göstərir (yaşıl qüvvədədir, qızılı diqqət, qırmızı pozulub). */
@@ -696,7 +725,9 @@ button { font: inherit; color: inherit; }
   .mytrade { padding: var(--s-3); }
   .mtitem__head { grid-template-columns: auto minmax(0, 1fr) 0.75rem; grid-template-areas: "dir res chev" "lv lv lv" "state state state"; padding-right: var(--s-3); }
   .mtitem__body { padding-right: var(--s-3); }
-  .mthist__row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dir lv res" "when when del"; }
+  .mthist__show { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dir lv res" "when when when"; padding-left: var(--s-2); }
+  .tradeview { grid-template-columns: minmax(0, 1fr); padding-right: var(--s-3); }
+  .tradeview > .runbar__ghost { justify-self: start; }
   .runbar__btn { flex: 1 1 100%; }
   .modebar { padding: var(--s-3); }
   .modebar__btn { flex: 1 1 100%; }

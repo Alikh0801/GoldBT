@@ -5,7 +5,7 @@
 
   const LC = window.LightweightCharts;
   const C = {
-    ledger: "#18264A", rule: "#2A3A63", gold: "#E0B44C", parchment: "#ECE6D6",
+    vault: "#101B33", ledger: "#18264A", rule: "#2A3A63", gold: "#E0B44C", parchment: "#ECE6D6",
     pewter: "#94A0BA", buy: "#4DB89A", sell: "#D9596B", neutral: "#B9BFCC",
     // Qızılı yalnız qiymətindir; ortalamalar ondan və alış/satış rənglərindən fərqlənir.
     ema20: "#6FB7E9", ema50: "#B794E6", ema200: "#ECE6D6",
@@ -31,6 +31,8 @@
   try { const v = localStorage.getItem("goldbt.chart"); if (v === "bot" || v === "tv") S.view = v; } catch { /* yaddaş bağlıdır */ }
   // "Mənim əməliyyatlarım": istifadəçinin öz əməliyyatları (bindTrade yaddaşdan oxuyur).
   Object.assign(S, { trades: [], gone: [], selTrade: null, draft: null, draftSeed: null, closing: null, histAll: false });
+  // Tarixçədən qrafikdə göstərilən bağlanmış əməliyyat və ondan əvvəlki görünüş (bağlananda geri qayıdır).
+  Object.assign(S, { viewTrade: null, viewFrom: null });
 
   // ---------- alət (cüt) ----------
   // Sayt bir neçə aləti göstərir, amma hər dəfə yalnız birini: seçilmiş alətin datası, canlı qiyməti və əməliyyatları.
@@ -805,6 +807,7 @@
     $("chart-legend").hidden = tv;
     $("chart-key").hidden = tv;
     $("tv-note").hidden = !tv;
+    renderTradeView();
     if (tv) renderLive();
   }
 
@@ -878,6 +881,7 @@
     constructor() {
       this.levels = [];
       this.ideas = [];
+      this.trade = null;
       this.req = null;
       this.views = [
         { zOrder: () => "bottom", renderer: () => ({ draw: (t) => t.useMediaCoordinateSpace((s) => this.drawBack(s)) }) },
@@ -888,6 +892,7 @@
     detached() { this.req = null; }
     paneViews() { return this.views; }
     set(levels, ideas) { this.levels = levels; this.ideas = ideas; this.redraw(); }
+    setTrade(g) { this.trade = g; this.redraw(); }
     redraw() { if (this.req) this.req(); }
     y(price) { const v = this.series.priceToCoordinate(price); return v === null ? null : v; }
     ideaX(it) {
@@ -916,6 +921,7 @@
           ctx.fillRect(0, Math.round(yc) - 0.5, width, 1);
         }
       }
+      if (this.trade) this.tradeBack(ctx);
       if (!S.layers.idea) return;
       for (const it of this.ideas) {
         const x0 = this.ideaX(it);
@@ -965,6 +971,7 @@
         // Aşağı sol küncdə qrafik kitabxanasının loqosu var: oradakı yazı loqonun sağına keçir.
         for (const g of tags) tag(ctx, g.text, g.y > height - 40 ? 52 : 6, g.y, g.color, "left");
       }
+      if (this.trade) this.tradeTop(ctx, width, height, narrow);
       if (!S.layers.idea) return;
       for (const it of this.ideas) {
         // Yazılar xəttin ideya qutusunun içinə baxan tərəfindədir; ekrandan çıxan səviyyə kənarda oxla göstərilir.
@@ -987,6 +994,84 @@
         spread(tags, 18, 10, height - 10);
         for (const g of tags) tag(ctx, g.text, width - 6, g.y, g.color, "right");
       }
+    }
+    // Bağlanmış əməliyyat (tarixçədən): giriş şamından çıxış şamına qədər.
+    tradeBox(g) {
+      const ts = this.chart.timeScale();
+      const xa = ts.logicalToCoordinate(g.i0 ?? g.i1), xb = ts.logicalToCoordinate(g.i1), xn = ts.logicalToCoordinate(g.i1 + 1);
+      if (xa === null || xb === null) return null;
+      const half = xn === null ? 3 : Math.max(1.5, (xn - xb) / 2);
+      return { xa, xb, x0: xa - half, x1: xb + half };
+    }
+    // Şamların arxasında: planın sahəsi. Qırmızı girişdən SL-ə, yaşıl girişdən TP-yə, ağ xətt giriş səviyyəsidir.
+    tradeBack(ctx) {
+      const g = this.trade;
+      const b = this.tradeBox(g);
+      const ye = this.y(g.entry);
+      if (!b || g.i0 === null || ye === null) return;
+      const w = Math.max(2, b.x1 - b.x0);
+      const edge = (p, color) => {
+        const yp = this.y(p);
+        if (yp === null) return null;
+        ctx.fillStyle = alpha(color, 0.75);
+        ctx.fillRect(b.x0, Math.round(yp) - 0.5, w, 1);
+        return yp;
+      };
+      const zone = (p, color, a) => {
+        const yp = edge(p, color);
+        if (yp === null) return;
+        ctx.fillStyle = alpha(color, a);
+        ctx.fillRect(b.x0, Math.min(ye, yp), w, Math.max(1, Math.abs(yp - ye)));
+      };
+      // Stop sonradan mənfəət tərəfinə çəkilibsə, risk sahəsi yoxdur: yalnız SL xətti qalır.
+      if (g.risky) zone(g.sl, C.sell, 0.13); else edge(g.sl, C.sell);
+      zone(g.tp, C.buy, 0.11);
+      ctx.fillStyle = alpha(C.parchment, 0.6);
+      ctx.fillRect(b.x0, Math.round(ye) - 0.5, w, 1);
+    }
+    // Şamların üstündə: giriş (ağ) və çıxış (nəticənin rəngi) nöqtələri, aralarında qırıq xətt.
+    // Planın rəqəmləri sahənin solunda bir sütundadır, nəticə çıxış nöqtəsinin yanında.
+    tradeTop(ctx, width, height, narrow) {
+      const g = this.trade;
+      const b = this.tradeBox(g);
+      if (!b) return;
+      const ye = g.i0 === null ? null : this.y(g.entry);
+      const yx = this.y(g.exit);
+      if (ye !== null && yx !== null) {
+        ctx.save();
+        ctx.strokeStyle = g.color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(b.xa, ye);
+        ctx.lineTo(b.xb, yx);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const dot = (x, y, color, r) => {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = C.vault;
+        ctx.stroke();
+      };
+      if (ye !== null) dot(b.xa, ye, C.parchment, 4.5);
+      if (yx !== null) dot(b.xb, yx, g.color, 5.5);
+      const plan = [
+        { p: g.tp, text: `TP ${px(g.tp)}`, color: C.buy },
+        { p: g.entry, text: `Giriş ${px(g.entry)}`, color: C.parchment },
+        { p: g.sl, text: `SL ${px(g.sl)}`, color: C.sell },
+      ].map((r) => ({ ...r, y: this.y(r.p) })).filter((r) => r.y !== null && r.y > -8 && r.y < height + 8);
+      spread(plan, 18, 10, height - 10);
+      const tw = Math.max(0, ...plan.map((r) => ctx.measureText(r.text).width + 10));
+      const xr = Math.max(b.x0 - 8, tw + 4);
+      for (const r of plan) tag(ctx, r.text, xr, r.y, r.color, "right");
+      if (yx === null) return;
+      const text = narrow ? `Çıxış ${signed(g.money, 2)}$` : `Çıxış ${px(g.exit)}, ${signed(g.money, 2)}$`;
+      const right = b.xb + 12 + ctx.measureText(text).width + 10 <= width - 4;
+      tag(ctx, text, right ? b.xb + 12 : b.xb - 12, Math.min(height - 10, Math.max(10, yx)), g.color, right ? "left" : "right");
     }
   }
   // Yazıları üst-üstə düşməsin deyə şaquli aralayır (yuxarıdan aşağı), sərhəddən çıxanları geri itələyir.
@@ -1171,6 +1256,42 @@
     else if (wd === 0) d += 86400;
     return d;
   }
+  // Bağlanmış əməliyyatı qrafikdə göstərmək üçün: t anının düşdüyü şamın sırası (şamlar vaxta görə düzülüb).
+  // Qrafikdəki ilk şamdan əvvəldirsə -1.
+  function barAt(bars, tf, t) {
+    const k = tf === "D1" ? dayBucket(t) : t;
+    if (!bars.length || k < bars[0].time) return -1;
+    let lo = 0, hi = bars.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (bars[m].time <= k) lo = m; else hi = m - 1;
+    }
+    return lo;
+  }
+  // Taymfreym: giriş-çıxış arası 60 şamdan çox olmayan və girişdən əvvəl ən azı 10 şam olan ən xırdası.
+  // Belə yoxdursa, əməliyyatı əhatə edən ən irisi. Çıxışı son şamdan sonra olan taymfreym yalnız çarə qalmayanda.
+  // spans: [[tf, { i0, i1, after } | null], ...] xırdadan iriyə.
+  function pickTradeTF(spans) {
+    for (const strict of [true, false]) {
+      let fit = null;
+      for (const [tf, sp] of spans) {
+        if (!sp || (strict && sp.after)) continue;
+        fit = tf;
+        const a = sp.i0 ?? sp.i1;
+        if (sp.i1 - a <= 60 && a >= 10) return tf;
+      }
+      if (fit) return fit;
+    }
+    return null;
+  }
+  function tradeDur(sec) {
+    const m = Math.max(1, Math.round(sec / 60));
+    if (m < 60) return `${m} dəq`;
+    const hrs = Math.floor(m / 60), mm = m % 60;
+    if (hrs < 48) return mm ? `${hrs} saat ${mm} dəq` : `${hrs} saat`;
+    const d = Math.floor(hrs / 24), hh = hrs % 24;
+    return hh ? `${d} gün ${hh} saat` : `${d} gün`;
+  }
   // Bağlanmış şamlar + analiz anında formalaşan şam + ondan sonrakı canlı 1 dəqiqəlik şamlar (UTC).
   function barsFor(tf) {
     const d = S.candles[tf];
@@ -1247,9 +1368,11 @@
     S.lines = [S.liveLine];
 
     // Səviyyələr: hər tərəfdən ən yaxın iki zona (tam siyahı aşağıdadır). Zonanın eni ATR-in 0.1-i.
+    // Tarixçədən bağlanmış əməliyyat göstərilirsə, indiki səviyyələr və ideya qutusu çəkilmir: qrafikdə yalnız o qalır.
+    const viewing = !!viewedTrade();
     const t = tfData(S.tf);
     const levels = [];
-    if (t && t.ok) {
+    if (t && t.ok && !viewing) {
       const half = isNum(t.metrics && t.metrics.atr) ? t.metrics.atr * 0.1 : 0;
       for (const lv of (t.levels.resistance || []).slice(0, 2)) levels.push({ price: lv.price, half, color: C.sell, name: "Müqavimət", short: "Müq" });
       for (const lv of (t.levels.support || []).slice(0, 2)) levels.push({ price: lv.price, half, color: C.buy, name: "Dəstək", short: "Dəst" });
@@ -1258,7 +1381,7 @@
     const gen = Date.parse(S.latest.generated_utc) / 1000;
     let from = bars.length - 1;
     while (from > 0 && bars[from].time > gen) from--;
-    const ideas = (showIdeas() ? S.latest.setups : []).filter((s) => s.tf === S.tf && [s.stop_loss, s.entry_low, s.entry_high, s.tp1, s.tp2].every(isNum))
+    const ideas = (showIdeas() && !viewing ? S.latest.setups : []).filter((s) => s.tf === S.tf && [s.stop_loss, s.entry_low, s.entry_high, s.tp1, s.tp2].every(isNum))
       .map((s) => ({ long: s.direction === "ALIŞ", from, sl: s.stop_loss, el: s.entry_low, eh: s.entry_high, tp1: s.tp1, tp2: s.tp2 }));
     S.overlay.set(levels, ideas);
     applyLayers();
@@ -1272,6 +1395,7 @@
     $("chart").setAttribute("aria-label", `${INST.name} ${S.tf} şam qrafiki, son ${n} bar${S.series.rsi ? ", altında RSI 14" : ""}`);
 
     drawTrade();
+    focusTrade();
   }
 
   // Qrafikin altındakı düymələr həm izahdır, həm də qatları açıb-bağlayır. EMA rəqəmləri kursorun altındakı bara görədir.
@@ -1297,7 +1421,8 @@
   function renderLegend() {
     const box = $("chart-legend");
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-    const hasIdea = showIdeas() && S.latest.setups.some((x) => x.tf === S.tf);
+    const viewing = !!viewedTrade();
+    const hasIdea = !viewing && showIdeas() && S.latest.setups.some((x) => x.tf === S.tf);
     const sw = (kind, color) => h("i", { class: `sw sw--${kind}`, style: color ? `--c:${color}` : null, "aria-hidden": "true" });
     const layer = (k, kind, color, name, val) => h("button", {
       type: "button", class: "layer", "data-k": k, "aria-pressed": String(S.layers[k]), onclick: () => toggleLayer(k),
@@ -1309,10 +1434,11 @@
       layer("ema200", "thick", alpha(C.ema200, 0.7), "EMA 200", "ema200"),
       layer("st", "step", null, "Supertrend", "st"),
       hasRsi(S.candles && S.candles[S.tf]) ? layer("rsi", "line", C.rsi, "RSI 14", "rsi") : null,
-      layer("levels", "zone", null, "Səviyyələr"),
+      viewing ? null : layer("levels", "zone", null, "Səviyyələr"),
       hasIdea ? layer("idea", "box", null, `${S.tf} ideyası`) : null,
-      S.tradeLines.length ? h("span", { class: "layer layer--static" }, sw("dash", C.parchment),
-        h("span", {}, S.draft ? "Yazdığınız əməliyyat" : "Mənim əməliyyatım")) : null);
+      viewing ? h("span", { class: "layer layer--static" }, sw("path"), h("span", {}, "Bağlanmış əməliyyat"))
+        : S.tradeLines.length ? h("span", { class: "layer layer--static" }, sw("dash", C.parchment),
+          h("span", {}, S.draft ? "Yazdığınız əməliyyat" : "Mənim əməliyyatım")) : null);
     legendValues(S.lastVals);
     legendPrice();
     if (focused) { const b = box.querySelector(`[data-k="${focused}"]`); if (b) b.focus(); }
@@ -1845,13 +1971,20 @@
   const findTrade = (id) => myTrades().find((t) => t.id === id) || null;
   function newestOpenId() { const o = openTrades(); return o.length ? o[o.length - 1].id : null; }
   // Qrafikdəki xətlər: forma açıqdırsa yazılan rəqəmlər, yoxsa seçilmiş açıq əməliyyat.
+  // Tarixçədən bağlanmış əməliyyat göstərilirsə, açıq əməliyyatın xətləri gizlənir.
   function shownTrade() {
+    if (viewedTrade()) return null;
     if (S.draft) return S.draft;
     const t = findTrade(S.selTrade);
     return t && !t.closed ? t : null;
   }
   // Qrafikdə göstəriləcək (və miqyasa daxil ediləcək) qiymətlər.
-  const tradePrices = () => { const T = shownTrade(); return T ? Object.keys(TRADE_FIELDS).map((k) => T[k]).filter(plausible) : []; };
+  const tradePrices = () => {
+    const v = viewedTrade();
+    if (v) return S.overlay && S.overlay.trade ? [v.entry, v.exit, v.sl, v.tp].filter(posNum) : [];
+    const T = shownTrade();
+    return T ? Object.keys(TRADE_FIELDS).map((k) => T[k]).filter(plausible) : [];
+  };
   function tradeCalc(T) {
     const filled = Object.keys(TRADE_FIELDS).filter((k) => isNum(T[k]));
     if (!filled.length) return { empty: true };
@@ -1914,8 +2047,121 @@
       add(T.sl, C.sell);
       add(T.tp, C.buy);
     }
+    S.overlay.setTrade(closedGeom());
+    renderTradeView();
     renderLegend();
     if (S.chart) S.chart.priceScale("right").applyOptions({ autoScale: true });
+  }
+
+  // ---------- bağlanmış əməliyyat qrafikdə ----------
+  // Tarixçədə sətrə basanda: giriş və çıxış nöqtələri, aralarındakı yol və planın SL/TP sahəsi.
+  // Vaxtlar əməliyyatın sayta yazıldığı (added) və bağlandığı (closed) andır.
+  const TRADE_TFS = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
+  const isoSec = (iso) => { const v = typeof iso === "string" ? Date.parse(iso) : NaN; return Number.isFinite(v) ? v / 1000 : null; };
+  function viewedTrade() {
+    if (!S.viewTrade) return null;
+    const t = findTrade(S.viewTrade);
+    return t && t.closed ? t : null;
+  }
+  // Giriş və çıxış şamlarının sırası bu taymfreymin qrafikində; giriş vaxtı yazılmayıbsa i0 null-dur.
+  function tradeSpan(t, tf) {
+    const t1 = isoSec(t.closed);
+    if (t1 === null || !S.candles || !S.candles[tf]) return null;
+    const bars = barsFor(tf);
+    if (!bars.length) return null;
+    const t0 = isoSec(t.added);
+    const i1 = barAt(bars, tf, t1);
+    const i0 = t0 !== null && t0 <= t1 ? barAt(bars, tf, t0) : null;
+    if (i1 < 0 || i0 === -1) return null;
+    const n = bars.length;
+    const per = PERIOD_S[tf] || (n > 1 ? bars[n - 1].time - bars[n - 2].time : 86400);
+    return { i0, i1, after: t1 >= bars[n - 1].time + per };
+  }
+  const tradeTF = (t) => pickTradeTF(TRADE_TFS.map((tf) => [tf, tradeSpan(t, tf)]));
+  function closedGeom() {
+    const t = viewedTrade();
+    const sp = t ? tradeSpan(t, S.tf) : null;
+    if (!sp) return null;
+    const r = closedResult(t);
+    return { ...sp, entry: t.entry, exit: t.exit, sl: t.sl, tp: t.tp, money: r.money,
+      risky: (r.long ? 1 : -1) * (t.entry - t.sl) > CENT,
+      color: r.move > CENT ? C.buy : r.move < -CENT ? C.sell : C.neutral };
+  }
+  // Əməliyyat qrafikin ortasında: hər tərəfdə müddətinin 60%-i qədər (ən azı 14 şam) boş yer, yazılar sığsın.
+  function focusTrade() {
+    const g = S.overlay && S.overlay.trade;
+    if (!g || !S.chart) return;
+    const a = g.i0 ?? g.i1;
+    const pad = Math.max(14, Math.ceil((g.i1 - a) * 0.6));
+    S.chart.timeScale().setVisibleLogicalRange({ from: a - pad, to: g.i1 + pad });
+  }
+  // Qrafikin üstündəki zolaq: göstərilən əməliyyatın xülasəsi və "Qrafikdən götür".
+  function renderTradeView() {
+    const box = $("trade-view");
+    const t = viewedTrade();
+    box.hidden = !t || S.view !== "bot";
+    if (!t) { fill(box); return; }
+    const r = closedResult(t);
+    const g = S.overlay && S.overlay.trade;
+    const t0 = isoSec(t.added), t1 = isoSec(t.closed);
+    const fit = g ? null : tradeTF(t);
+    box.classList.toggle("is-short", !r.long);
+    const note = !g
+      ? [`${S.tf} qrafikində bu əməliyyatın vaxtı yoxdur. `,
+        fit ? h("button", { type: "button", class: "linkbtn", onclick: () => setTF(fit) }, `${fit} qrafikinə keç`) : null]
+      : g.after ? "Çıxış anı qrafikdəki son şamdan sonradır: nöqtə son şamın üstündədir." : null;
+    fill(box,
+      h("div", { class: "tradeview__text" },
+        h("p", { class: "tradeview__title" },
+          h("span", { class: r.long ? "is-buy" : "is-sell" }, r.long ? "Alış" : "Satış"),
+          ` ${fmtLot(r.lot)} lot, çıxış ${exitKind(t)}: `,
+          h("span", { class: resCls(r.move) }, `${signed(r.money, 2)}$`),
+          r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
+        h("p", { class: "tradeview__time" }, t0 !== null && t0 <= t1
+          ? `${when(t.added)} → ${when(t.closed)}, ${tradeDur(t1 - t0)}. ${S.tf} qrafiki.`
+          : `Bağlanıb: ${when(t.closed)}, açılış vaxtı yazılmayıb. ${S.tf} qrafiki.`),
+        note ? h("p", { class: "tradeview__note" }, note) : null,
+        h("p", { class: "tradeview__note" }, "Nöqtələrin vaxtı əməliyyatı sayta yazdığınız və bağladığınız andır.")),
+      h("button", { type: "button", class: "runbar__ghost", onclick: () => endView({ back: true }) }, "Qrafikdən götür"));
+  }
+  // Tarixçədəki sətrə basanda. Eyni sətrə yenidən basmaq göstərməni bağlayır.
+  function showClosed(id) {
+    if (S.viewTrade === id) { endView({ back: true }); return; }
+    const t = findTrade(id);
+    if (!t || !t.closed || !S.latest || !S.candles) return;
+    if (!S.viewTrade) S.viewFrom = { tf: S.tf, view: S.view };
+    S.viewTrade = id;
+    if (S.selTrade || S.closing) { S.selTrade = null; S.closing = null; renderTrades({ force: true }); }
+    S.view = "bot"; // seçim yadda saxlanmır: göstərmə bağlananda əvvəlki görünüş qayıdır
+    const hidden = $("chart").hidden;
+    const tf = tradeTF(t);
+    if (tf && tf !== S.tf) setTF(tf);
+    else { renderView(); renderChart(); }
+    // Gizli qrafik görünəndə ölçüsünü sonra alır: əməliyyata yenidən fokuslanırıq.
+    if (hidden) requestAnimationFrame(() => { if (viewedTrade()) renderChart(); });
+    renderTradeLog();
+    const box = $("trade-view");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.focus({ preventScroll: true });
+    box.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+  // Göstərməni bağlayır: əvvəlki taymfreym və görünüş qayıdır. back: fokus tarixçədəki sətrə qayıdır.
+  function endView({ back = false } = {}) {
+    const id = S.viewTrade;
+    if (!id) return;
+    const from = S.viewFrom;
+    S.viewTrade = null;
+    S.viewFrom = null;
+    if (from) S.view = from.view;
+    const hidden = $("chart").hidden;
+    if (from && from.tf !== S.tf && S.candles && S.candles[from.tf]) setTF(from.tf);
+    else { renderView(); if (S.chart) renderChart(); }
+    if (hidden && S.view === "bot") requestAnimationFrame(renderChart);
+    renderTradeLog();
+    if (!back) return;
+    const row = [...$("mt-hist-body").querySelectorAll("[data-tid]")].find((x) => x.dataset.tid === id);
+    const btn = row && row.querySelector(".mthist__show");
+    if (btn) btn.focus();
   }
   // Zərər ← giriş → mənfəət şkalası: solda SL, sağda TP, qızılı nöqtə cari qiymət.
   // Stop girişdə və ya mənfəətdədirsə, bütün şkala mənfəət tərəfidir.
@@ -2147,6 +2393,7 @@
   }
   function openForm(t, { scroll = "nearest" } = {}) {
     if (!S.latest) return; // analiz yoxdursa üslub və qiymət yoxlaması da yoxdur
+    endView(); // forma açılanda qrafikdə yazılan rəqəmlər görünür
     const seed = t || S.draftSeed || {};
     if (!t) S.draftSeed = null;
     const num = (x) => (posNum(x) ? x : null);
@@ -2220,6 +2467,7 @@
 
   // Açıq əməliyyatlar: hər biri bir sətir; seçilən açılır və xətləri qrafikdə görünür.
   function selectTrade(id) {
+    if (id) endView();
     S.selTrade = id;
     if (S.closing && S.closing.id !== id) S.closing = null;
     drawTrade();
@@ -2268,6 +2516,7 @@
       ? "Bu əməliyyat tarixçədən silinsin?"
       : "Bu əməliyyat silinsin? Tarixçəyə düşməyəcək. Brokerdə bağlanıbsa, \"Bağlandı\" düyməsini basın.";
     if (!confirm(q)) return;
+    if (S.viewTrade === id) endView();
     S.trades = S.trades.filter((x) => x.id !== t.id);
     S.gone.push({ id, upd: nowIso() });
     if (S.closing && S.closing.id === id) S.closing = null;
@@ -2383,11 +2632,15 @@
   function histRow(t) {
     const r = closedResult(t);
     const hz = S.latest ? tradeStyles().find((x) => x.key === t.style) : null;
-    return h("li", { class: "mthist__row" },
-      h("span", { class: "mthist__when" }, when(t.closed)),
-      h("span", { class: "mthist__dir " + (r.long ? "is-buy" : "is-sell") }, r.long ? "Alış" : "Satış"),
-      h("span", { class: "mthist__lv" }, `${px(t.entry)} → ${px(t.exit)}`, h("small", {}, ` ${exitKind(t)}${hz ? `, ${hz.name}` : ""}, ${fmtLot(r.lot)} lot`)),
-      h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${signed(r.money, 2)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null),
+    const on = S.viewTrade === t.id;
+    return h("li", { class: "mthist__row", "data-tid": t.id },
+      // Sətrə basanda giriş və çıxış qrafikdə göstərilir (yenidən basanda götürülür).
+      h("button", { type: "button", class: "mthist__show", "aria-pressed": String(on),
+        title: on ? "Qrafikdən götür" : "Qrafikdə göstər", onclick: () => showClosed(t.id) },
+        h("span", { class: "mthist__when" }, when(t.closed)),
+        h("span", { class: "mthist__dir " + (r.long ? "is-buy" : "is-sell") }, r.long ? "Alış" : "Satış"),
+        h("span", { class: "mthist__lv" }, `${px(t.entry)} → ${px(t.exit)}`, h("small", {}, ` ${exitKind(t)}${hz ? `, ${hz.name}` : ""}, ${fmtLot(r.lot)} lot`)),
+        h("span", { class: "mthist__res " + (resCls(r.move) || "") }, `${signed(r.money, 2)}$`, r.R !== null ? h("small", {}, ` ${signed(r.R, 2)}R`) : null)),
       h("button", { type: "button", class: "mthist__del", "aria-label": `${when(t.closed)}, ${r.long ? "alış" : "satış"}: tarixçədən sil`,
         onclick: () => deleteTrade(t.id) }, "Sil"));
   }
@@ -2409,6 +2662,7 @@
         statBox("Bağlanmış", String(closed.length)),
         statBox("Mənfəətli / zərərli", `${wins} / ${losses}`),
         statBox("Cəmi nəticə", `${signed(sum, 2)}$`, moneyCls(sum), withR.length ? `${signed(sumR, 2)}R` : null)),
+      h("p", { class: "mthist__hint" }, "Əməliyyata basın: giriş və çıxış nöqtələri qrafikdə göstəriləcək."),
       h("ol", { class: "mthist__list" }, shown.map(histRow)),
       closed.length > HIST_SHOW
         ? h("button", { type: "button", class: "linkbtn", onclick: () => { S.histAll = !S.histAll; renderTradeLog(); } },
@@ -2428,6 +2682,7 @@
       const el = $(id);
       el.addEventListener("input", () => {
         if (!S.draft) return;
+        endView();
         const v = parseFloat(el.value);
         S.draft[k] = v > 0 ? v : null;
         drawTrade();
@@ -2459,6 +2714,7 @@
   }
   // Əməliyyatlar kənardan (başqa vərəq və ya başqa cihaz) dəyişəndə.
   function refreshTrades(force) {
+    if (S.viewTrade && !viewedTrade()) endView(); // göstərilən əməliyyat başqa cihazda silinib
     const t = findTrade(S.selTrade);
     if (!t || t.closed) S.selTrade = newestOpenId();
     if (S.closing && !openTrades().some((x) => x.id === S.closing.id)) S.closing = null;

@@ -76,6 +76,7 @@
         </div>
         <div class="chartgrid">
           <div class="chartbox">
+            <div class="tradeview" id="trade-view" role="region" aria-label="Qrafikdəki bağlanmış əməliyyat" tabindex="-1" hidden></div>
             <div class="chart" id="chart" role="img" aria-label="Şam qrafiki"></div>
             <div class="chart" id="tv" hidden></div>
             <div class="layers" id="chart-legend" role="group" aria-label="Qrafikdə nə göstərilsin"></div>
@@ -96,6 +97,8 @@
                 <dd>Bu taymfreymdəki ideya analiz anından başlayan qutudur. Boz zolaq giriş aralığı, qırmızı sahə risk (girişdən SL-ə qədər), yaşıl sahə hədəfdir: TP1 qırıq, TP2 bərk xətt.</dd>
                 <dt><i class="sw sw--dash" style="--c:#ECE6D6" aria-hidden="true"></i>Mənim əməliyyatım</dt>
                 <dd>Ağ qırıq xətt sizin girişiniz, qırmızı və yaşıl qırıq xətlər SL və TP-nizdir. Rəqəmləri sağdakı şkaladadır.</dd>
+                <dt><i class="sw sw--path" aria-hidden="true"></i>Bağlanmış əməliyyat</dt>
+                <dd>Tarixçədə əməliyyata basanda görünür. Ağ nöqtə giriş, rəngli nöqtə çıxışdır (yaşıl mənfəət, qırmızı zərər), aralarındakı qırıq xətt əməliyyatın yoludur. Giriş şamından çıxış şamına qədər qırmızı sahə SL-ə, yaşıl sahə TP-yə qədərdir. Bu vaxt qrafikdə yalnız o əməliyyat qalır: səviyyələr və ideya qutusu gizlənir.</dd>
               </dl>
               <p class="note">Düymələrlə xətləri gizlədib göstərə bilərsiniz. Seçim yadda qalır; analiz kodu yazılıbsa, bütün cihazlarda eynidir. Həftə sonu bazar bağlı olduğundan gündaxili qrafikdə o saatlar göstərilmir.</p>
             </details>
