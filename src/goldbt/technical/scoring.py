@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from goldbt.instrument import px
+from goldbt.instrument import fmt, px
 
 from goldbt.technical import indicators as ind
 from goldbt.technical import structure as st
@@ -25,7 +25,8 @@ class Signal:
     name: str
     category: str
     value: float  # -1 (satış) .. +1 (alış)
-    note: str
+    note: str     # qısa: nə görünür (rəqəmlərlə)
+    detail: str = ""  # nə deməkdir: siqnalın izahı
 
 
 @dataclass
@@ -36,6 +37,7 @@ class TFAnalysis:
     label: str = "Neytral"
     close: float = float("nan")
     signals: list[Signal] = field(default_factory=list)
+    parts: dict = field(default_factory=dict)  # kateqoriyanın bala töhfəsi (bal = cəmi)
     metrics: dict = field(default_factory=dict)
     structure: dict = field(default_factory=dict)
     levels: dict = field(default_factory=dict)
@@ -70,6 +72,91 @@ def _last(s: pd.Series) -> float:
     return float(v) if pd.notna(v) else float("nan")
 
 
+# ---------- siqnalların izahı ----------
+def _side(x: float, up: str = "yuxarı", down: str = "aşağı") -> str:
+    return up if x > 0 else down
+
+
+def _ema_text(c: float, e20: float, e50: float, e200: float) -> tuple[str, str]:
+    """EMA sırası: qısa (qiymət/EMA20), orta (EMA20/50), uzun (EMA50/200) müddət."""
+    rel = [("qiymət", "EMA20", _sign(c - e20)), ("EMA20", "EMA50", _sign(e20 - e50))]
+    if np.isfinite(e200):
+        rel.append(("EMA50", "EMA200", _sign(e50 - e200)))
+    signs = [x[2] for x in rel]
+    if all(v > 0 for v in signs):
+        chain = " > ".join(["qiymət"] + [x[1] for x in rel])
+        return (f"yüksəliş sırası: {chain}",
+                "Qısa, orta" + (" və uzun" if len(rel) == 3 else "") + " müddətli trend eyni istiqamətdədir: yuxarı. "
+                "Bu, trend üçün ən güclü düzülüşdür.")
+    if all(v < 0 for v in signs):
+        chain = " < ".join(["qiymət"] + [x[1] for x in rel])
+        return (f"eniş sırası: {chain}",
+                "Qısa, orta" + (" və uzun" if len(rel) == 3 else "") + " müddətli trend eyni istiqamətdədir: aşağı. "
+                "Bu, trend üçün ən güclü düzülüşdür.")
+    note = "qarışıq: " + ", ".join(f"{a} {'>' if v > 0 else '<' if v < 0 else '='} {b}" for a, b, v in rel)
+    names = ["qısa", "orta", "uzun"]
+    dirs = "; ".join(f"{names[i]} müddət {'yuxarı' if v > 0 else 'aşağı' if v < 0 else 'neytral'}"
+                     for i, v in enumerate(signs))
+    detail = dirs[0].upper() + dirs[1:] + ". "
+    if len(signs) == 3 and 0 not in signs:
+        sh, md, lg = signs
+        trend = "yüksəliş" if lg > 0 else "eniş"
+        if md == lg != sh:
+            detail += (f"Bu, {trend} trendi içində qısa müddətli {'geri çəkilmədir' if lg > 0 else 'qalxmadır'}: "
+                       f"qiymət EMA20-nin {_side(sh, 'üstünə', 'altına')} keçib. "
+                       f"EMA20 EMA50-ni {_side(sh)} kəssə, trend zəifləyər.")
+        elif sh == md != lg:
+            detail += (f"Qısa və orta müddətli hərəkət uzun müddətli {trend} trendinə qarşıdır: trend dönə bilər, "
+                       f"amma EMA50 hələ EMA200-ü {_side(sh)} kəsməyib.")
+        else:
+            detail += (f"Qiymət EMA20-ni {_side(sh)} keçib və uzun trend {trend}dir, amma EMA20 hələ EMA50-dən "
+                       f"{_side(md)}dır: düzəliş bitməyə yaxın ola bilər. EMA20 EMA50-ni {_side(sh)} kəssə, sıra bərpa olar.")
+    else:
+        detail += "Orta xətlər eyni istiqamətdə düzülməyib: trend aydın deyil."
+    return note, detail
+
+
+def _rsi_zone(v: float) -> str:
+    if v >= 70:
+        return "həddən artıq alış zonası"
+    if v >= 55:
+        return "alıcılar üstündür"
+    if v > 45:
+        return "neytral"
+    if v > 30:
+        return "satıcılar üstündür"
+    return "həddən artıq satış zonası"
+
+
+def _structure_text(ms: dict) -> tuple[str, str]:
+    pat = ms["pattern"]
+    if pat == "naməlum":
+        return "kifayət qədər swing yoxdur", "Struktur üçün ən azı iki zirvə və iki dib lazımdır."
+    h1, h0, l1, l0 = ms["last_high"], ms["prev_high"], ms["last_low"], ms["prev_low"]
+    if pat == "HH/HL":
+        note = "HH/HL: zirvələr və diblər yüksəlir"
+    elif pat == "LH/LL":
+        note = "LH/LL: zirvələr və diblər alçalır"
+    elif h1 > h0:
+        note = "qarışıq: zirvə yüksəlir, dib alçalır (diapazon genişlənir)"
+    else:
+        note = "qarışıq: zirvə alçalır, dib yüksəlir (diapazon daralır)"
+    detail = f"Son zirvə {fmt(h1)} (əvvəlki {fmt(h0)}), son dib {fmt(l1)} (əvvəlki {fmt(l0)}). "
+    if ms["bos"] == "yuxarı":
+        note += ", BOS yuxarı"
+        detail += f"Bağlanış son zirvəni ({fmt(h1)}) yuxarı qırıb: struktur yüksəliş tərəfə dönür."
+    elif ms["bos"] == "aşağı":
+        note += ", BOS aşağı"
+        detail += f"Bağlanış son dibi ({fmt(l1)}) aşağı qırıb: struktur eniş tərəfə dönür."
+    elif pat == "HH/HL":
+        detail += f"Yüksəliş strukturu {fmt(l1)} dibi qorunduqca davam edir."
+    elif pat == "LH/LL":
+        detail += f"Eniş strukturu {fmt(h1)} zirvəsi qırılmadıqca davam edir."
+    else:
+        detail += "İstiqamət yoxdur: son zirvənin və ya dibin qırılması istiqaməti göstərəcək."
+    return note, detail
+
+
 SR_LOOKBACK = 300
 
 
@@ -101,16 +188,28 @@ def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnaly
     if np.isfinite(e200):
         parts.append(_sign(e50 - e200))
     stack = float(np.mean(parts))
-    sig.append(Signal("EMA 20/50/200", "trend", stack,
-                      "EMA-lar yüksəliş sırasında" if stack >= 0.99 else
-                      "EMA-lar eniş sırasında" if stack <= -0.99 else "EMA-lar qarışıq"))
+    sig.append(Signal("EMA 20/50/200", "trend", stack, *_ema_text(c, e20, e50, e200)))
     if np.isfinite(e200):
         v = _sign(c - e200)
-        sig.append(Signal("EMA200", "trend", v, "qiymət EMA200-dən yuxarı" if v > 0 else "qiymət EMA200-dən aşağı"))
+        gap = abs(c - e200)
+        sig.append(Signal(
+            "EMA200", "trend", v, f"qiymət EMA200-dən {fmt(gap)} ({100 * gap / c:.1f}%) {_side(v)}",
+            "EMA200 uzun müddətli trendin sərhədidir: qiymət onun "
+            + ("üstündədir, uzun müddətli üstünlük alıcılardadır." if v > 0 else
+               "altındadır, uzun müddətli üstünlük satıcılardadır.")))
 
     stt = ind.supertrend(df)
     st_dir = _last(stt["dir"])
-    sig.append(Signal("Supertrend", "trend", st_dir, "Supertrend yüksəliş" if st_dir > 0 else "Supertrend eniş"))
+    st_line = _last(stt["line"])
+    if st_dir > 0:
+        st_note = f"yüksəliş: xətt {fmt(st_line)}, qiymətdən {fmt(c - st_line)} aşağıda"
+        st_detail = ("Bağlanış xəttin altına düşsə, Supertrend enişə dönər. "
+                     "Xətt yüksəliş trendində dinamik dəstək və alışlar üçün stop yeridir.")
+    else:
+        st_note = f"eniş: xətt {fmt(st_line)}, qiymətdən {fmt(st_line - c)} yuxarıda"
+        st_detail = ("Bağlanış xəttin üstünə çıxsa, Supertrend yüksəlişə dönər. "
+                     "Xətt eniş trendində dinamik müqavimət və satışlar üçün stop yeridir.")
+    sig.append(Signal("Supertrend", "trend", st_dir, st_note, st_detail))
 
     ich = ind.ichimoku(df)
     sa, sb = _last(ich["span_a"]), _last(ich["span_b"])
@@ -121,71 +220,119 @@ def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnaly
         tk_kj = 0.5 * _sign(tk - kj)
         v = _clip(0.7 * cloud + 0.6 * tk_kj)
         where = "buluddan yuxarı" if cloud > 0 else "buluddan aşağı" if cloud < 0 else "bulud daxilində"
-        sig.append(Signal("Ichimoku", "trend", v, f"qiymət {where}"))
+        meaning = ("yüksəliş trendi; bulud indi dəstək zonasıdır" if cloud > 0 else
+                   "eniş trendi; bulud indi müqavimət zonasıdır" if cloud < 0 else
+                   "qərarsız zona; buluddan hansı tərəfə çıxış olsa, istiqamət ora olar")
+        tk_txt = ("Tenkan Kijun-dan yuxarıdır: qısa müddətli impuls yuxarı." if tk > kj else
+                  "Tenkan Kijun-dan aşağıdır: qısa müddətli impuls aşağı." if tk < kj else "Tenkan Kijun-a bərabərdir.")
+        sig.append(Signal("Ichimoku", "trend", v, f"qiymət {where} (bulud {fmt(bot)}–{fmt(top)})",
+                          f"Qiymət {where}: {meaning}. {tk_txt}"))
 
     dmi = ind.adx(df)
     adx_v, pdi, mdi = _last(dmi["adx"]), _last(dmi["plus_di"]), _last(dmi["minus_di"])
     if np.isfinite(adx_v):
+        di = f"+DI {pdi:.0f}, −DI {mdi:.0f}"
         if adx_v >= 20:
             v = _sign(pdi - mdi) * _clip(0.5 + (adx_v - 20) / 20, 0, 1)
-            note = f"ADX {adx_v:.0f}: trend güclü, {'+DI' if pdi > mdi else '-DI'} üstündür"
+            note = f"ADX {adx_v:.0f}: trend {'güclü' if adx_v >= 25 else 'var'}, {'+DI' if pdi > mdi else '−DI'} üstündür ({di})"
+            detail = ("ADX trendin istiqamətini yox, gücünü ölçür: 20-dən yuxarı trend var, 25-dən yuxarı güclüdür. "
+                      + ("+DI üstündür: hərəkəti alıcılar idarə edir." if pdi > mdi else
+                         "−DI üstündür: hərəkəti satıcılar idarə edir."))
         else:
             v = 0.0
-            note = f"ADX {adx_v:.0f}: zəif trend / yan bazar"
-        sig.append(Signal("ADX/DMI", "trend", v, note))
+            note = f"ADX {adx_v:.0f}: zəif trend, yan bazar ({di})"
+            detail = ("ADX 20-dən aşağıdır: bazar yan gedir, trend indikatorlarının (EMA, Supertrend) siqnalları "
+                      "tez-tez yalançı olur. Bu siqnal bala təsir etmir.")
+        sig.append(Signal("ADX/DMI", "trend", v, note, detail))
 
     # ---------- Momentum ----------
     r = ind.rsi(close)
     rsi_v = _last(r)
-    sig.append(Signal("RSI(14)", "momentum", _clip((rsi_v - 50) / 20), f"RSI {rsi_v:.0f}"))
+    if rsi_v >= 70 or rsi_v <= 30:
+        rsi_detail = ("Qiymət qısa müddətdə çox " + ("qalxıb" if rsi_v >= 70 else "düşüb")
+                      + ": trend davam edə bilər, amma bu zonada geri dönmə riski yüksəkdir və yeni "
+                      + ("alış" if rsi_v >= 70 else "satış") + " riskli girişdir.")
+    else:
+        rsi_detail = ("50-dən yuxarı impuls alıcıların, aşağı satıcıların tərəfindədir; "
+                      "70-dən yuxarı və 30-dan aşağı zonalarda geri dönmə riski artır.")
+    sig.append(Signal("RSI(14)", "momentum", _clip((rsi_v - 50) / 20), f"RSI {rsi_v:.0f}: {_rsi_zone(rsi_v)}",
+                      rsi_detail))
 
     m = ind.macd(close)
     h_now, h_prev = _last(m["hist"]), float(m["hist"].iloc[-2])
     v = 0.5 * _sign(h_now) + 0.5 * _sign(h_now - h_prev)
+    stronger = (h_now - h_prev) * _sign(h_now) > 0
+    up_side = h_now > 0
+    macd_detail = (f"MACD xətti siqnal xəttindən {'yuxarıdır' if up_side else 'aşağıdır'} və fərq "
+                   + ("artır: " if stronger else "azalır: ")
+                   + ("yüksəliş" if up_side else "eniş") + " impulsu "
+                   + ("güclənir." if stronger else "zəifləyir, xətlərin kəsişməsi yaxınlaşa bilər."))
     sig.append(Signal("MACD", "momentum", v,
-                      f"histoqram {'müsbət' if h_now > 0 else 'mənfi'}, {'güclənir' if (h_now - h_prev) * _sign(h_now) > 0 else 'zəifləyir'}"))
+                      f"histoqram {'müsbət' if up_side else 'mənfi'}, {'güclənir' if stronger else 'zəifləyir'}",
+                      macd_detail))
 
     srsi = ind.stoch_rsi(close)
     k, d = _last(srsi["k"]), _last(srsi["d"])
     if np.isfinite(k) and np.isfinite(d):
+        kd = f"K={k:.0f}, D={d:.0f}"
         if k < 20 and k > d:
-            v, note = 1.0, "Stoch RSI həddən artıq satışdan yuxarı kəsişmə"
+            v, note = 1.0, f"{kd}: həddən artıq satış zonasında yuxarı kəsişmə"
+            detail = "K xətti 20-dən aşağıda D-ni yuxarı kəsib: qısa müddətli dönüş yuxarı ola bilər."
         elif k > 80 and k < d:
-            v, note = -1.0, "Stoch RSI həddən artıq alışdan aşağı kəsişmə"
+            v, note = -1.0, f"{kd}: həddən artıq alış zonasında aşağı kəsişmə"
+            detail = "K xətti 80-dən yuxarıda D-ni aşağı kəsib: qısa müddətli dönüş aşağı ola bilər."
         else:
-            v, note = 0.5 * _sign(k - d), f"Stoch RSI K={k:.0f} D={d:.0f}"
-        sig.append(Signal("Stoch RSI", "momentum", v, note))
+            zone = "həddən artıq alış zonası" if k > 80 else "həddən artıq satış zonası" if k < 20 else "orta zona"
+            v, note = 0.5 * _sign(k - d), f"{kd}: {zone}, K D-dən {_side(k - d)}"
+            detail = ("K D-dən " + ("yuxarıdır: qısa müddətli impuls yuxarı. " if k > d else
+                                    "aşağıdır: qısa müddətli impuls aşağı. " if k < d else "fərqlənmir. ")
+                      + "20-dən aşağı və 80-dən yuxarı zonalardakı kəsişmələr daha önəmlidir.")
+        sig.append(Signal("Stoch RSI", "momentum", v, note,
+                          detail + " Ən həssas osilatordur, tək başına az etibarlıdır."))
 
     # ---------- Struktur ----------
     k_sw = 2 if tf in ("D1", "W1", "MN") else 3
     swings = st.find_swings(df, k_sw)
     ms = st.market_structure(df, swings)
-    ms_note = f"struktur {ms['pattern']}" + (f", BOS {ms['bos']}" if ms["bos"] else "")
-    sig.append(Signal("Bazar strukturu", "structure", ms["score"], ms_note))
+    sig.append(Signal("Bazar strukturu", "structure", ms["score"], *_structure_text(ms)))
 
     dc = ind.donchian(df)
     up, lo = _last(dc["upper"]), _last(dc["lower"])
     if np.isfinite(up) and np.isfinite(lo) and up > lo:
         if c > up:
-            v, note = 1.0, "20 barlıq maksimum qırıldı"
+            v, note = 1.0, f"20 barlıq maksimum ({fmt(up)}) qırıldı"
+            detail = "Qiymət son 20 barın ən yüksək səviyyəsindən yuxarı bağlanıb: yeni yüksəliş hərəkəti başlaya bilər."
         elif c < lo:
-            v, note = -1.0, "20 barlıq minimum qırıldı"
+            v, note = -1.0, f"20 barlıq minimum ({fmt(lo)}) qırıldı"
+            detail = "Qiymət son 20 barın ən aşağı səviyyəsindən aşağı bağlanıb: yeni eniş hərəkəti başlaya bilər."
         else:
             pos = (c - lo) / (up - lo)
-            v, note = _clip(2 * (pos - 0.5)) * 0.5, f"Donchian kanalında {pos:.0%}"
-        sig.append(Signal("Donchian(20)", "structure", v, note))
+            v, note = _clip(2 * (pos - 0.5)) * 0.5, f"son 20 barın aralığının {pos:.0%}-ində ({fmt(lo)}–{fmt(up)})"
+            detail = ("0% son 20 barın minimumu, 100% maksimumudur. Qiymət aralığın "
+                      + ("yuxarı yarısındadır: alıcılar üstündür." if pos > 0.5 else
+                         "aşağı yarısındadır: satıcılar üstündür." if pos < 0.5 else "ortasındadır.")
+                      + " Sərhədin qırılması yeni hərəkətin başlanğıcı ola bilər.")
+        sig.append(Signal("Donchian(20)", "structure", v, note, detail))
 
     div = st.rsi_divergence(df, r, swings)
     if div["type"]:
-        sig.append(Signal("RSI divergensiya", "structure", div["score"],
-                          "bullish divergensiya" if div["type"] == "bullish" else "bearish divergensiya"))
+        if div["type"] == "bullish":
+            sig.append(Signal("RSI divergensiya", "structure", div["score"],
+                              "bullish: qiymət daha aşağı dib, RSI daha yüksək dib",
+                              "Qiymət yeni dib edib, amma RSI etməyib: satış təzyiqi zəifləyir, yuxarı dönüş ehtimalı artır."))
+        else:
+            sig.append(Signal("RSI divergensiya", "structure", div["score"],
+                              "bearish: qiymət daha yüksək zirvə, RSI daha aşağı zirvə",
+                              "Qiymət yeni zirvə edib, amma RSI etməyib: alış təzyiqi zəifləyir, aşağı dönüş ehtimalı artır."))
 
     # ---------- Bal ----------
     score = 0.0
+    parts = {}
     for cat, w in CATEGORY_WEIGHTS.items():
         vals = [s.value for s in sig if s.category == cat]
         if vals:
             score += w * float(np.mean(vals))
+            parts[cat] = round(100 * w * float(np.mean(vals)), 1)
     score = round(100 * score, 1)
 
     # ---------- Volatillik və kontekst ----------
@@ -218,6 +365,7 @@ def analyze_tf(df: pd.DataFrame, tf: str, price: float | None = None) -> TFAnaly
         label=label_for(score),
         close=c,
         signals=sig,
+        parts=parts,
         metrics={
             "rsi": round(rsi_v, 1),
             "adx": round(adx_v, 1) if np.isfinite(adx_v) else None,

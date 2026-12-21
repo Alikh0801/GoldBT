@@ -100,6 +100,10 @@ def test_build_site_writes_valid_json(tmp_path):
     assert [t["tf"] for t in data["timeframes"]] == list(cfg.timeframes)
     assert data["setup_rules"]["by_horizon"]["intraday"]["min_atr_rank"] == 0.3
     assert all("atr_rank" in t["metrics"] for t in data["timeframes"] if t["ok"])
+    ok = [t for t in data["timeframes"] if t["ok"]]
+    # Sayt siqnalları qrup-qrup göstərir: töhfələr, çəkilər və hər siqnalın izahı.
+    assert all(set(t["parts"]) <= set(t["weights"]) and t["signals"][0]["detail"] for t in ok)
+    assert all({"prev_high", "prev_low"} <= set(t["structure"]) for t in ok)
     assert data["commentary"]["text"] == "şərh"
     # İzləyici üslubun öz filtrlərini (məs. trend TF-i) oxuyur.
     assert data["setup_rules"]["by_horizon"] == (cfg.setup.get("by_horizon") or {})

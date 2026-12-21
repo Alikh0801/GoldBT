@@ -80,6 +80,8 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
 - **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti, hazırkı nəticə və marja (hesab 1:300) hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
 - **Keçmiş data yoxlaması:** botun texniki balı və ideya qaydaları keçmiş data üzərində yoxlanılır (həftədə bir). Hər TF üçün "bal sonrakı hərəkəti göstərirmi?" cavabı və hər üslub üçün ideyaların keçmiş nəticəsi.
 - Bütün taymfreymlərin cədvəli; sətrə basanda həmin TF-in siqnalları, səviyyələri və konteksti açılır.
+  - **Siqnallar** üç qrupda göstərilir: trend, momentum, struktur. Hər qrupun bala töhfəsi yazılır, bal onların cəmidir. Hər siqnalın altında iki sətir var: nə görünür (rəqəmlərlə) və bunun nə demək olduğu. Məsələn, EMA-lar qarışıq olanda hansı müddətin (qısa, orta, uzun) hansı istiqamətdə olduğu və bunun geri çəkilmə, yoxsa trend dönüşü ola biləcəyi yazılır.
+  - **Kontekst:** qiymətin EMA 20/50/200, Supertrend və son zirvə/dibə görə yeri (məsafə ilə), volatillik (ATR və Bollinger eni, şkala ilə: sakit, normal, hərəkətli) və son dalğa üzrə Fibonacci geri çəkilməsi.
 - Ticarət ideyaları, fundamental amillər, xəbər təqvimi (ABŞ), son başlıqlar, pivotlar.
 - Son 2 həftənin bal tarixçəsi. Claude şərhi bölməsi yalnız açar varsa görünür və hər analizdə yenilənir; açar yoxdursa gizlidir.
 

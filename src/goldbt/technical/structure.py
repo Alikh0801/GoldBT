@@ -35,12 +35,14 @@ def market_structure(df: pd.DataFrame, swings: list[Swing]) -> dict:
     """HH/HL (yüksəliş), LH/LL (eniş) və son struktur qırılması (BOS)."""
     sh = [s for s in swings if s.kind == "H"]
     sl = [s for s in swings if s.kind == "L"]
-    result = {"pattern": "naməlum", "score": 0.0, "bos": None, "last_high": None, "last_low": None}
+    result = {"pattern": "naməlum", "score": 0.0, "bos": None, "last_high": None, "last_low": None,
+              "prev_high": None, "prev_low": None}
     if len(sh) < 2 or len(sl) < 2:
         return result
     hh = sh[-1].price > sh[-2].price
     hl = sl[-1].price > sl[-2].price
     result["last_high"], result["last_low"] = sh[-1].price, sl[-1].price
+    result["prev_high"], result["prev_low"] = sh[-2].price, sl[-2].price
     if hh and hl:
         result.update(pattern="HH/HL", score=1.0)
     elif not hh and not hl:

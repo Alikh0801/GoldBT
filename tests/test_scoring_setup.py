@@ -172,3 +172,28 @@ def test_quiet_market_blocks_only_styles_with_rule():
         assert ("intraday" not in keys) == blocked
         assert "scalp" in keys  # qaydası olmayan üslublara təsir etmir
     assert not is_quiet(results["H1"], {})
+
+
+def test_signals_explain_themselves(uptrend, downtrend):
+    for df in (uptrend, downtrend):
+        r = analyze_tf(df, "H1")
+        assert all(s.note and s.detail for s in r.signals)
+        # bal = qrupların töhfələrinin cəmi (yuvarlaqlaşdırma fərqi ilə)
+        assert set(r.parts) == {"trend", "momentum", "structure"}
+        assert abs(sum(r.parts.values()) - r.score) <= 0.2
+        assert r.structure["prev_high"] is not None and r.structure["prev_low"] is not None
+    up = {s.name: s for s in analyze_tf(uptrend, "H1").signals}
+    assert up["EMA 20/50/200"].note.startswith("yüksəliş sırası")
+    assert "EMA200-dən" in up["EMA200"].note and "%" in up["EMA200"].note
+
+
+def test_mixed_ema_says_which_horizon_disagrees():
+    from goldbt.technical.scoring import _ema_text
+
+    note, detail = _ema_text(99, 100, 98, 95)  # yüksəliş trendində qiymət EMA20-nin altına düşüb
+    assert note == "qarışıq: qiymət < EMA20, EMA20 > EMA50, EMA50 > EMA200"
+    assert "qısa müddət aşağı" in detail.lower() and "geri çəkilmə" in detail
+    note, detail = _ema_text(101, 100, 99, 105)  # qısa+orta yuxarı, uzun aşağı
+    assert "uzun müddətli eniş trendinə qarşıdır" in detail
+    note, detail = _ema_text(99, 100, 98, float("nan"))
+    assert note == "qarışıq: qiymət < EMA20, EMA20 > EMA50" and "trend aydın deyil" in detail

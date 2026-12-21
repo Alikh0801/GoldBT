@@ -1327,8 +1327,7 @@
 
     const signals = h("div", {},
       h("h3", {}, `${S.tf} siqnalları: ${t.label} ${signed(t.score)}`),
-      h("ul", { class: "signals" }, t.signals.map((s) =>
-        h("li", {}, h("span", { class: "sig__name" }, s.name), h("span", { class: "sig__note" }, s.note), mini(s.value)))),
+      signalGroups(t),
       h("p", { class: "note" }, `Son bağlanmış bar: ${when(t.bar_time)}`));
 
     const res = [...(t.levels.resistance || [])].sort((a, b) => b.price - a.price);
@@ -1342,27 +1341,126 @@
         sup.map((lv) => lvl(lv, "lvl-s", "Dəstək"))),
       h("p", { class: "note" }, "Rəqəmin yanındakı say: zonaya neçə swing toxunub."));
 
-    const st = t.structure || {};
-    const fib = t.fib;
-    const facts = [
-      ["Struktur", st.pattern + (st.bos ? `, BOS ${st.bos}` : "")],
-      ["Son zirvə / dib", `${px(st.last_high)} / ${px(st.last_low)}`],
-      ["EMA 20 / 50", `${px(m.ema20)} / ${px(m.ema50)}`],
-      ["EMA 200", px(m.ema200)],
-      ["Supertrend", px(m.supertrend)],
-      ["ATR", `${px(m.atr)} (${isNum(m.atr_pct) ? m.atr_pct.toFixed(2) : "—"}%)`],
-      ["Bollinger eni", isNum(m.bb_width_pctile) ? `son 100 barın ${pct(m.bb_width_pctile)}-i` : "—"],
-    ];
-    if (fib) {
-      facts.push(["Fibonacci", `${fib.direction}, geri çəkilmə ${pct(fib.depth)}`]);
-      facts.push(["38.2 / 50 / 61.8", `${px(fib.levels["0.382"])} / ${px(fib.levels["0.500"])} / ${px(fib.levels["0.618"])}`]);
-    }
-    const context = h("div", {},
-      h("h3", {}, "Kontekst"),
-      h("dl", { class: "facts" }, facts.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
-      t.warnings.length ? h("ul", { class: "warnings" }, t.warnings.map((w) => h("li", {}, w))) : null);
+    fill(box, signals, levels, contextPanel(t));
+  }
 
-    fill(box, signals, levels, context);
+  // Siqnallar qrup-qrup: bal = trend + momentum + struktur töhfələrinin cəmi.
+  const SIG_GROUPS = [["trend", "Trend"], ["momentum", "Momentum"], ["structure", "Struktur"]];
+  function sigRow(s) {
+    return h("li", {},
+      h("span", { class: "sig__name" }, s.name), mini(s.value),
+      h("span", { class: "sig__note" }, s.note),
+      s.detail ? h("span", { class: "sig__detail" }, s.detail) : null);
+  }
+  function signalGroups(t) {
+    const parts = t.parts || {}, weights = t.weights || {};
+    if (!Object.keys(parts).length) return h("ul", { class: "signals" }, t.signals.map(sigRow));
+    const groups = SIG_GROUPS.filter(([k]) => isNum(parts[k])).map(([k, name]) => {
+      const w = weights[k], pts = parts[k];
+      return h("section", { class: "sig-group" },
+        h("div", { class: "sig-group__head" },
+          h("span", { class: "sig-group__name" }, name),
+          h("span", { class: "sig-group__pts" },
+            h("b", { class: tone(isNum(w) && w ? pts / w : pts) }, signed(pts)),
+            isNum(w) ? h("small", {}, ` / ±${Math.round(w * 100)}`) : null)),
+        h("ul", { class: "signals" }, t.signals.filter((x) => x.category === k).map(sigRow)));
+    });
+    const sum = SIG_GROUPS.filter(([k]) => isNum(parts[k]))
+      .map(([k, name]) => `${name.toLowerCase()} ${signed(parts[k])}`).join(", ");
+    return h("div", {},
+      h("p", { class: "sig-sum" }, `Bal üç qrupun töhfələrinin cəmidir: ${sum}. `
+        + "Qrup başlığında sağdakı ± qrupun verə biləcəyi ən böyük töhfədir."),
+      groups);
+  }
+
+  // ---------- kontekst: qiymətin yeri, volatillik, Fibonacci ----------
+  function gauge(p, lo, hi, extra) {
+    const x = Math.max(0, Math.min(100, p * 100));
+    return h("div", { class: "gauge", "aria-hidden": "true" },
+      h("div", { class: "gauge__track" }, extra || null, h("span", { class: "gauge__mark", style: `left:${x}%` })),
+      h("div", { class: "gauge__ends" }, h("span", {}, lo), h("span", {}, hi)));
+  }
+  function priceMap(t) {
+    const m = t.metrics || {}, st = t.structure || {}, price = S.latest.price;
+    const rows = [
+      ["Son zirvə", st.last_high], ["Son dib", st.last_low], ["EMA 20", m.ema20], ["EMA 50", m.ema50],
+      ["EMA 200", m.ema200], ["Supertrend", m.supertrend],
+    ].filter(([, v]) => isNum(v)).sort((a, b) => b[1] - a[1]);
+    const above = rows.filter(([, v]) => v > price), below = rows.filter(([, v]) => v <= price);
+    const row = ([name, v]) => h("li", {}, h("span", {}, name),
+      h("span", {}, px(v), h("span", { class: "ctx-dist" }, ` ${signed(v - price, DIGITS)}`)));
+    const emas = [["EMA 20", m.ema20], ["EMA 50", m.ema50], ["EMA 200", m.ema200]].filter(([, v]) => isNum(v));
+    const under = emas.filter(([, v]) => price < v).length;
+    const summary = !emas.length ? "" : under === emas.length
+      ? "Qiymət bütün EMA-lardan aşağıdadır: üstünlük satıcılardadır."
+      : under === 0 ? "Qiymət bütün EMA-lardan yuxarıdadır: üstünlük alıcılardadır."
+        : `Qiymət ${emas.filter(([, v]) => price >= v).map(([n]) => n).join(" və ")}-dən yuxarı, `
+          + `${emas.filter(([, v]) => price < v).map(([n]) => n).join(" və ")}-dən aşağıdadır: trend qarışıqdır.`;
+    return h("div", { class: "ctx" },
+      h("h4", {}, "Qiymət və əsas xətlər"),
+      summary ? h("p", { class: "ctx-lead" }, summary) : null,
+      h("ul", { class: "ladder ladder--ctx" },
+        above.map(row),
+        h("li", { class: "is-price" }, h("span", {}, "Cari qiymət"), h("span", {}, px(price))),
+        below.map(row)),
+      h("p", { class: "note" }, "Qiymətin üstündəki xətlər müqavimət, altındakılar dəstək rolunu oynaya bilər. "
+        + "Sağdakı rəqəm cari qiymətdən məsafədir."));
+  }
+  function volatility(t) {
+    const m = t.metrics || {};
+    const rank = m.atr_rank, bw = m.bb_width_pctile;
+    const rankTxt = !isNum(rank) ? null
+      : rank <= 0.25 ? "sakit: hərəkət son dövrün ən aşağı hissəsindədir"
+        : rank >= 0.75 ? "hərəkətli: şamlar son dövrə görə böyükdür" : "normal";
+    const bwTxt = !isNum(bw) ? null
+      : bw <= 0.2 ? "çox dar: bazar sıxılıb, güclü hərəkət gözlənilə bilər"
+        : bw >= 0.8 ? "geniş: güclü hərəkət gedir" : "normal";
+    return h("div", { class: "ctx" },
+      h("h4", {}, "Volatillik"),
+      h("div", { class: "ctx-item" },
+        h("div", { class: "ctx-item__head" }, h("span", {}, "ATR, orta şam hərəkəti"),
+          h("b", {}, `${px(m.atr)}`, h("small", {}, ` ${isNum(m.atr_pct) ? m.atr_pct.toFixed(2) + "%" : ""}`))),
+        isNum(rank) ? [gauge(rank, "sakit", "hərəkətli"),
+          h("p", { class: "ctx-text" }, `Son 500 şamın ${pct(rank)}-indən böyükdür: ${rankTxt}.`)] : null,
+        h("p", { class: "ctx-text" }, `Bu TF-də bir şam orta hesabla ${px(m.atr)} hərəkət edir. İdeyalarda stop məsafəsi ATR ilə ölçülür.`)),
+      isNum(bw) ? h("div", { class: "ctx-item" },
+        h("div", { class: "ctx-item__head" }, h("span", {}, "Bollinger eni"), h("b", {}, pct(bw))),
+        gauge(bw, "dar", "geniş"),
+        h("p", { class: "ctx-text" }, `Son 100 barın ${pct(bw)}-indən genişdir: ${bwTxt}.`)) : null);
+  }
+  function fibPanel(t) {
+    const f = t.fib;
+    if (!f || !isNum(f.depth)) return null;
+    const up = f.direction === "yüksəliş dalğası";
+    const from = up ? f.swing_low : f.swing_high, to = up ? f.swing_high : f.swing_low;
+    const move = up ? "geri çəkilib (enib)" : "geri qalxıb";
+    const d = f.depth;
+    const text = d < 0 ? `Qiymət dalğanın ucunu keçib: yeni ${up ? "zirvə" : "dib"} yaranır, geri çəkilmə yoxdur.`
+      : d > 1 ? "Qiymət dalğanın başlanğıcını da keçib: dalğa tam geri alınıb."
+        : `Qiymət dalğanın ${pct(d)}-i qədər ${move}. `
+          + (d < 0.382 ? "Geri çəkilmə dayazdır: dalğanın istiqaməti güclüdür."
+            : d <= 0.618 ? "Qiymət adi geri çəkilmə zonasındadır: trend davam edəndə qiymət çox vaxt burada dönür."
+              : d <= 0.786 ? "Geri çəkilmə dərindir: dalğanın istiqaməti zəifləyir."
+                : "Geri çəkilmə çox dərindir: dalğa bitmiş ola bilər.");
+    const L = f.levels || {};
+    const ticks = [["0.382", "38.2"], ["0.500", "50"], ["0.618", "61.8"], ["0.786", "78.6"]];
+    const zone = [h("span", { class: "gauge__zone", style: "left:38.2%;width:23.6%" }),
+      ticks.map(([k]) => h("span", { class: "gauge__tick", style: `left:${parseFloat(k) * 100}%` }))];
+    return h("div", { class: "ctx" },
+      h("h4", {}, "Fibonacci, son dalğa"),
+      h("p", { class: "ctx-lead" }, `${up ? "Yüksəliş" : "Eniş"} dalğası: ${px(from)} → ${px(to)}`),
+      gauge(Math.max(0, Math.min(1, d)), `0% (${up ? "zirvə" : "dib"})`, `100% (${up ? "dib" : "zirvə"})`, zone),
+      h("p", { class: "ctx-text" }, text),
+      h("dl", { class: "fib-levels" }, ticks.filter(([k]) => isNum(L[k])).map(([k, n]) =>
+        h("div", { class: d >= parseFloat(k) - 0.06 && d <= parseFloat(k) + 0.06 ? "is-near" : null },
+          h("dt", {}, `${n}%`), h("dd", {}, px(L[k]))))),
+      h("p", { class: "note" }, "Kölgəli hissə 38.2–61.8% zonasıdır. 78.6%-dən dərin geri çəkilmə dalğanın bitdiyini göstərə bilər."));
+  }
+  function contextPanel(t) {
+    return h("div", {},
+      h("h3", {}, "Kontekst"),
+      priceMap(t), volatility(t), fibPanel(t),
+      t.warnings.length ? h("ul", { class: "warnings" }, t.warnings.map((w) => h("li", {}, w))) : null);
   }
 
   // ---------- ideyalar ----------

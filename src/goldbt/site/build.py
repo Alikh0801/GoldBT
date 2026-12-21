@@ -18,6 +18,7 @@ from goldbt.data.candles import TF_PERIOD, merge_weekend_daily, resample_ohlc
 from goldbt.instrument import px
 from goldbt.journal import MAX_HOURS, stats
 from goldbt.technical import indicators as ind
+from goldbt.technical.scoring import CATEGORY_WEIGHTS
 from goldbt.technical.setup import cooldown_blocks
 
 STATIC = Path(__file__).parent / "static"
@@ -148,8 +149,11 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
             "close": r.close,
             "bar_time": r.bar_time,
             "signals": r.signals,
+            "parts": r.parts,
+            "weights": CATEGORY_WEIGHTS,
             "metrics": r.metrics,
-            "structure": {k: r.structure.get(k) for k in ("pattern", "bos", "last_high", "last_low")},
+            "structure": {k: r.structure.get(k)
+                          for k in ("pattern", "bos", "last_high", "last_low", "prev_high", "prev_low")},
             "levels": r.levels,
             "fib": r.fib,
             "divergence": r.divergence,
