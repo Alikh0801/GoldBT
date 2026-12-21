@@ -36,6 +36,7 @@ class Context:
     new_setup_keys: set[str] = field(default_factory=set)
     paused: list[dict] = field(default_factory=list)   # stopdan sonra fasilədə olan ideyalar
     name: str = "XAUUSD"                                # alətin adı (mesajlar və qrafik üçün)
+    blend: tuple[float, float] | None = None            # bias-da texniki və fundamentalın faktiki payı
 
 
 def fetch_prices(cfg: Config, offline: bool, now: pd.Timestamp) -> dict[str, pd.DataFrame]:
@@ -51,8 +52,19 @@ def fetch_prices(cfg: Config, offline: bool, now: pd.Timestamp) -> dict[str, pd.
     return raw
 
 
+def blend_weights(cfg: Config, fund: FundamentalResult) -> tuple[float, float]:
+    """Texniki və fundamentalın bias-dakı çəkiləri. Fundamental data yarımçıqdırsa (coverage < 1),
+    onun çəkisi mənbələrin payına vurulur, qalan hissə texnikiyə keçir; bal yoxdursa bias yalnız texnikidir."""
+    if fund.score is None:
+        return cfg.blend_technical + cfg.blend_fundamental, 0.0
+    cov = 1.0 if fund.coverage is None else min(1.0, max(0.0, fund.coverage))
+    wf = cfg.blend_fundamental * cov
+    return cfg.blend_technical + cfg.blend_fundamental - wf, wf
+
+
 def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = False,
-                 fundamentals: bool = True, calendar_cache: dict | None = None) -> Context:
+                 fundamentals: bool = True, calendar_cache: dict | None = None,
+                 macro_cache: dict | None = None) -> Context:
     now = now or pd.Timestamp.now(tz="UTC")
     # Həftə sonu barları atılır: göstəricilər, son qiymət və "bazar açıqdır" yalnız ticarət saatlarına görədir.
     raw = drop_closed(fetch_prices(cfg, offline, now))
@@ -66,22 +78,21 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     tech = combine(results, cfg, frames)
 
     if fundamentals and not offline:
-        fund = analyze_fundamentals(now, calendar_cache=calendar_cache, inst=cfg.instrument)
+        fund = analyze_fundamentals(now, calendar_cache=calendar_cache, inst=cfg.instrument, macro_cache=macro_cache)
     else:
         fund = FundamentalResult(score=None, label="Data yoxdur", errors=["fundamental data bu keçiddə çəkilmədi"])
 
-    if fund.score is None:
-        bias = tech.score
-    else:
-        bias = cfg.blend_technical * tech.score + cfg.blend_fundamental * fund.score
+    wt, wf = blend_weights(cfg, fund)
+    bias = tech.score if fund.score is None else (wt * tech.score + wf * fund.score) / (wt + wf)
     bias = round(bias, 1)
 
-    setups = build_setups(results, tech, price, cfg, fund.score)
+    fund_weight = 1.0 if fund.coverage is None else min(1.0, max(0.0, fund.coverage))
+    setups = build_setups(results, tech, price, cfg, fund.score, fund_weight=fund_weight)
     first_interval = next(iter(raw))
     latest_bar = raw[first_interval].index[-1]
     market_open = bool(now - latest_bar <= pd.Timedelta(minutes=30))
     return Context(now, price, raw, frames, results, tech, fund, bias, label_for(bias), setups, market_open,
-                   name=cfg.instrument.name)
+                   name=cfg.instrument.name, blend=(round(wt / (wt + wf), 2), round(wf / (wt + wf), 2)))
 
 
 def ai_payload(ctx: Context) -> dict:
@@ -113,6 +124,8 @@ def ai_payload(ctx: Context) -> dict:
         "setups": [s.__dict__ for s in ctx.setups],
         "fundamental": {
             "score": ctx.fund.score,
+            "coverage": ctx.fund.coverage,
+            "note": ctx.fund.note,
             "components": [c.__dict__ for c in ctx.fund.components],
             "upcoming_usd_high_impact": ctx.fund.upcoming[:8],
             "recent_usd_high_impact": ctx.fund.recent[:6],

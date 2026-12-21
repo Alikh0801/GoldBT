@@ -45,6 +45,12 @@ Analiz yalnız qızıl (XAU/USD) üzərindədir. Ayarlar `config.yaml`-dadır, s
 
 **Ümumi bias** = 65% texniki + 35% fundamental (`config.yaml`-da dəyişdirilə bilər).
 
+**Mənbə cavab verməyəndə.** Fundamental bal yalnız alınan amillərdən hesablanır, ona görə bir mənbənin düşməsi balı şişirdə bilər. Məsələn, 21 dekabrda FRED 403 qaytardı və −50 "Güclü satış" yalnız COT-dan (çəki 10%) gəldi. Buna görə:
+- Hər uğurlu analizdə amillərin son dəyəri vəziyyətdə saxlanır. FRED cavab verməyəndə son 5 günün (COT üçün 10 günün) dəyərləri istifadə olunur. Saytda hansı amilin nə vaxt alındığı yazılır.
+- Amillərin çəki payı 50%-dən azdırsa, bal hesablanmır ("Data yarımçıqdır") və bias yalnız texnikidir.
+- Pay 50–99% olanda bal hesablanır, amma bias-da fundamentalın 35%-i bu paya vurulur. İdeyanın etibarlılığında fundamental razılığın təsiri də eyni nisbətdə azalır. Saytda "Texniki/Fundamental, …% pay" faktiki payı göstərir.
+- FRED-in ictimai CSV-si GitHub serverlərini bloklayırsa, pulsuz FRED API açarı ilə rəsmi API istifadə oluna bilər: aşağıda, "Quraşdırma", 5-ci addım.
+
 **AI şərhi:** Claude bütün rəqəmləri Azərbaycan dilində qısa şərhə çevirir: ümumi mənzərə, fundamental fon, texniki vəziyyət, ssenarilər və risklər.
 
 ## Sayt
@@ -233,6 +239,7 @@ Bazar bağlı olanda (həftəsonu) sayt son analizi "Bazar bağlıdır" qeydi il
    - `TELEGRAM_BOT_TOKEN` və `TELEGRAM_CHAT_ID` (istəyə bağlı, bildirişlər üçün)
    - `ANTHROPIC_API_KEY` (istəyə bağlı)
    - `GH_DISPATCH_TOKEN` və `ANALYZE_CODE` (saytdakı analiz düyməsi üçün, yuxarıda: "Analiz düyməsi")
+   - `FRED_API_KEY` (istəyə bağlı): [fredaccount.stlouisfed.org](https://fredaccount.stlouisfed.org) saytında pulsuz hesab açın → **API Keys → Request API Key**. Açar varsa makro data FRED-in rəsmi API-si ilə alınır, alınmasa ictimai CSV yoxlanılır. Açar loglara yazılmır; onu söhbətə və ya koda yazmayın, yalnız GitHub Secrets-ə əlavə edin.
 6. **Sınaq:** **Actions → XAUUSD analiz → Run workflow** (mode: `full`). 2–3 dəqiqəyə sayt açılmalı, Telegram-a qısa xülasə gəlməlidir. Xəta olarsa, həmin işin logunda və "Summary" bölməsində görünəcək.
 
 Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir. `VERCEL_TOKEN` yoxdursa, sayt yerləşdirilmir.
@@ -297,6 +304,8 @@ node --test tests/js/*.test.mjs                  # saytın server funksiyaların
 | "Çox sayda yanlış kod yazılıb" | Son 10 dəqiqədə çox yanlış kod yazılıb. 10 dəqiqə gözləyib düz kodu yazın. |
 | "Analiz xəta ilə bitdi" | GitHub → Actions → son "XAUUSD analiz" işinin logunda səbəb yazılır. |
 | Fundamental bölmədə "... alınmadı" | Mənbə müvəqqəti cavab vermir; bir az sonra analizi yeniləyin. |
+| "FRED: DFII10, … alınmadı" və logda `403 Client Error: Forbidden` | FRED-in ictimai CSV-si GitHub serverlərindən sorğunu rədd edir. Son 5 günün dəyərləri istifadə olunur ("Mənbə bu dəfə cavab vermədi: … son uğurlu dəyərlər istifadə olunur"). Uzun sürərsə, `FRED_API_KEY` secret-ini əlavə edin ("Quraşdırma", 5-ci addım). |
+| Fundamental bal yerində "Data yarımçıqdır" | Amillərin çəki payı 50%-dən azdır və yaxın tarixli nüsxə yoxdur. Bal şişirdilməsin deyə hesablanmır, bias yalnız texnikidir. Mənbə bərpa olunanda (və ya `FRED_API_KEY` əlavə olunanda) bal geri qayıdır. |
 | Xəbərlərin altında "Təqvim mənbəsi bu dəfə cavab vermədi; ... nüsxə göstərilir" | ForexFactory təqvimi sorğuya cavab vermədi (adətən 429, çox sorğu). Bu həftənin son alınmış nüsxəsi göstərilir; cədvəl düzgündür, yalnız yeni çıxmış faktiki rəqəmlər olmaya bilər. Bot təqvimi 50 dəqiqədə ən çox bir dəfə soruşur. |
 | Saytda "… datası yoxlamadan keçmədi" | Gələn fayl başqa alətə aiddir və ya qiymət qızılın aralığından (500–20000) kənardadır. Sayt onu göstərmir. Bir neçə dəqiqə sonra səhifəni yeniləyin; təkrarlansa, analizi yenidən başladın. |
 | Actions-da "XAUUSD analiz" görünmür | Workflow faylı default branch-də olmalıdır. Actions səhifəsində "I understand my workflows, go ahead and enable them" düyməsi çıxarsa, onu basın. |

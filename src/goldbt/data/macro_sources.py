@@ -1,9 +1,13 @@
-"""Fundamental data mənbələri (açar tələb etmir): FRED, CFTC COT, iqtisadi təqvim, xəbər başlıqları."""
+"""Fundamental data mənbələri: FRED, CFTC COT, iqtisadi təqvim, xəbər başlıqları.
+
+Açar tələb olunmur. FRED_API_KEY (GitHub Secrets) varsa FRED rəsmi API ilə oxunur, yoxdursa
+və ya API cavab vermirsə ictimai CSV ilə."""
 
 from __future__ import annotations
 
 import io
 import logging
+import os
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
@@ -39,8 +43,41 @@ def fetch_fred(series_id: str, start: str, session: requests.Session | None = No
     return out.dropna()
 
 
+FRED_API = "https://api.stlouisfed.org/fred/series/observations"
+
+
+def fetch_fred_api(series_id: str, start: str, key: str, session: requests.Session | None = None) -> pd.Series:
+    """FRED rəsmi API-si. Açar URL-in içində gedir, ona görə xəta mətnində URL göstərilmir."""
+    s = session or requests
+    try:
+        resp = s.get(FRED_API, params={"series_id": series_id, "observation_start": start,
+                                       "api_key": key, "file_type": "json"}, timeout=60)
+    except requests.RequestException as exc:
+        raise RuntimeError(f"FRED API: {type(exc).__name__}") from None
+    if resp.status_code != 200:
+        raise RuntimeError(f"FRED API: HTTP {resp.status_code}")
+    try:
+        obs = resp.json()["observations"]
+    except (ValueError, KeyError, TypeError):
+        raise RuntimeError("FRED API: cavab oxunmadı") from None
+    values = pd.to_numeric(pd.Series([o.get("value") for o in obs], dtype=object), errors="coerce")
+    out = pd.Series(values.to_numpy(dtype=float), index=pd.to_datetime([o.get("date") for o in obs]), name=series_id)
+    return out.dropna()
+
+
+def fred_key() -> str | None:
+    return (os.environ.get("FRED_API_KEY") or "").strip() or None
+
+
 def fetch_all_fred(start: str) -> dict[str, pd.Series]:
+    key = fred_key()
+
     def one(sid: str) -> tuple[str, pd.Series | None]:
+        if key:
+            try:
+                return sid, fetch_fred_api(sid, start, key)
+            except Exception as exc:
+                log.warning("FRED %s API ilə alınmadı (%s), ictimai CSV yoxlanılır", sid, exc)
         try:
             return sid, fetch_fred(sid, start)
         except Exception as exc:  # bir sıranın xətası bütün hesabatı dayandırmasın

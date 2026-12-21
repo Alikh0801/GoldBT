@@ -6,6 +6,8 @@
 #                         qiymət funksiyasına da yerləşdirmə zamanı ötürülür (brauzerə düşmür).
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID — bildirişlər üçün (istəyə bağlı)
 #   ANTHROPIC_API_KEY   — Claude şərhi üçün (istəyə bağlı)
+#   FRED_API_KEY        — FRED-in rəsmi API açarı (istəyə bağlı, pulsuz). İctimai CSV 403 qaytaranda
+#                         makro data bununla alınır. Açar loglara yazılmır.
 #   GH_DISPATCH_TOKEN, ANALYZE_CODE — saytdakı "Yeni analiz et" düyməsi üçün: bu repo üzrə
 #                         "Actions: Read and write" icazəli fine-grained token və düymənin kodu.
 #                         Hər ikisi yalnız saytın serverinə (api/analyze) ötürülür, brauzerə düşmür.
@@ -86,6 +88,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           MODE: ${{ inputs.mode || 'full' }}
           PAIR: ${{ inputs.pair || 'xauusd' }}
         run: python -m goldbt analyze --pair "$PAIR" --mode "$MODE"

@@ -39,11 +39,13 @@ class Setup:
         return self.direction == "ALIŞ"
 
 
-def _confidence(score: float, alignment: float, fund_score: float | None, long: bool) -> tuple[str, float]:
+def _confidence(score: float, alignment: float, fund_score: float | None, long: bool,
+                fund_weight: float = 1.0) -> tuple[str, float]:
+    """fund_weight: fundamental datanın tamlığı (0..1). Yarımçıq data razılığın/ziddiyyətin təsirini azaldır."""
     if fund_score is None or abs(fund_score) < 15:
         fund = 0.5
     else:
-        fund = 1.0 if (fund_score > 0) == long else 0.0
+        fund = 0.5 + ((1.0 if (fund_score > 0) == long else 0.0) - 0.5) * fund_weight
     value = 0.5 * min(1.0, abs(score) / 70) + 0.3 * alignment + 0.2 * fund
     label = "Yüksək" if value >= 0.7 else "Orta" if value >= 0.5 else "Aşağı"
     return label, round(value, 2)
@@ -111,6 +113,7 @@ def build_setups(
     price: float,
     cfg: Config,
     fund_score: float | None,
+    fund_weight: float = 1.0,
 ) -> list[Setup]:
     out: list[Setup] = []
     for h in mtf.horizons:
@@ -169,7 +172,7 @@ def build_setups(
         if fund_agrees is False:
             notes.append("fundamental fon əks istiqamətdədir")
 
-        conf, conf_v = _confidence(h.score, h.alignment, fund_score, long)
+        conf, conf_v = _confidence(h.score, h.alignment, fund_score, long, fund_weight)
         out.append(Setup(
             horizon_key=h.key, horizon_name=h.name, tf=h.setup_tf,
             direction="ALIŞ" if long else "SATIŞ",

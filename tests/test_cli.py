@@ -39,7 +39,7 @@ def test_decide_full_hour_once():
 
 
 def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
-    """Vəziyyətdəki təqvim nüsxəsi analizə ötürülür, yenisi vəziyyətə yazılır və saytda qeyd görünür."""
+    """Vəziyyətdəki təqvim və makro nüsxələri analizə ötürülür, yeniləri vəziyyətə yazılır, saytda qeyd görünür."""
     import json
 
     import goldbt.cli as cli
@@ -47,14 +47,18 @@ def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
     cfg = load_config()
     old = {"fetched_utc": "2026-12-14T07:20:00Z", "week": "2026-12-13", "events": []}
     new = {"fetched_utc": "2026-12-14T07:20:00Z", "week": "2026-12-13", "events": [{"title": "CPI m/m"}]}
+    macro_old = {"items": {}}
+    macro_new = {"items": {"vix": {"name": "VIX", "value": "16.0", "score": -0.17, "note": "x",
+                                   "fetched_utc": "2026-12-14T10:03:00Z"}}}
     state_path = tmp_path / "s.json"
-    state_path.write_text(json.dumps({"calendar": old}), encoding="utf-8")
+    state_path.write_text(json.dumps({"calendar": old, "macro": macro_old}), encoding="utf-8")
     seen = {}
 
-    def fake_run(cfg_, now=None, offline=False, fundamentals=True, calendar_cache=None):
-        seen["cache"] = calendar_cache
+    def fake_run(cfg_, now=None, offline=False, fundamentals=True, calendar_cache=None, macro_cache=None):
+        seen["cache"], seen["macro"] = calendar_cache, macro_cache
         ctx = run_analysis(cfg_, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True)
         ctx.fund.calendar_cache, ctx.fund.calendar_note = new, "nüsxə göstərilir"
+        ctx.fund.macro_cache = macro_new
         return ctx
 
     monkeypatch.setattr(cli, "run_analysis", fake_run)
@@ -63,8 +67,9 @@ def test_calendar_cache_passes_through_state(tmp_path, monkeypatch):
     rc = main(["analyze", "--mode", "print", "--no-ai", "--no-send",
                "--out", str(tmp_path / "out"), "--state", str(state_path)])
     assert rc == 0
-    assert seen["cache"] == old
-    assert json.loads(state_path.read_text(encoding="utf-8"))["calendar"] == new
+    assert seen["cache"] == old and seen["macro"] == macro_old
+    saved = json.loads(state_path.read_text(encoding="utf-8"))
+    assert saved["calendar"] == new and saved["macro"] == macro_new
     latest = json.loads((tmp_path / "out" / "site" / "data" / "xauusd" / "latest.json").read_text(encoding="utf-8"))
     assert latest["fundamental"]["calendar_note"] == "nüsxə göstərilir"
 

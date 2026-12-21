@@ -166,7 +166,9 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
         "site_url": site_url,
         "chart_tf": cfg.chart_tf,
         "bias": {"score": ctx.bias_score, "label": ctx.bias_label},
-        "blend": {"technical": cfg.blend_technical, "fundamental": cfg.blend_fundamental},
+        # Faktiki paylar: fundamental data yarımçıq olanda onun payı azalır (analysis.blend_weights).
+        "blend": dict(zip(("technical", "fundamental"),
+                          ctx.blend or (cfg.blend_technical, cfg.blend_fundamental))),
         "technical": {"score": ctx.tech.score, "label": ctx.tech.label, "alignment": ctx.tech.alignment},
         "horizons": ctx.tech.horizons,
         "timeframes": tfs,
@@ -187,6 +189,7 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
             "recent": fund.recent,
             "calendar_note": fund.calendar_note,
             "note": fund.note,
+            "coverage": fund.coverage,
             "errors": fund.errors,
         },
         "headlines": [h for h in fund.headlines if h.get("title")][:12],

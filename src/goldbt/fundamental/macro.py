@@ -40,8 +40,12 @@ class FundamentalResult:
     # Təqvimin son uğurlu nüsxəsi (vəziyyətdə saxlanır) və mənbə cavab verməyəndə saytdakı qeyd.
     calendar_cache: dict | None = None
     calendar_note: str | None = None
-    # Bal hesablanmayanda saytda izah (alət üçün fundamental model yoxdursa).
+    # Saytda izah: bal hesablanmayanda, data yarımçıq olanda və ya köhnə nüsxə istifadə olunanda.
     note: str | None = None
+    # Balda iştirak edən mənbələrin çəki payı (0..1); bias-da fundamentalın çəkisi buna vurulur.
+    coverage: float | None = None
+    # Komponentlərin son uğurlu dəyərləri (vəziyyətdə saxlanır).
+    macro_cache: dict | None = None
 
 
 def _clip(x: float, lo: float = -1.0, hi: float = 1.0) -> float:
@@ -208,17 +212,91 @@ def load_calendar(now: pd.Timestamp, cache: dict | None,
     return cal, calendar_to_cache(cal, now, countries), None
 
 
+# ---------- komponentlərin ehtiyat nüsxəsi ----------
+# FRED (və ya COT) bəzən sorğunu rədd edir (məs. 403). O zaman son uğurlu dəyərlər qısa müddət istifadə
+# olunur; nüsxə köhnədirsə komponent atılır və fundamentalın bias-dakı çəkisi mövcud mənbələrin payına
+# görə azalır. Bal azsaylı mənbədən (məs. yalnız COT-dan) şişirdilmir.
+MACRO_MAX_AGE = {"cot": pd.Timedelta(days=10)}  # COT həftəlikdir
+DEFAULT_MAX_AGE = pd.Timedelta(days=5)          # gündəlik sıralar: həftə sonu + bayram
+MIN_COVERAGE = 0.5
+SHORT_NAMES = {"real_yield": "real gəlirlik", "dollar": "dollar indeksi", "fed": "2 illik gəlirlik",
+               "breakeven": "inflyasiya gözləntisi", "vix": "VIX", "cot": "COT"}
+
+
+def _utc(ts: pd.Timestamp) -> str:
+    return ts.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _cached(cache: dict | None, key: str, now: pd.Timestamp) -> tuple[Component, pd.Timestamp] | None:
+    item = ((cache or {}).get("items") or {}).get(key) if isinstance(cache, dict) else None
+    if not isinstance(item, dict):
+        return None
+    try:
+        ts = pd.Timestamp(item["fetched_utc"])
+        comp = Component(key, str(item["name"]), str(item["value"]), float(item["score"]), str(item["note"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if ts.tzinfo is None or not np.isfinite(comp.score) or abs(comp.score) > 1:
+        return None
+    if not pd.Timedelta(0) <= now - ts <= MACRO_MAX_AGE.get(key, DEFAULT_MAX_AGE):
+        return None
+    return comp, ts
+
+
+def macro_to_cache(fresh: list[Component], now: pd.Timestamp, prev: dict | None) -> dict:
+    """Bu keçiddə alınan komponentlər yenilənir, alınmayanların köhnə dəyəri (vaxtı keçməyibsə) qalır."""
+    items = {k: dict(((prev or {}).get("items") or {})[k]) for k in WEIGHTS if _cached(prev, k, now)}
+    for c in fresh:
+        items[c.key] = {"name": c.name, "value": c.value, "score": c.score, "note": c.note, "fetched_utc": _utc(now)}
+    return {"items": items}
+
+
+def fill_from_cache(fresh: list[Component], cache: dict | None,
+                    now: pd.Timestamp) -> tuple[list[Component], list[tuple[str, pd.Timestamp]]]:
+    """Alınmayan komponentləri son uğurlu nüsxədən tamamlayır; hansıların köhnə olduğunu qaytarır."""
+    have = {c.key for c in fresh}
+    comps, stale = list(fresh), []
+    for key in WEIGHTS:
+        if key in have or not (hit := _cached(cache, key, now)):
+            continue
+        c, ts = hit
+        c.note = f"{c.note} (son dəyər {ts:%d.%m}-də alınıb)"
+        comps.append(c)
+        stale.append((key, ts))
+    order = list(WEIGHTS)
+    comps.sort(key=lambda c: order.index(c.key))
+    return comps, stale
+
+
+def coverage_of(comps: list[Component]) -> float:
+    return round(sum(WEIGHTS[c.key] for c in comps) / sum(WEIGHTS.values()), 2)
+
+
+def _missing(comps: list[Component]) -> str:
+    have = {c.key for c in comps}
+    return ", ".join(SHORT_NAMES[k] for k in WEIGHTS if k not in have)
+
+
+def _stale_note(stale: list[tuple[str, pd.Timestamp]]) -> str:
+    names = ", ".join(SHORT_NAMES[k] for k, _ in stale)
+    oldest = min(ts for _, ts in stale)
+    return (f"Mənbə bu dəfə cavab vermədi: {names} üçün son uğurlu dəyərlər istifadə olunur "
+            f"(ən köhnəsi {oldest:%d.%m %H:%M} UTC).")
+
+
 NO_MODEL_NOTE = ("{name} üçün fundamental bal hələ hesablanmır: bias yalnız texnikidir. "
                  "Yaxın yüksək təsirli xəbərlər və başlıqlar göstərilir.")
 
 
-def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True,
-                         calendar_cache: dict | None = None, inst: Instrument | None = None) -> FundamentalResult:
+def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True, calendar_cache: dict | None = None,
+                         inst: Instrument | None = None, macro_cache: dict | None = None) -> FundamentalResult:
     """inst.fundamentals: gold — FRED, COT, təqvim, xəbərlər və bal; calendar — yalnız təqvim və xəbərlər."""
     inst = inst or Instrument()
     countries = list(inst.calendar_countries)
     errors: list[str] = []
     comps: list[Component] = []
+    stale: list[tuple[str, pd.Timestamp]] = []
+    new_cache = None
     if inst.fundamentals == "gold":
         start = (now - pd.Timedelta(days=200)).strftime("%Y-%m-%d")
         fred = ms.fetch_all_fred(start)
@@ -234,6 +312,11 @@ def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True,
         except Exception as exc:
             log.warning("COT alınmadı: %s", exc)
             errors.append("COT alınmadı")
+
+        new_cache = macro_to_cache(comps, now, macro_cache)
+        comps, stale = fill_from_cache(comps, macro_cache, now)
+        for key, ts in stale:
+            log.warning("Fundamental: %s üçün %s nüsxəsi istifadə olunur", key, _utc(ts))
 
     cal_cache, cal_note = None, None
     try:
@@ -257,15 +340,33 @@ def analyze_fundamentals(now: pd.Timestamp, fetch_news: bool = True,
     if inst.fundamentals != "gold":
         res.label = "Hesablanmır"
         res.note = NO_MODEL_NOTE.format(name=inst.name)
+        res.coverage = None
+        return res
+    res.macro_cache = new_cache
+    if stale:
+        res.note = " ".join(filter(None, [_stale_note(stale), res.note]))
     return res
 
 
 def build_result(comps, upcoming, recent, risk, headlines, errors) -> FundamentalResult:
-    if comps:
+    """Bal mövcud komponentlərin çəkili ortasıdır; mənbələrin payı (coverage) MIN_COVERAGE-dən azdırsa
+    bal hesablanmır: bir-iki kiçik komponent bütün fundamental fon kimi göstərilməsin."""
+    coverage = coverage_of(comps)
+    note = None
+    if comps and coverage >= MIN_COVERAGE:
         w = np.array([WEIGHTS[c.key] for c in comps])
         s = np.array([c.score for c in comps])
         score = round(100 * float(np.sum(w * s) / np.sum(w)), 1)
         label = label_for(score)
+        if coverage < 1:
+            note = (f"Bal mənbələrin {coverage:.0%}-i ilə hesablanıb (çatışmır: {_missing(comps)}); "
+                    "bias-da fundamentalın çəkisi də bu nisbətdə azaldılıb.")
+    elif comps:
+        score, label = None, "Data yarımçıqdır"
+        note = (f"Fundamental bal hesablanmadı: mənbələrin yalnız {coverage:.0%}-i alındı "
+                f"(çatışmır: {_missing(comps)}). Bias bu dəfə yalnız texnikidir.")
     else:
         score, label = None, "Data yoxdur"
-    return FundamentalResult(score, label, comps, upcoming, recent, risk, headlines, errors)
+    res = FundamentalResult(score, label, comps, upcoming, recent, risk, headlines, errors, note=note)
+    res.coverage = coverage
+    return res

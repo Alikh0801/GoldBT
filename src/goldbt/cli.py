@@ -119,7 +119,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     if not args.offline:
         prev = restore_from_site(prev, cfg.site_url, pair)
     ctx = run_analysis(cfg, now=now, offline=args.offline, fundamentals=not args.no_fundamentals,
-                       calendar_cache=prev.get("calendar"))
+                       calendar_cache=prev.get("calendar"), macro_cache=prev.get("macro"))
 
     # ---------- ideya jurnalı ----------
     record = not args.offline and (ctx.market_open or args.mode == "full")
@@ -199,6 +199,8 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         state.update(market_open=ctx.market_open, commentary=commentary, history=history)
         if ctx.fund.calendar_cache:
             state["calendar"] = ctx.fund.calendar_cache
+        if ctx.fund.macro_cache is not None:
+            state["macro"] = ctx.fund.macro_cache
         if args.mode != "print":
             state["journal"] = journal
         # Bias və ideyalar yalnız bazar açıq olanda və ya tam keçiddə yenilənir.
