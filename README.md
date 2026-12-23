@@ -191,7 +191,7 @@ Hədd üçüncü araşdırma ilə seçilib: `--study entries` (Actions-da "study
 - **Swing və Mövqe:** filtr hər iki yarıda yaxşılaşdırıb, geriləmə azalıb. Mövqedə ideya azaldığı üçün cəmi nəticə də azalır (+55R → +35R).
 - **Intraday və Scalping:** orta nəticə dəyişmir (fərq xəta həddindədir). Burada filtr üstünlük vermir, yalnız səviyyənin lap yanında açılan ideyaları aradan götürür.
 - **Zonaya limit order və qırılan zonanın geri testi yoxlanılıb, tətbiq olunmayıb:** Swing-də +0.03 və −0.17, Mövqedə +0.03 və +0.02, Intraday-də +0.08 və +0.05, Scalping-də +0.01 və −0.11. Limit orderlərin 40–66%-i açılmır: qiymət zonaya qayıtmadan gedir.
-- **Ehtiyatla baxın:** çox qayda müqayisə olunub və ən yaxşısı seçilib, ona görə real nəticə cədvəldəkindən zəif ola bilər. Mövqedə yalnız D1 səviyyələri ilə fərq yox idi (+0.20), fərqi W1 səviyyələri yaradıb. Swing-in 2-ci yarısında filtrdən sonra cəmi 21 ideya var.
+- **Ehtiyatla baxın:** çox qayda müqayisə olunub və ən yaxşısı seçilib, ona görə real nəticə cədvəldəkindən zəif ola bilər. Mövqedə yalnız D1 səviyyələri ilə fərq yox idi (+0.20), fərqi W1 səviyyələri yaradıb. Mövqedə yaxşılaşma alışlardan gəlir (+0.23 → +0.59), satışlarda isə yoxdur (+0.14 → −0.10). Swing-in 2-ci yarısında filtrdən sonra cəmi 21 ideya var.
 
 #### Sessiya və volatillik filtrləri
 
