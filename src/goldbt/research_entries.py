@@ -38,8 +38,8 @@ from goldbt.technical.setup import build_setups, cooldown_blocks
 log = logging.getLogger(__name__)
 
 FINE_PAGES = {"1min": 36, "5min": 8}           # Scalping: ~4 ay M1, ~4.5 ay M5
-TRACK = {"scalp": "M1", "intraday": "M15", "swing": "H1"}
-HIGHER = {"M15": "H1", "H1": "H4", "H4": "D1"}  # böyük TF-in səviyyələri
+TRACK = {"scalp": "M1", "intraday": "M15", "swing": "H1", "position": "D1"}
+HIGHER = {"M15": "H1", "H1": "H4", "H4": "D1", "D1": "W1"}  # böyük TF-in səviyyələri
 VALID_BARS = 12                                 # limit ideya bu qədər giriş-TF barı gözləyir
 BREAK_BARS = 12                                 # geri test: zona son bu qədər barda qırılıb,
 HELD_BARS, HELD_SHARE = 20, 0.8                 # qırılmadan əvvəlki 20 barın ən azı 80%-i o biri tərəfdə bağlanıb,
@@ -62,16 +62,20 @@ class Rule:
     touches: int = 1              # zone/reject: zonanın ən az toxunuş sayı
     flipped: bool = False         # zone: yalnız bu yaxında qırılmış zona (geri test, bax: flipped)
     sl: float = 1.0               # zone: stop zonadan bu qədər ATR o tərəfdə
+    pad: float = 0.0              # price: qiymət qarşı səviyyəni keçib, amma ondan hələ bu qədər ATR uzaqlaşmayıbsa, o da sayılır
+    live: bool = False            # canlı kodun özü (config.yaml: setup.min_room_atr)
     fallback: bool = False        # price: qarşı səviyyə yaxındırsa ideyanı atmaq yox, zonadan limit
 
 
 RULES = [
-    Rule("indiki", "canlı botun indiki qaydası: giriş analiz anındakı qiymətdən"),
+    Rule("filtrsiz", "S/R nəzərə alınmır: giriş analiz anındakı qiymətdən (23 dek 2026-ya qədər canlı qayda)"),
+    Rule("config.yaml", "canlı botun kodu və hazırkı min_room_atr dəyərləri", live=True),
     Rule("F0.5", "qarşı səviyyə 0.5 ATR-dən yaxındırsa ideya yoxdur", room=0.5),
     Rule("F1", "qarşı səviyyə 1 ATR-dən yaxındırsa ideya yoxdur", room=1.0),
+    Rule("F1-zona", "F1 + qiymət qırılmış səviyyədən hələ 0.25 ATR uzaqlaşmayıbsa da ideya yoxdur", room=1.0, pad=0.25),
     Rule("F1.5", "qarşı səviyyə 1.5 ATR-dən yaxındırsa ideya yoxdur", room=1.5),
     Rule("F1-güclü", "F1, amma yalnız ən azı 2 toxunuşlu qarşı səviyyə sayılır", room=1.0, room_touches=2),
-    Rule("F1-böyük", "F1 + böyük TF-in (M15→H1, H1→H4, H4→D1) səviyyələri də sayılır", room=1.0, higher=True),
+    Rule("F1-böyük", "F1 + böyük TF-in (M15→H1, H1→H4, H4→D1, D1→W1) səviyyələri də sayılır", room=1.0, higher=True),
     Rule("Yaxın", "yalnız qiymət öz zonasına 0.5 ATR yaxındırsa (satış müqavimətin altında), cari qiymətdən", near=0.5),
     Rule("Zona", "ən yaxın öz zonasından limit (satış müqavimətdən, alış dəstəkdən), stop zonadan 1 ATR", entry="zone"),
     Rule("Zona-güclü", "Zona, ən azı 2 toxunuşlu", entry="zone", touches=2),
@@ -159,6 +163,10 @@ def apply_rule(rule: Rule, s, pt: Point, p: dict, mk: Market, max_hours: float) 
     zone = own_side(base, price, long, rule.touches)
     feat = {"opp": room(price), "own": np.inf if zone is None else abs(zone[0] - price) / atr}
     entry_kind = rule.entry
+    if rule.pad and zone is not None and feat["own"] < rule.pad:
+        past = mk.close[max(0, n - 1 - BREAK_BARS):n - 1]
+        if (past < zone[0]).any() if long else (past > zone[0]).any():
+            return None  # səviyyə indicə qırılıb, qiymət hələ zonanın içindədir (əsl müqavimət/dəstək buraya düşmür)
     if entry_kind == "price" and rule.room is not None and room(price) < rule.room:
         if not rule.fallback:
             return None
@@ -185,8 +193,12 @@ def apply_rule(rule: Rule, s, pt: Point, p: dict, mk: Market, max_hours: float) 
     return order(s, pt.t, level, level - sign * rule.sl * atr, p, max_hours, valid, feat)
 
 
-def bot_ideas(points: list[Point], cfg: Config, h: Horizon) -> list:
-    """Hər qərar nöqtəsində botun ideyası (bal, uyğunluq, üslub filtrləri) — bütün qaydalar üçün ortaq."""
+def bot_ideas(points: list[Point], cfg: Config, h: Horizon, live: bool = False) -> list:
+    """Hər qərar nöqtəsində botun ideyası (bal, uyğunluq, üslub filtrləri) — bütün qaydalar üçün ortaq.
+    live=False: qarşı səviyyə filtri (min_room_atr) söndürülür, onu buradakı qaydalar özləri tətbiq edir."""
+    if not live:
+        own = {**((cfg.setup.get("by_horizon") or {}).get(h.key) or {}), "min_room_atr": 0}
+        cfg = dataclasses.replace(cfg, setup={**cfg.setup, "by_horizon": {**(cfg.setup.get("by_horizon") or {}), h.key: own}})
     out = []
     for pt in points:
         hv = HorizonView(h.key, h.name, h.tfs, h.setup_tf, pt.score, label_for(pt.score), pt.alignment)
@@ -253,12 +265,12 @@ def study_horizon(rolls, frames, cfg: Config, h: Horizon, max_hours: float) -> d
     t0, t1 = points[0].t, points[-1].t
     split, months = t0 + (t1 - t0) / 2, (t1 - t0) / pd.Timedelta(days=30.44)
     p, mk = own_rules(cfg, h.key), Market.of(frames[h.setup_tf], h.setup_tf)
-    ideas = bot_ideas(points, cfg, h)
+    ideas, live = bot_ideas(points, cfg, h), bot_ideas(points, cfg, h, live=True)
     rows, base = [], []
     started = time.monotonic()
     for rule in RULES:
-        entries = run_rule(rule, points, ideas, p, mk, track, track_tf, max_hours)
-        if rule.code == "indiki":
+        entries = run_rule(rule, points, live if rule.live else ideas, p, mk, track, track_tf, max_hours)
+        if rule.code == "filtrsiz":
             base = entries
         rows.append({"code": rule.code, **score_entries(entries, split, months)})
     log.info("%s: %d qayda, %.0f san", h.name, len(rows), time.monotonic() - started)
@@ -275,10 +287,9 @@ def all_rolls(frames: dict[str, pd.DataFrame], window: int, warmup: int, workers
     """Bütün lazımi analizlər (research.build_rolls + Scalping), hissə-hissə paralel hesablanır.
     Hissələr yalnız hansı anların hesablandığını bölür: hər analiz yenə öz anına qədərki data ilə aparılır."""
     ends = {tf: bar_ends(df, tf) for tf, df in frames.items()}
-    start = frames["H1"].index[0] - pd.Timedelta(days=60)
     h1 = ends["H1"][max(MIN_BARS, min(warmup, len(ends["H1"]) // 3)) - 1:]
     at = {"H1": set(h1), "H4": set(ends["H4"]), "M15": set(h1), "M30": set(h1),
-          "D1": {e for e in ends["D1"] if e >= start}, "W1": {e for e in ends["W1"] if e >= start}}
+          **{tf: set(ends[tf]) for tf in ("D1", "W1", "MN")}}  # Mövqe: bütün gündəlik tarixçə
     if "M1" in frames and "M5" in frames:
         first = max(ends[tf][min(warmup, len(ends[tf]) - 1)] for tf in ("M1", "M5"))
         scalp = {e for e in ends["M15"] if e >= first}
@@ -357,7 +368,7 @@ def markdown_entries(res: dict) -> str:
                   f"{_f(r['long_net'])} | {_f(r['short_net'])} | {r['total']:+.1f} | {r['dd']:.1f} |" for r in h["rows"]]
         for key, title in (("opp", "Qarşı səviyyəyə məsafə (satışda aşağıdakı dəstək, alışda yuxarıdakı müqavimət)"),
                            ("own", "Öz zonasına məsafə (satışda yuxarıdakı müqavimət, alışda aşağıdakı dəstək)")):
-            lines += ["", f"İndiki qaydanın ideyaları. {title}:", "",
+            lines += ["", f"Filtrsiz qaydanın ideyaları. {title}:", "",
                       "| Məsafə | İdeya | TP1 | Birbaşa stop | Xalis R | ± | A: n / xalis | B: n / xalis |", "|" + "---|" * 8]
             lines += [f"| {b['value']} | {b['n']} | {pct(b['win'])} | {pct(b['sl_first'])} | {_f(b['net'])} | {_f(b['se']).lstrip('+')} | "
                       f"{b['n_a']} / {_f(b['net_a'])} | {b['n_b']} / {_f(b['net_b'])} |" for b in h[key]]

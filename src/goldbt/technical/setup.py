@@ -39,6 +39,29 @@ class Setup:
         return self.direction == "ALIŞ"
 
 
+@dataclass
+class Wait:
+    """Gözləmə: istiqamət var, amma qiymət qarşı səviyyənin yanındadır (satışda dəstəyin, alışda müqavimətin).
+    Bu ideya deyil: giriş, stop və hədəf verilmir, jurnala düşmür. Hansı halda ideya mümkün olacağını deyir."""
+    horizon_key: str
+    horizon_name: str
+    tf: str
+    direction: str            # "ALIŞ" / "SATIŞ"
+    level: float              # yaxındakı qarşı səviyyə
+    touches: int
+    gap: float                # qiymətdən həmin səviyyəyə məsafə (0: səviyyə hələ bağlanışla qırılmayıb)
+    min_gap: float            # tələb olunan məsafə (min_room_atr × ATR)
+    free_from: float          # qiymət bu səviyyəyə qayıtsa, qarşı səviyyəyə kifayət qədər yer olur
+    zone: float | None        # öz tərəfindəki ən yaxın zona (satışda müqavimət, alışda dəstək)
+    break_level: float        # giriş TF-in şamı bunun o tərəfində bağlansa, yol açılır
+    confidence: str
+    confidence_value: float
+
+    @property
+    def is_long(self) -> bool:
+        return self.direction == "ALIŞ"
+
+
 def _confidence(score: float, alignment: float, fund_score: float | None, long: bool,
                 fund_weight: float = 1.0) -> tuple[str, float]:
     """fund_weight: fundamental datanın tamlığı (0..1). Yarımçıq data razılığın/ziddiyyətin təsirini azaldır."""
@@ -107,6 +130,36 @@ def trend_agrees(results: dict[str, TFAnalysis], p: dict, long: bool) -> bool | 
     return sign * r.score >= lim
 
 
+def opposite_levels(tfa: TFAnalysis, price: float, long: bool) -> list[tuple[float, int]]:
+    """Qarşı səviyyələr, qiymətə yaxından uzağa: satışda aşağıdakı dəstəklər, alışda yuxarıdakı müqavimətlər.
+    Səviyyə yalnız giriş TF-in şamı onun o tərəfində BAĞLANANDA qırılmış sayılır: canlı qiymət şamın içində
+    səviyyəni keçibsə, o hələ qarşı səviyyədir."""
+    pool = [(float(lv["price"]), int(lv["touches"])) for side in ("support", "resistance") for lv in tfa.levels.get(side, [])]
+    closed = tfa.close if np.isfinite(tfa.close) else price
+    ref = min(price, closed) if long else max(price, closed)
+    return sorted((lv for lv in pool if (lv[0] > ref if long else lv[0] < ref)), key=lambda lv: lv[0], reverse=not long)
+
+
+def blocked_by_level(tfa: TFAnalysis, price: float, long: bool, atr: float, p: dict) -> dict | None:
+    """min_room_atr: qarşı səviyyə qiymətə bundan (ATR ilə) yaxındırsa ideya verilmir. None: yol açıqdır."""
+    need = float(p.get("min_room_atr") or 0) * atr
+    levels = opposite_levels(tfa, price, long)
+    if need <= 0 or not levels:
+        return None
+    level, touches = levels[0]
+    gap = max(0.0, level - price if long else price - level)
+    if gap >= need:
+        return None
+    # Qırılandan sonra da növbəti səviyyə yaxındırsa, yol yalnız ondan sonra açılır.
+    prices = [lv[0] for lv in levels]
+    break_level = next((a for a, b in zip(prices, prices[1:]) if abs(b - a) > need), prices[-1])
+    own = [lv["price"] for lv in tfa.levels.get("support" if long else "resistance", [])
+           if (lv["price"] < min(price, level) if long else lv["price"] > max(price, level))]
+    return {"level": px(level), "touches": touches, "gap": px(gap), "min_gap": px(need),
+            "free_from": px(level - need if long else level + need),
+            "zone": (max(own) if long else min(own)) if own else None, "break_level": px(break_level)}
+
+
 def build_setups(
     results: dict[str, TFAnalysis],
     mtf: MTFResult,
@@ -114,7 +167,9 @@ def build_setups(
     cfg: Config,
     fund_score: float | None,
     fund_weight: float = 1.0,
+    waiting: list[Wait] | None = None,
 ) -> list[Setup]:
+    """waiting verilibsə, qarşı səviyyəyə görə dayandırılan ideyalar ora yazılır (Wait)."""
     out: list[Setup] = []
     for h in mtf.horizons:
         p = horizon_params(cfg, h.key)
@@ -142,6 +197,13 @@ def build_setups(
 
         atr = float(tfa.metrics["atr"])
         if not np.isfinite(atr) or atr <= 0:
+            continue
+        conf, conf_v = _confidence(h.score, h.alignment, fund_score, long, fund_weight)
+        wall = blocked_by_level(tfa, price, long, atr, p)
+        if wall is not None:
+            if waiting is not None:
+                waiting.append(Wait(horizon_key=h.key, horizon_name=h.name, tf=h.setup_tf,
+                                    direction="ALIŞ" if long else "SATIŞ", confidence=conf, confidence_value=conf_v, **wall))
             continue
         sl_min, sl_max = p.get("sl_atr_min", 1.0) * atr, p.get("sl_atr_max", 3.0) * atr
 
@@ -172,7 +234,6 @@ def build_setups(
         if fund_agrees is False:
             notes.append("fundamental fon əks istiqamətdədir")
 
-        conf, conf_v = _confidence(h.score, h.alignment, fund_score, long, fund_weight)
         out.append(Setup(
             horizon_key=h.key, horizon_name=h.name, tf=h.setup_tf,
             direction="ALIŞ" if long else "SATIŞ",

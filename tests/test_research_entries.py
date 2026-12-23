@@ -44,7 +44,7 @@ def rule(code):
 def test_sell_just_above_support_is_filtered():
     pt = point(tfa(support=[(96, 1), (70, 2)], resistance=[(108, 2)]))  # dəstək 0.4 ATR aşağıda
     mk = market([100.0] * 40)
-    assert re_.apply_rule(rule("indiki"), idea(), pt, P, mk, 72)["entry"] == 100.0
+    assert re_.apply_rule(rule("filtrsiz"), idea(), pt, P, mk, 72)["entry"] == 100.0
     for code in ("F0.5", "F1", "F1.5"):
         assert re_.apply_rule(rule(code), idea(), pt, P, mk, 72) is None
     assert re_.apply_rule(rule("F1-güclü"), idea(), pt, P, mk, 72) is not None  # yaxın dəstək 1 toxunuşludur
