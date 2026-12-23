@@ -86,7 +86,8 @@ def test_idea_after_stop(tmp_path, monkeypatch, mode):
     base = load_config()
     assert not cooldown_blocks(base) and cooldowns(base)["swing"] == pd.Timedelta(hours=24)  # config.yaml: warn, 6 bar
     cfg = load_config()
-    cfg.setup = {k: v for k, v in cfg.setup.items() if k != "by_horizon"}  # sintetik datada ideya olsun deyə
+    # Sintetik datada ideya olsun deyə: üslub filtrləri və qarşı səviyyə filtri söndürülür (onların öz testləri var).
+    cfg.setup = {**{k: v for k, v in cfg.setup.items() if k != "by_horizon"}, "min_room_atr": 0}
     ctx0 = run_analysis(cfg, now=pd.Timestamp("2026-12-14 10:03", tz="UTC"), offline=True)
     paused = [s for s in ctx0.setups if s.horizon_key in ("intraday", "swing")]
     assert paused, "sintetik datada intraday/swing ideyası olmalıdır"
