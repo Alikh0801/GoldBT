@@ -2,6 +2,8 @@
 #   rules   — Intraday/Swing üslub qaydalarının variantları (trend filtri, RSI, sərt hədd, TP, fasilə)
 #   filters — sessiya (ideyanın yarandığı saat) və volatillik (ADX, ATR səviyyəsi) filtrləri
 #   levels  — M15/H1/H4 dəstək və müqavimət səviyyələrində giriş (limit və rədd şamı), təsadüfi girişlə müqayisə
+#   entries — botun ideyasının giriş yeri: qarşı səviyyə filtri, zonadan limit, qırılmış zonanın geri testi
+#             (Scalping üçün M1/M5 tarixçəsi də çəkilir: ilk dəfə ~45 əlavə sorğu, ~8 dəqiqə)
 # Yalnız əl ilə başladılır; nəticə (yekun cədvəllər) işin xülasəsində görünür. Sayta heç nə yazılmır.
 name: Qaydaların araşdırması
 
@@ -14,9 +16,9 @@ on:
         options: [xauusd]
         default: xauusd
       study:
-        description: "Araşdırma: rules (üslub qaydaları), filters (sessiya və volatillik), levels (S/R səviyyələri)"
+        description: "Araşdırma: rules (üslub qaydaları), filters (sessiya və volatillik), levels (S/R səviyyələri), entries (ideyanın giriş yeri)"
         type: choice
-        options: [rules, filters, levels]
+        options: [rules, filters, levels, entries]
         default: rules
 
 concurrency:
@@ -29,7 +31,7 @@ permissions:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 

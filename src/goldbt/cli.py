@@ -259,15 +259,22 @@ def cmd_backtest(args: argparse.Namespace) -> int:
 
 def cmd_research(args: argparse.Namespace) -> int:
     from goldbt.data.candles import synthetic_raw
-    from goldbt.research import load_raw, markdown, run_research
+    from goldbt.research import load_fine, load_raw, markdown, run_research
+    from goldbt.research_entries import FINE_PAGES
 
     cfg = pair_config(args)
     now = pd.Timestamp.now(tz="UTC")
     if args.offline:
         cfg.fetch = {"15min": 2500, "1h": 2500, "1day": 2500}
+        if args.study == "entries":
+            cfg.fetch |= {"1min": 5000, "5min": 3000}
         result = run_research(cfg, synthetic_raw(cfg, now), now, window=300, warmup=200, study=args.study)
     else:
-        result = run_research(cfg, load_raw(cfg, Path(args.cache) if args.cache else None), now, study=args.study)
+        cache = Path(args.cache) if args.cache else None
+        raw = load_raw(cfg, cache)
+        if args.study == "entries":  # Scalping üçün M1/M5 tarixçəsi
+            raw = {**raw, **load_fine(cfg, cache, FINE_PAGES)}
+        result = run_research(cfg, raw, now, study=args.study)
     text = markdown(result)
     print(text)
     if args.out:
@@ -302,9 +309,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cache", default=None, help="xam datanı bu faylda saxla/oradan götür (72 saatdan təzədirsə)")
     r.add_argument("--out", default=None, help="hesabatı bu markdown faylına da yaz")
     r.add_argument("--offline", action="store_true", help="sintetik data (şəbəkəsiz test)")
-    r.add_argument("--study", choices=["rules", "filters", "levels"], default="rules",
+    r.add_argument("--study", choices=["rules", "filters", "levels", "entries"], default="rules",
                    help="rules: üslub qaydalarının variantları; filters: sessiya və volatillik filtrləri; "
-                        "levels: dəstək/müqavimət səviyyələrində giriş")
+                        "levels: dəstək/müqavimət səviyyələrində giriş; entries: botun ideyasının giriş yeri")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if args.cmd == "analyze":

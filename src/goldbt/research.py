@@ -1,8 +1,9 @@
 """İdeya qaydalarının araşdırması: Intraday və Swing üçün filtr variantları keçmiş datada.
 
-Üç araşdırma var: `rules` (üslub qaydalarının variantları), `filters` (sessiya və volatillik
-filtrləri: ideyanın yarandığı saat, giriş TF-in ADX-i və ATR səviyyəsi) və `levels`
-(dəstək/müqavimət səviyyələrində giriş, research_levels.py).
+Dörd araşdırma var: `rules` (üslub qaydalarının variantları), `filters` (sessiya və volatillik
+filtrləri: ideyanın yarandığı saat, giriş TF-in ADX-i və ATR səviyyəsi), `levels`
+(dəstək/müqavimət səviyyələrində giriş, research_levels.py) və `entries` (botun ideyasının giriş yeri:
+qarşı səviyyə filtri, zonadan limit, qırılmış zonanın geri testi; research_entries.py).
 
 Hər variant canlı botun eyni kodu (build_setups + setup.by_horizon) və jurnalın eyni hesab
 qaydası ilə yoxlanılır. Seçim qaydası: variantlar dövrün birinci yarısında (A) sıralanır,
@@ -82,6 +83,26 @@ def fetch_long(client, symbol: str, interval: str, pages: int) -> pd.DataFrame:
         end = df.index[0].strftime("%Y-%m-%d %H:%M:%S")
     out = pd.concat(parts).sort_index()
     return out[~out.index.duplicated(keep="last")]
+
+
+def load_fine(cfg: Config, cache: Path | None, pages: dict[str, int], max_age_h: float = 72) -> dict[str, pd.DataFrame]:
+    """Kiçik intervalların (M1, M5) uzun tarixçəsi: ayrıca keş faylı, əsas datadan asılı deyil."""
+    path = cache.with_name(cache.stem + "-fine.pkl") if cache else None
+    if path and path.exists() and time.time() - path.stat().st_mtime < max_age_h * 3600:
+        raw = pd.read_pickle(path)
+        if set(pages) <= set(raw):
+            log.info("Data keşdən: %s", path)
+            return raw
+    # Saytın canlı qiymət sorğuları eyni dəqiqəlik limiti bölüşür: burada aralıq bir az böyükdür.
+    client = TwelveDataClient(cfg.twelvedata_key, max(10.0, cfg.request_interval_sec))
+    raw = {}
+    for interval, n in pages.items():
+        log.info("Twelve Data (araşdırma): %s %s, %d səhifəyə qədər", cfg.symbol, interval, n)
+        raw[interval] = fetch_long(client, cfg.symbol, interval, n)
+    if path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pd.to_pickle(raw, path)
+    return raw
 
 
 def load_raw(cfg: Config, cache: Path | None, max_age_h: float = 72) -> dict[str, pd.DataFrame]:
@@ -307,6 +328,10 @@ def run_research(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
         from goldbt.research_levels import run_levels
 
         return run_levels(cfg, raw, now)
+    if study == "entries":
+        from goldbt.research_entries import run_entries
+
+        return run_entries(cfg, raw, now, window, warmup)
     started = time.monotonic()
     frames = load_frames(raw, now)
     rolls = build_rolls(frames, window, warmup)
@@ -433,6 +458,10 @@ def markdown(res: dict) -> str:
         from goldbt.research_levels import markdown_levels
 
         return markdown_levels(res)
+    if res.get("study") == "entries":
+        from goldbt.research_entries import markdown_entries
+
+        return markdown_entries(res)
     lines = [f"# İdeya qaydalarının araşdırması ({res['generated_utc']})", "",
              f"Xərc: hər ideyadan {cost_text(res['cost'])} (spred + komissiya). " + LEGEND.format(last=LAST[res.get("last", "cooldown")]), "",
              "Data: " + ", ".join(f"{tf} {d['from'][:10]}…{d['to'][:10]} ({d['bars']})" for tf, d in res["data"].items()), ""]

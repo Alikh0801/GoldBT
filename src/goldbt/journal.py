@@ -9,6 +9,11 @@ Hesab qaydası (sadə və hamı üçün eyni):
 - Vaxt bitəndə açıq hissə o andakı qiymətlə bağlanır.
 Səviyyələr ideya ilk göründüyü andakı kimi saxlanır; sonrakı saatlarda yenidən hesablanan
 səviyyələr jurnala təsir etmir.
+
+Gözləyən ideya (status: pending) — giriş cari qiymətdə yox, dəstək/müqavimət zonasındadır (limit order):
+- qiymət girişə çatanda açılır (open); giriş şamının özündə yalnız stop yoxlanılır, çünki şamın içində
+  hansının əvvəl baş verdiyi bilinmir;
+- girişə çatmamış TP1-ə gedərsə (missed) və ya vaxtı keçərsə (unfilled) nəticəsiz bağlanır: R hesablanmır.
 """
 
 from __future__ import annotations
@@ -29,7 +34,10 @@ OUTCOME_TEXT = {
     "be": "TP1-dən sonra girişə qayıtdı",
     "sl": "stop oldu",
     "expired": "vaxtı bitdi",
+    "missed": "girişə çatmadan hədəfə getdi",
+    "unfilled": "girişə çatmadı, vaxtı keçdi",
 }
+NO_ENTRY = ("missed", "unfilled")  # giriş olmayıb: nəticə R ilə hesablanmır
 
 
 def iso(ts: pd.Timestamp) -> str:
@@ -93,9 +101,13 @@ def _close(e: dict, outcome: str, when: pd.Timestamp, exit_price: float) -> None
              result_r=round(result_r(e, exit_price), 2))
 
 
+def _cancel(e: dict, outcome: str, when: pd.Timestamp) -> None:
+    e.update(status="closed", outcome=outcome, closed_at=iso(when))
+
+
 def advance(e: dict, bars: pd.DataFrame, period) -> list[str]:
     """Bağlanmış şamlarla ideyanı irəli aparır. bars: indeks = barın açılış vaxtı.
-    Qayıdır: baş vermiş hadisələr (tp1, tp2, be, sl, expired)."""
+    Qayıdır: baş vermiş hadisələr (filled, missed, unfilled, tp1, tp2, be, sl, expired)."""
     if e["status"] == "closed" or bars is None or bars.empty or not e.get("risk"):
         return []
     events: list[str] = []
@@ -103,6 +115,28 @@ def advance(e: dict, bars: pd.DataFrame, period) -> list[str]:
     expires = ts(e["expires"])
     sub = bars[bars.index >= ts(e["checked"])]
     for t, o, hi, lo in zip(sub.index, sub["open"], sub["high"], sub["low"]):
+        if e["status"] == "pending":
+            e["checked"] = iso(t + period)
+            if t >= ts(e["valid_until"]):
+                _cancel(e, "unfilled", t)
+                events.append("unfilled")
+                break
+            if (lo > e["entry"]) if long else (hi < e["entry"]):  # girişə hələ toxunmayıb
+                if (hi >= e["tp1"]) if long else (lo <= e["tp1"]):
+                    _cancel(e, "missed", t)
+                    events.append("missed")
+                    break
+                continue
+            expires = t + pd.Timedelta(hours=float(e["max_hours"]))
+            e.update(status="open", filled_at=iso(t), expires=iso(expires))
+            events.append("filled")
+            adv = (lo - e["entry"]) / e["risk"] if long else (e["entry"] - hi) / e["risk"]
+            e["worst_r"] = round(min(e["worst_r"], adv), 2)
+            if (lo <= e["sl"]) if long else (hi >= e["sl"]):
+                _close(e, "sl", t, e["sl"])
+                events.append("sl")
+                break
+            continue
         if t >= expires:
             _close(e, "expired", t, o)
             events.append("expired")
@@ -155,6 +189,10 @@ def event_text(e: dict, event: str) -> str:
     head = f"{e['horizon_name']} {e['direction']} ideyası"
     if event == "tp1":
         return f"{head} TP1-ə çatdı ({fmt(e['tp1'])}), yarısı bağlanır, stop girişə çəkilir"
+    if event == "filled":
+        return f"{head}: qiymət giriş zonasına çatdı ({fmt(e['entry'])})"
+    if event in NO_ENTRY:
+        return f"{head} açılmadı: {OUTCOME_TEXT[event]}"
     return f"{head} {OUTCOME_TEXT[event]}: nəticə {e['result_r']:+.2f}R"
 
 
