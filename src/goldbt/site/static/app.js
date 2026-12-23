@@ -1763,15 +1763,17 @@
   function waitCard(w) {
     const t = waitWords(w);
     const why = w.gap > 0
-      ? `Qiymət ${w.level_tf} ${px(w.level)} ${t.at} yanındadır: arada ${dist(w.gap)} var, ideya üçün ən azı ${dist(w.min_gap)} lazımdır.`
-      : `Qiymət ${w.level_tf} ${px(w.level)} səviyyəsini keçib, amma ${w.tf} şamı hələ onun o biri tərəfində bağlanmayıb.`;
+      ? `Qiymət ${w.level_tf} ${px(w.level)} ${t.at} yanındadır: arada ${dist(w.gap)} var, ideya üçün ən azı ${dist(w.min_gap)} lazımdır. ` +
+        `Buradan qiymət ${t.turn}, ona görə ${t.side} ${t.dir.toLowerCase()} ideyası verilmir.`
+      : `Qiymət ${w.level_tf} ${px(w.level)} səviyyəsini ${t.past} keçib, amma son bağlanmış ${w.tf} şamı hələ onun əvvəlki tərəfindədir. ` +
+        `Bağlanışla təsdiqlənməyən qırılmadan sonra qiymət ${t.turn}, ona görə ${t.dir.toLowerCase()} ideyası hələ verilmir.`;
     return h("article", { class: "idea is-wait" },
       h("div", {},
         h("p", { class: "idea__dir" }, "Gözləyin"),
         h("p", { class: "idea__meta" }, `${w.horizon_name}, istiqamət ${t.dir.toLowerCase()}, giriş taymfreymi ${w.tf}`),
         h("button", { type: "button", class: "idea__show", onclick: () => setTF(w.tf, { scroll: true }) }, `${w.tf} qrafikində göstər`)),
       h("div", {},
-        h("p", { class: "wait__why" }, why, ` Buradan qiymət ${t.turn}, ona görə ${t.side} ${t.dir.toLowerCase()} ideyası verilmir.`),
+        h("p", { class: "wait__why" }, why),
         h("p", { class: "help__title" }, "Nəyi gözləmək lazımdır:"),
         h("ul", { class: "wait__steps", "data-key": `${w.horizon_key}:${w.direction}` }),
         h("p", { class: "idea__keep" }, "Sonra yeni analiz edin: istiqamət və digər şərtlər dəyişməyibsə, ideya giriş, stop və hədəflərlə veriləcək. Səviyyələr yeni şamlarla yenilənir.")));
