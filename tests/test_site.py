@@ -89,6 +89,8 @@ def test_build_site_writes_valid_json(tmp_path):
     assert "function pauseNote" in app and "s.paused_until ? pauseNote(s)" in app and "Stopdan sonrakı fasilədədir" in app
     # Bazar sakitdirsə (min_atr_rank) Intraday ideyası verilmir: səbəbi İdeyalar bölməsində yazılır.
     assert "function quietStyles" in app and "bazar sakitdir" in app and "Bazar sakit deyil" in app
+    # Qiymət qarşı səviyyənin yanındadırsa (min_room_atr) ideya əvəzinə "Gözləyin" kartı çıxır.
+    assert "function waitCard" in app and "ideyası verilmir" in app and "renderWaitsLive(p);" in app
     for name in ("qrafik", "ideyalar", "fundamental", "yoxlama"):
         assert f'id="t-{name}"' in html and f'id="p-{name}"' in html and f'aria-controls="p-{name}"' in html
     assert 'id="t-umumi"' not in html and 'id="quote-price"' not in html
@@ -107,6 +109,10 @@ def test_build_site_writes_valid_json(tmp_path):
     assert data["commentary"]["text"] == "şərh"
     # İzləyici üslubun öz filtrlərini (məs. trend TF-i) oxuyur.
     assert data["setup_rules"]["by_horizon"] == (cfg.setup.get("by_horizon") or {})
+    assert data["setup_rules"]["min_room_atr"] == cfg.setup["min_room_atr"] > 0
+    assert len(data["waiting"]) == len(ctx.waiting)
+    for w in data["waiting"]:
+        assert {"horizon_key", "tf", "direction", "level", "level_tf", "gap", "min_gap", "free_from", "zone", "break_level"} <= set(w)
     # Kartdakı yoxlama siyahısı bu sahələri oxuyur.
     for s in data["setups"]:
         assert isinstance(s["tf_confirms"], bool) and s["fund_agrees"] in (True, False, None)

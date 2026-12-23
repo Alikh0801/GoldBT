@@ -14,7 +14,7 @@ from goldbt.fundamental.macro import FundamentalResult, analyze_fundamentals
 from goldbt.instrument import px
 from goldbt.technical.mtf import MTFResult, combine
 from goldbt.technical.scoring import TFAnalysis, analyze_tf, label_for
-from goldbt.technical.setup import Setup, build_setups
+from goldbt.technical.setup import Setup, Wait, build_setups
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ class Context:
     new_setup_keys: set[str] = field(default_factory=set)
     paused: list[dict] = field(default_factory=list)   # stopdan sonra fasilədə olan ideyalar
     name: str = "XAUUSD"                                # alətin adı (mesajlar və qrafik üçün)
+    waiting: list[Wait] = field(default_factory=list)   # qarşı səviyyə yaxındır: ideya verilmir, gözləmə
     blend: tuple[float, float] | None = None            # bias-da texniki və fundamentalın faktiki payı
 
 
@@ -87,12 +88,13 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     bias = round(bias, 1)
 
     fund_weight = 1.0 if fund.coverage is None else min(1.0, max(0.0, fund.coverage))
-    setups = build_setups(results, tech, price, cfg, fund.score, fund_weight=fund_weight)
+    waiting: list[Wait] = []
+    setups = build_setups(results, tech, price, cfg, fund.score, fund_weight=fund_weight, waiting=waiting)
     first_interval = next(iter(raw))
     latest_bar = raw[first_interval].index[-1]
     market_open = bool(now - latest_bar <= pd.Timedelta(minutes=30))
     return Context(now, price, raw, frames, results, tech, fund, bias, label_for(bias), setups, market_open,
-                   name=cfg.instrument.name, blend=(round(wt / (wt + wf), 2), round(wf / (wt + wf), 2)))
+                   name=cfg.instrument.name, waiting=waiting, blend=(round(wt / (wt + wf), 2), round(wf / (wt + wf), 2)))
 
 
 def ai_payload(ctx: Context) -> dict:
@@ -122,6 +124,7 @@ def ai_payload(ctx: Context) -> dict:
         "pivots": ctx.tech.pivots,
         "fibonacci_D1": ctx.results["D1"].fib if "D1" in ctx.results and ctx.results["D1"].ok else None,
         "setups": [s.__dict__ for s in ctx.setups],
+        "waiting": [w.__dict__ for w in ctx.waiting],
         "fundamental": {
             "score": ctx.fund.score,
             "coverage": ctx.fund.coverage,

@@ -334,6 +334,8 @@ button { font: inherit; color: inherit; }
 .chartidea.is-long { border-left-color: var(--buy); }
 .chartidea.is-short { border-left-color: var(--sell); }
 .chartidea[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--rule); }
+.chartidea.is-wait { border-left-color: var(--gold); border-left-style: dashed; }
+.chartidea.is-wait .chartidea__dir { color: var(--gold); }
 .chartidea__dir { font-weight: 600; }
 .chartidea__who { color: var(--pewter); }
 .chartidea__pause { display: block; color: var(--gold); font-size: 0.75rem; }
@@ -550,6 +552,15 @@ button { font: inherit; color: inherit; }
 .idea { display: grid; grid-template-columns: 15rem 1fr; gap: var(--s-5); padding: var(--s-5); background: var(--ledger); border-radius: 4px; border-left: 4px solid var(--rule); }
 .idea.is-long { border-left-color: var(--buy); }
 .idea.is-short { border-left-color: var(--sell); }
+.idea.is-wait { border-left: 4px dashed var(--gold); }
+.idea.is-wait .idea__dir { color: var(--gold); font-size: 1.5rem; }
+.wait__why { max-width: 46rem; }
+.is-wait .help__title { margin-top: var(--s-4); }
+.wait__steps { display: grid; gap: var(--s-2); max-width: 46rem; margin: var(--s-2) 0 var(--s-4); }
+.wait__steps li { padding-left: var(--s-3); border-left: 2px solid var(--rule); }
+.wait__steps strong { font-weight: 600; color: var(--gold); }
+.wait__steps .is-met { border-left-color: var(--buy); }
+.wait__steps .is-met strong { color: var(--buy); }
 .idea__dir { font: 650 2rem/1.1 var(--serif); }
 .idea__meta { color: var(--pewter); font-size: 0.875rem; margin-top: var(--s-2); }
 .idea__conf { margin-top: var(--s-3); font-size: 0.9375rem; }

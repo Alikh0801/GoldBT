@@ -11,7 +11,7 @@ from goldbt.fundamental.macro import FundamentalResult
 from goldbt import instrument
 from goldbt.technical.mtf import MTFResult
 from goldbt.technical.scoring import TFAnalysis
-from goldbt.technical.setup import Setup
+from goldbt.technical.setup import Setup, Wait
 
 TG_LIMIT = 4096
 EMOJI = {"Güclü alış": "🟢🟢", "Alış": "🟢", "Neytral": "⚪", "Satış": "🔴", "Güclü satış": "🔴🔴", "Data yoxdur": "❔"}
@@ -60,6 +60,23 @@ def tf_table(results: dict[str, TFAnalysis]) -> str:
         adx = "—" if r.metrics.get("adx") is None else f"{r.metrics['adx']:.0f}"
         rows.append(f"{tf:<4} {r.score:+4.0f} {r.label:<12} {r.metrics['rsi']:3.0f} {adx:>3}")
     return "<b>Taymfreymlər</b>\n<pre>" + e("\n".join(rows)) + "</pre>"
+
+
+def waiting_block(waiting: list[Wait]) -> str | None:
+    """Qarşı səviyyəyə görə verilməyən ideyalar: nəyi gözləmək lazımdır."""
+    if not waiting:
+        return None
+    lines = ["<b>Gözləmə</b> (qiymət qarşı səviyyənin yanındadır, ideya verilmir)"]
+    for w in waiting:
+        name = "müqavimətin" if w.is_long else "dəstəyin"
+        back = None if w.free_from is None else (f"qiymət {fmt(min(w.free_from, w.zone))}–{fmt(max(w.free_from, w.zone))} "
+                                                 f"zonasına {'ensin' if w.is_long else 'qalxsın'} və ya ")
+        lines += [
+            f"⏳ <b>{e(w.horizon_name)} · {w.tf} · {w.direction}</b>: qiymət {name} ({fmt(w.level)}) yanındadır",
+            f"• Gözlənilir: {back or ''}{w.tf} şamı "
+            f"{fmt(w.break_level)} səviyyəsindən {'yuxarı' if w.is_long else 'aşağı'} bağlansın",
+        ]
+    return "\n".join(lines)
 
 
 def setups_block(setups: list[Setup]) -> str:
@@ -171,6 +188,7 @@ def full_report(ctx) -> list[str]:
         horizons_block(ctx.tech),
         tf_table(ctx.results),
         setups_block(ctx.setups),
+        waiting_block(ctx.waiting),
         levels_block(ctx.results, ctx.tech),
         warnings_block(ctx.results),
     ] if x)

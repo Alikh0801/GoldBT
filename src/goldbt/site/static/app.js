@@ -1674,6 +1674,7 @@
         parts.push(`bal ən azı ±${isNum(r.min_score) ? r.min_score : rules.min_score}, uyğunluq ${pct(isNum(r.min_alignment) ? r.min_alignment : rules.min_alignment)}`);
       }
       if (r.trend_tf) parts.push(`${r.trend_tf} ${TREND_MODE[r.trend_mode || "score"] || TREND_MODE.score}`);
+      if (isNum(r.min_room_atr)) parts.push(`qarşı səviyyə${r.room_tf ? ` (${r.room_tf} də daxil)` : ""} ən azı ${r.min_room_atr} ATR uzaqdadır`);
       if (r.avoid_extreme) parts.push("giriş TF-in RSI-ı həddən artıq zonada deyil");
       if (isNum(r.min_atr_rank)) parts.push(`bazar sakit deyil (giriş TF-in ATR-i son 500 şamın ən aşağı ${pct(r.min_atr_rank)}-ində deyil)`);
       if (isNum(r.tp1_r) || isNum(r.tp2_r)) {
@@ -1687,6 +1688,15 @@
       return parts.length ? `${hz[k] ? hz[k].name : k}: ${parts.join("; ")}.` : null;
     }).filter(Boolean);
   }
+  // min_room_atr: qarşı səviyyə (satışda dəstək, alışda müqavimət) bundan (ATR ilə) yaxındırsa ideya verilmir.
+  function minRoomOf(key) {
+    const r = S.latest.setup_rules || {}, own = (r.by_horizon || {})[key];
+    return own && isNum(own.min_room_atr) ? own.min_room_atr : r.min_room_atr || 0;
+  }
+  const atrOf = (tf) => {
+    const t = (S.latest.timeframes || []).find((x) => x.tf === tf && x.ok);
+    return t && t.metrics && isNum(t.metrics.atr) ? t.metrics.atr : null;
+  };
   // min_atr_rank: giriş TF-in ATR-i son 500 şamın ən aşağı payındadırsa həmin üslubda ideya verilmir.
   function atrRankOf(tf) {
     const t = (S.latest.timeframes || []).find((x) => x.tf === tf && x.ok);
@@ -1707,6 +1717,9 @@
     const quiet = quietStyles().map((q) => h("p", {},
       `${q.name}: bazar sakitdir (${q.tf} ATR-i son 500 şamın ən aşağı ${pct(q.lim)}-indədir), yeni ideya verilmir.`));
     const rules = styleRules(L.setup_rules);
+    const room = (L.setup_rules || {}).min_room_atr;
+    const wide = Object.values((L.setup_rules || {}).by_horizon || {}).some((r) => isNum(r.min_room_atr));
+    if (room) rules.push(`${wide ? "Öz həddi yazılmayan üslublar" : "Bütün üslublar"}: qarşı səviyyə (satışda dəstək, alışda müqavimət) ən azı ${room} ATR uzaqdadır; bu, ehtiyat qaydasıdır, keçmiş datada orta nəticəni dəyişmir.`);
     if (!paused.length && !quiet.length && !rules.length) return null;
     return h("div", { class: "ideas__foot" }, paused, quiet,
       rules.length ? h("p", { class: "note" }, "Üslubların əlavə qaydaları (keçmiş data yoxlaması ilə seçilib): ", rules.join(" ")) : null);
@@ -1719,6 +1732,68 @@
       ? `İdeyalar yalnız online alət üçün göstərilir. ${name} izləmədədir: açıq əməliyyatlarınız Qrafik bölməsində izlənir. Online alət: ${pairName(S.online)}.`
       : `İdeyalar yalnız online alət üçün göstərilir. ${name} offline-dır, online alət: ${pairName(S.online)}.`;
   }
+  // ---------- gözləmə: istiqamət var, amma qiymət qarşı səviyyənin yanındadır ----------
+  // Bu ideya deyil: giriş, stop və hədəf yoxdur. Kart yalnız nəyi gözləmək lazım olduğunu deyir.
+  const waits = () => (showIdeas() ? S.latest.waiting || [] : []);
+  function waitWords(w) {
+    const long = w.direction === "ALIŞ";
+    return long
+      ? { long, dir: "Alış", wall: "müqavimət", at: "müqavimətinin", own: "dəstək", side: "müqavimətin altında", turn: "aşağı qayıda bilər", back: "ensin", past: "yuxarı" }
+      : { long, dir: "Satış", wall: "dəstək", at: "dəstəyinin", own: "müqavimət", side: "dəstəyin üstündə", turn: "yuxarı qayıda bilər", back: "qalxsın", past: "aşağı" };
+  }
+  function waitSteps(w, p) {
+    const t = waitWords(w);
+    const through = t.long ? p - w.break_level : w.break_level - p;
+    let pull;
+    if (isNum(w.free_from) && isNum(w.zone)) {
+      const left = t.long ? p - w.free_from : w.free_from - p, passed = t.long ? p < w.zone : p > w.zone;
+      const met = left <= 0 && !passed;
+      pull = { met, text: `Geri çəkilmə: qiymət ${px(Math.min(w.free_from, w.zone))}–${px(Math.max(w.free_from, w.zone))} zonasına ${t.back} (${px(w.zone)}: ${t.own}).`,
+        live: met ? "Qiymət zonadadır: yeni analiz edin." : passed ? "Qiymət zonanı keçib: yeni analiz edin." : `${dist(left)} qalır.` };
+    } else {
+      pull = { met: false, text: `Geri çəkilmə: yaxın səviyyələrin arası ${dist(w.min_gap)}-dan azdır, ona görə qiymət geri çəkilsə də ${t.dir.toLowerCase()} üçün yer açılmır.`, live: "Qırılmanı gözləyin." };
+    }
+    const far = Math.abs(w.break_level - w.level) > 0.005 ? ` (${px(w.level)} səviyyəsindən sonra da yaxın ${t.wall} var)` : "";
+    return [
+      pull,
+      { met: false, text: `Qırılma: ${w.tf} şamı ${px(w.break_level)} səviyyəsindən ${t.past} bağlansın${far}.`,
+        live: through > 0 ? `Qiymət səviyyəni keçib: ${w.tf} şamının bağlanmasını gözləyin, sonra yeni analiz edin.` : `${dist(-through)} qalır.` },
+    ];
+  }
+  function waitCard(w) {
+    const t = waitWords(w);
+    const why = w.gap > 0
+      ? `Qiymət ${w.level_tf} ${px(w.level)} ${t.at} yanındadır: arada ${dist(w.gap)} var, ideya üçün ən azı ${dist(w.min_gap)} lazımdır.`
+      : `Qiymət ${w.level_tf} ${px(w.level)} səviyyəsini keçib, amma ${w.tf} şamı hələ onun o biri tərəfində bağlanmayıb.`;
+    return h("article", { class: "idea is-wait" },
+      h("div", {},
+        h("p", { class: "idea__dir" }, "Gözləyin"),
+        h("p", { class: "idea__meta" }, `${w.horizon_name}, istiqamət ${t.dir.toLowerCase()}, giriş taymfreymi ${w.tf}`),
+        h("button", { type: "button", class: "idea__show", onclick: () => setTF(w.tf, { scroll: true }) }, `${w.tf} qrafikində göstər`)),
+      h("div", {},
+        h("p", { class: "wait__why" }, why, ` Buradan qiymət ${t.turn}, ona görə ${t.side} ${t.dir.toLowerCase()} ideyası verilmir.`),
+        h("p", { class: "help__title" }, "Nəyi gözləmək lazımdır:"),
+        h("ul", { class: "wait__steps", "data-key": `${w.horizon_key}:${w.direction}` }),
+        h("p", { class: "idea__keep" }, "Sonra yeni analiz edin: istiqamət və digər şərtlər dəyişməyibsə, ideya giriş, stop və hədəflərlə veriləcək. Səviyyələr yeni şamlarla yenilənir.")));
+  }
+  function renderWaitsLive(p) {
+    for (const el of document.querySelectorAll(".wait__steps")) {
+      const w = waits().find((x) => `${x.horizon_key}:${x.direction}` === el.dataset.key);
+      if (w) fill(el, waitSteps(w, p).map((x) => h("li", { class: x.met ? "is-met" : null }, x.text, " ", h("strong", {}, x.live))));
+    }
+  }
+  function waitRow(w) {
+    const t = waitWords(w);
+    return h("button", {
+      type: "button", class: "chartidea is-wait", "aria-pressed": String(w.tf === S.tf),
+      "aria-label": `Gözləmə: ${t.dir}, ${w.horizon_name}, ${w.tf}: ${w.tf} qrafikini göstər`, onclick: () => setTF(w.tf),
+    },
+    h("span", { class: "chartidea__dir" }, "Gözlə"),
+    h("span", { class: "chartidea__who" }, `${w.horizon_name}, ${w.tf}, ${t.dir.toLowerCase()}`),
+    h("span", { class: "chartidea__lv", "aria-hidden": "true" },
+      h("span", {}, `${px(w.level)} ${t.at} yanındadır. İdeya üçün: ${isNum(w.free_from) ? `${px(Math.min(w.free_from, w.zone))}–${px(Math.max(w.free_from, w.zone))} zonası və ya ` : ""}${w.tf} bağlanışı ${px(w.break_level)} səviyyəsindən ${t.past}.`)));
+  }
+
   function renderChartIdeas() {
     const L = S.latest;
     const box = $("chart-ideas");
@@ -1727,8 +1802,9 @@
       fill(box, h("p", { class: "chartideas__foot" }, h("span", {}, hiddenIdeasText())));
       return;
     }
+    const rest = waits().map(waitRow);
     if (!L.setups.length) {
-      fill(box, h("p", { class: "chartideas__foot" }, h("span", {}, "Hazırda şərtləri ödəyən ideya yoxdur."), toIdeas("Səbəbi İdeyalar bölməsində")));
+      fill(box, rest, h("p", { class: "chartideas__foot" }, h("span", {}, "Hazırda şərtləri ödəyən ideya yoxdur."), toIdeas("Səbəbi İdeyalar bölməsində")));
       return;
     }
     fill(box, L.setups.map((s) => {
@@ -1743,7 +1819,7 @@
         s.paused_until ? h("span", { class: "chartidea__pause" }, "stopdan sonra") : null),
       h("span", { class: "chartidea__lv", "aria-hidden": "true" },
         lv("Giriş", `${px(s.entry_low)}–${px(s.entry_high)}`), lv("SL", px(s.stop_loss)), lv("TP1", px(s.tp1)), lv("TP2", px(s.tp2))));
-    }), h("p", { class: "chartideas__foot" },
+    }), rest, h("p", { class: "chartideas__foot" },
       h("span", {}, "Sətrə basın: ideyanın taymfreymi açılır, SL və TP xətləri qrafikdə görünür."),
       toIdeas("Yoxlama siyahısı İdeyalar bölməsində")));
   }
@@ -1759,6 +1835,12 @@
         h("p", {}, hiddenIdeasText()),
         h("p", {}, h("button", { type: "button", class: "modebar__btn", "aria-label": `${name} online et`,
           onclick: () => setOnline(PAIR, $("p-ideyalar")) }, "Online et"))));
+      return;
+    }
+    const wait = waits().map(waitCard);
+    if (!L.setups.length && wait.length) {
+      fill($("ideas"), wait, ideasFooter());
+      renderIdeasLive();
       return;
     }
     if (!L.setups.length) {
@@ -1795,7 +1877,7 @@
           h("p", { class: "idea__live", "data-key": `${s.horizon_key}:${s.direction}` }),
           s.notes.length ? h("ul", { class: "idea__notes" }, s.notes.map((n) => h("li", {}, n))) : null,
           h("div", { class: "idea__help", "data-key": `${s.horizon_key}:${s.direction}` })));
-    }), ideasFooter());
+    }), wait, ideasFooter());
     if (focused && $(focused)) $(focused).focus({ preventScroll: true });
     renderIdeasLive();
   }
@@ -1835,6 +1917,7 @@
       const s = S.latest.setups.find((x) => `${x.horizon_key}:${x.direction}` === el.dataset.key);
       if (s) fill(el, ideaHelp(s, p));
     }
+    renderWaitsLive(p);
   }
 
   // ---------- əməliyyat köməkçisi: giriş vəziyyəti, yoxlama siyahısı ----------
@@ -1883,6 +1966,16 @@
     items.push(typeof s.tf_confirms === "boolean"
       ? { ok: s.tf_confirms, text: `Giriş taymfreymi (${s.tf}) ${s.tf_confirms ? "təsdiqləyir" : "hələ təsdiqləmir"}` }
       : { ok: null, text: "Giriş taymfreyminin təsdiqi bilinmir" });
+    const need = minRoomOf(s.horizon_key) * (atrOf(s.tf) || 0);
+    if (need > 0) {
+      // Analizdən sonra qiymət qarşı səviyyəyə yaxınlaşa bilər: şərt canlı qiymətlə yenidən yoxlanılır.
+      const long = s.direction === "ALIŞ", wall = long ? "Müqavimət" : "Dəstək";
+      const gap = isNum(s.opposite) ? (long ? s.opposite - p : p - s.opposite) : null;
+      items.push(gap === null ? { ok: true, text: `${long ? "Yuxarıda" : "Aşağıda"} yaxın ${wall.toLowerCase()} yoxdur` }
+        : gap >= need ? { ok: true, text: `${wall} ${px(s.opposite)} kifayət qədər uzaqdır: ${dist(gap)} (ən azı ${dist(need)})` }
+          : gap >= 0 ? { ok: false, text: `Qiymət ${wall.toLowerCase()} ${px(s.opposite)} səviyyəsinə yaxınlaşıb (${dist(gap)}): buradan ${long ? "alış" : "satış"} risklidir` }
+            : { ok: null, text: `${wall} ${px(s.opposite)} keçilib: ${s.tf} şamının bağlanmasını gözləyin` });
+    }
     if (!isNum(S.latest.fundamental.score)) {
       items.push({ ok: null, text: S.latest.fundamental.note ? "Fundamental bal bu alət üçün hesablanmır" : "Fundamental data yoxdur" });
     }

@@ -1,9 +1,9 @@
 import pandas as pd
 
 from goldbt.config import load_config
-from goldbt.technical.mtf import combine
+from goldbt.technical.mtf import HorizonView, MTFResult, combine
 from goldbt.technical.scoring import analyze_tf, atr_rank_of, label_for
-from goldbt.technical.setup import build_setups, is_quiet
+from goldbt.technical.setup import build_setups, horizon_params, is_quiet
 from tests.conftest import make_trend
 
 
@@ -74,7 +74,8 @@ def test_setup_checklist_fields():
 
 def _down_setup_inputs():
     cfg = load_config()
-    cfg.setup = {k: v for k, v in cfg.setup.items() if k != "by_horizon"}  # ümumi qaydalardan başla
+    # Ümumi qaydalardan başla; qarşı səviyyə filtri ayrıca yoxlanılır (aşağıda).
+    cfg.setup = {**{k: v for k, v in cfg.setup.items() if k != "by_horizon"}, "min_room_atr": 0}
     frames = {tf: make_trend(n=300, slope=-1.0, seed=i) for i, tf in enumerate(cfg.timeframes)}
     results = {tf: analyze_tf(df, tf) for tf, df in frames.items()}
     return cfg, results, combine(results, cfg, frames), float(frames["H1"]["close"].iloc[-1])
@@ -197,3 +198,86 @@ def test_mixed_ema_says_which_horizon_disagrees():
     assert "uzun müddətli eniş trendinə qarşıdır" in detail
     note, detail = _ema_text(99, 100, 98, float("nan"))
     assert note == "qarışıq: qiymət < EMA20, EMA20 > EMA50" and "trend aydın deyil" in detail
+
+
+# ---------- qarşı səviyyə filtri (min_room_atr) ----------
+def _tfa(tf, support=(), resistance=(), atr=26.0, close=3597.59, score=-60):
+    from goldbt.technical.scoring import TFAnalysis
+
+    lv = lambda xs: [{"price": p, "touches": 1} for p in xs]  # noqa: E731
+    return TFAnalysis(tf, True, score=score, close=close, metrics={"atr": atr, "rsi": 45.0},
+                      levels={"support": lv(support), "resistance": lv(resistance)})
+
+
+def _ideas(results, price=3597.59, score=-60, key="swing", tfs=("H4", "D1", "W1"), setup_tf="H4", **rules):
+    cfg = load_config()
+    cfg.setup = {**cfg.setup, "by_horizon": {key: {"min_room_atr": 1.0, **rules}}}
+    h = HorizonView(key, key, list(tfs), setup_tf, score, "", 1.0)
+    waiting = []
+    return build_setups(results, MTFResult(score, "", 1.0, [h]), price, cfg, None, waiting=waiting), waiting
+
+
+def test_no_sell_idea_right_above_support():
+    # 23 dek 2026-nın canlı halı: satış ideyası 3597.59-dan verilmişdi, H4 dəstəyi isə 9$ aşağıda idi.
+    h4 = _tfa("H4", support=(3588.60, 3571.30, 3561.82), resistance=(3610.18, 3629.81))
+    ideas, wait = _ideas({"H4": h4})
+    assert ideas == [] and len(wait) == 1
+    w = wait[0]
+    assert (w.direction, w.level, w.level_tf, w.gap, w.min_gap) == ("SATIŞ", 3588.60, "H4", 8.99, 26.0)
+    # 3610.18 və 3629.81 dəstəkdən və bir-birindən 26$-dan yaxındır: geri çəkilmədə də satış üçün yer yoxdur.
+    assert w.free_from is None and w.zone is None
+    assert w.break_level == 3561.82                       # aradakı dəstəklər bir-birinə 1 ATR-dən yaxındır
+    # Filtr sönülü olanda köhnə davranış: ideya cari qiymətdən verilirdi.
+    ideas, wait = _ideas({"H4": h4}, min_room_atr=0)
+    assert [i.entry_low for i in ideas] == [3597.59] and wait == []
+
+
+def test_pullback_zone_really_opens_the_idea():
+    # Geri çəkilmə zonası söz verdiyi kimi olmalıdır: içində ideya verilir, ondan əvvəl və ondan sonra yox.
+    lv = {"support": (3588.60, 3520.0), "resistance": (3605.0, 3650.0)}
+    _, (w,) = _ideas({"H4": _tfa("H4", **lv)})
+    assert (w.free_from, w.zone, w.break_level) == (3631.0, 3650.0, 3588.60)
+    for price, allowed in ((3600.0, False), (3606.0, False), (3630.9, False), (3631.1, True), (3649.9, True), (3650.5, False)):
+        ideas, wait = _ideas({"H4": _tfa("H4", close=price, **lv)}, price=price)
+        assert (len(ideas) == 1, len(wait) == 1) == (allowed, not allowed), price
+    # Qırılma: H4 şamı 3588.60-dan aşağı bağlananda da yol açılır.
+    assert len(_ideas({"H4": _tfa("H4", close=3588.0, **lv)}, price=3588.0)[0]) == 1
+
+
+def test_sell_allowed_with_room_and_reports_support():
+    h4 = _tfa("H4", support=(3560.0,), resistance=(3610.18,))
+    (idea,), wait = _ideas({"H4": h4})
+    assert wait == [] and idea.opposite == 3560.0 and idea.room_atr == round(37.59 / 26, 2)
+    (idea,), _ = _ideas({"H4": _tfa("H4", resistance=(3610.18,))})
+    assert idea.opposite is None and idea.room_atr is None
+
+
+def test_no_buy_idea_right_below_resistance():
+    h4 = _tfa("H4", support=(3570.0,), resistance=(3605.0, 3660.0), score=60)
+    ideas, (w,) = _ideas({"H4": h4}, score=60)
+    assert ideas == [] and (w.direction, w.level, w.zone, w.break_level, w.free_from) == ("ALIŞ", 3605.0, 3570.0, 3605.0, 3579.0)  # 3579–3570 zonası
+
+
+def test_level_breaks_only_on_close():
+    # Canlı qiymət dəstəyi keçib (3585 < 3588.60), amma H4 şamı onun üstündə bağlanmışdı: hələ qırılma deyil.
+    lv = {"support": (3540.0,), "resistance": (3588.60, 3610.18)}
+    ideas, (w,) = _ideas({"H4": _tfa("H4", close=3595.0, **lv)}, price=3585.0)
+    assert ideas == [] and w.level == 3588.60 and w.gap == 0 and w.zone is None
+    # Şam aşağıda bağlanıb: qırılma təsdiqlənib, növbəti dəstəyə yer var.
+    ideas, wait = _ideas({"H4": _tfa("H4", close=3584.0, **lv)}, price=3585.0)
+    assert len(ideas) == 1 and wait == []
+
+
+def test_position_counts_weekly_levels():
+    d1 = _tfa("D1", support=(3400.0,), resistance=(3700.0,), atr=98.0)
+    w1 = _tfa("W1", support=(3550.0,), resistance=(3800.0,), atr=250.0)
+    kw = dict(key="position", tfs=("D1", "W1", "MN"), setup_tf="D1")
+    assert len(_ideas({"D1": d1, "W1": w1}, **kw)[0]) == 1
+    ideas, (w,) = _ideas({"D1": d1, "W1": w1}, room_tf="W1", **kw)
+    assert ideas == [] and (w.level, w.level_tf) == (3550.0, "W1")
+
+
+def test_config_has_room_rules_for_every_style():
+    cfg = load_config()
+    got = {h.key: (horizon_params(cfg, h.key)["min_room_atr"], horizon_params(cfg, h.key).get("room_tf")) for h in cfg.horizons}
+    assert got == {"scalp": (0.5, None), "intraday": (0.5, None), "swing": (1.0, None), "position": (1.0, "W1")}

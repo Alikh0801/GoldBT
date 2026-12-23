@@ -33,6 +33,9 @@ class Setup:
     fund_agrees: bool | None = None
     # Stopdan sonrakı fasilə (cooldown_mode: warn): ideya göstərilir, fasilənin bitdiyi an burada olur.
     paused_until: object | None = None
+    # İdeya istiqamətindəki ən yaxın qarşı səviyyə (satışda dəstək, alışda müqavimət) və ona məsafə, ATR ilə.
+    opposite: float | None = None
+    room_atr: float | None = None
 
     @property
     def is_long(self) -> bool:
@@ -48,11 +51,14 @@ class Wait:
     tf: str
     direction: str            # "ALIŞ" / "SATIŞ"
     level: float              # yaxındakı qarşı səviyyə
+    level_tf: str             # həmin səviyyənin taymfreymi (room_tf olanda böyük TF də ola bilər)
     touches: int
     gap: float                # qiymətdən həmin səviyyəyə məsafə (0: səviyyə hələ bağlanışla qırılmayıb)
     min_gap: float            # tələb olunan məsafə (min_room_atr × ATR)
-    free_from: float          # qiymət bu səviyyəyə qayıtsa, qarşı səviyyəyə kifayət qədər yer olur
-    zone: float | None        # öz tərəfindəki ən yaxın zona (satışda müqavimət, alışda dəstək)
+    # Geri çəkilmə zonası: qiymət free_from ilə zone arasına qayıtsa, qarşı səviyyəyə kifayət qədər yer olur.
+    # zone öz tərəfindəki səviyyədir (satışda müqavimət, alışda dəstək). None: yaxın səviyyələr arasında yer azdır.
+    free_from: float | None
+    zone: float | None
     break_level: float        # giriş TF-in şamı bunun o tərəfində bağlansa, yol açılır
     confidence: str
     confidence_value: float
@@ -130,34 +136,44 @@ def trend_agrees(results: dict[str, TFAnalysis], p: dict, long: bool) -> bool | 
     return sign * r.score >= lim
 
 
-def opposite_levels(tfa: TFAnalysis, price: float, long: bool) -> list[tuple[float, int]]:
-    """Qarşı səviyyələr, qiymətə yaxından uzağa: satışda aşağıdakı dəstəklər, alışda yuxarıdakı müqavimətlər.
+def level_pool(tfa: TFAnalysis, higher: TFAnalysis | None = None) -> list[tuple[float, int, str]]:
+    """Bütün dəstək və müqavimətlər (qiymət, toxunuş, TF). higher: böyük TF-in səviyyələri də sayılır (room_tf)."""
+    return [(float(lv["price"]), int(lv["touches"]), r.tf)
+            for r in (tfa, higher) if r is not None and r.ok
+            for side in ("support", "resistance") for lv in r.levels.get(side, [])]
+
+
+def opposite_levels(tfa: TFAnalysis, price: float, long: bool, higher: TFAnalysis | None = None) -> list[tuple[float, int, str]]:
+    """Qarşı səviyyələr, yaxından uzağa: satışda aşağıdakı dəstəklər, alışda yuxarıdakı müqavimətlər.
     Səviyyə yalnız giriş TF-in şamı onun o tərəfində BAĞLANANDA qırılmış sayılır: canlı qiymət şamın içində
     səviyyəni keçibsə, o hələ qarşı səviyyədir."""
-    pool = [(float(lv["price"]), int(lv["touches"])) for side in ("support", "resistance") for lv in tfa.levels.get(side, [])]
     closed = tfa.close if np.isfinite(tfa.close) else price
     ref = min(price, closed) if long else max(price, closed)
-    return sorted((lv for lv in pool if (lv[0] > ref if long else lv[0] < ref)), key=lambda lv: lv[0], reverse=not long)
+    return sorted((lv for lv in level_pool(tfa, higher) if (lv[0] > ref if long else lv[0] < ref)),
+                  key=lambda lv: lv[0], reverse=not long)
 
 
-def blocked_by_level(tfa: TFAnalysis, price: float, long: bool, atr: float, p: dict) -> dict | None:
-    """min_room_atr: qarşı səviyyə qiymətə bundan (ATR ilə) yaxındırsa ideya verilmir. None: yol açıqdır."""
+def blocked_by_level(pool: list[tuple[float, int, str]], levels: list[tuple[float, int, str]], price: float, long: bool,
+                     atr: float, p: dict) -> dict | None:
+    """min_room_atr: ən yaxın qarşı səviyyə qiymətə bundan (giriş TF-in ATR-i ilə) yaxındırsa ideya verilmir.
+    pool: level_pool, levels: opposite_levels. None: yol açıqdır."""
     need = float(p.get("min_room_atr") or 0) * atr
-    levels = opposite_levels(tfa, price, long)
     if need <= 0 or not levels:
         return None
-    level, touches = levels[0]
+    level, touches, level_tf = levels[0]
     gap = max(0.0, level - price if long else price - level)
     if gap >= need:
         return None
     # Qırılandan sonra da növbəti səviyyə yaxındırsa, yol yalnız ondan sonra açılır.
-    prices = [lv[0] for lv in levels]
-    break_level = next((a for a, b in zip(prices, prices[1:]) if abs(b - a) > need), prices[-1])
-    own = [lv["price"] for lv in tfa.levels.get("support" if long else "resistance", [])
-           if (lv["price"] < min(price, level) if long else lv["price"] > max(price, level))]
-    return {"level": px(level), "touches": touches, "gap": px(gap), "min_gap": px(need),
-            "free_from": px(level - need if long else level + need),
-            "zone": (max(own) if long else min(own)) if own else None, "break_level": px(break_level)}
+    ahead = [lv[0] for lv in levels]
+    break_level = next((x for x, y in zip(ahead, ahead[1:]) if abs(y - x) >= need), ahead[-1])
+    # Geri çəkilmə: öz tərəfindəki səviyyələr qiymət onları keçəndən sonra özləri qarşı səviyyə olur. Ona görə giriş
+    # yalnız iki qonşu səviyyənin arası hədddən böyük olan yerdə mümkündür: [aşağıdakı + hədd, yuxarıdakı] (satışda).
+    back = sorted({level, *(lv[0] for lv in pool if (lv[0] < level if long else lv[0] > level))}, reverse=long)
+    window = next(((x - need if long else x + need, y) for x, y in zip(back, back[1:]) if abs(y - x) >= need), None)
+    return {"level": px(level), "level_tf": level_tf, "touches": touches, "gap": px(gap), "min_gap": px(need),
+            "free_from": px(window[0]) if window else None, "zone": px(window[1]) if window else None,
+            "break_level": px(break_level)}
 
 
 def build_setups(
@@ -199,7 +215,9 @@ def build_setups(
         if not np.isfinite(atr) or atr <= 0:
             continue
         conf, conf_v = _confidence(h.score, h.alignment, fund_score, long, fund_weight)
-        wall = blocked_by_level(tfa, price, long, atr, p)
+        higher = results.get(p["room_tf"]) if p.get("room_tf") else None
+        ahead = opposite_levels(tfa, price, long, higher)
+        wall = blocked_by_level(level_pool(tfa, higher), ahead, price, long, atr, p)
         if wall is not None:
             if waiting is not None:
                 waiting.append(Wait(horizon_key=h.key, horizon_name=h.name, tf=h.setup_tf,
@@ -241,5 +259,7 @@ def build_setups(
             stop_loss=px(sl), tp1=px(tp1), tp2=px(tp2),
             risk=px(dist), confidence=conf, confidence_value=conf_v, notes=notes,
             tf_confirms=bool(tf_confirms), fund_agrees=fund_agrees,
+            opposite=px(ahead[0][0]) if ahead else None,
+            room_atr=round(abs(ahead[0][0] - price) / atr, 2) if ahead else None,
         ))
     return out

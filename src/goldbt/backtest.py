@@ -135,7 +135,7 @@ def simulate(rolls: dict[str, pd.Series], cfg: Config, horizon, track: pd.DataFr
     p = horizon_params(cfg, horizon.key)
     pause = cooldowns(cfg).get(horizon.key)
     block = cooldown_blocks(cfg)
-    need = set(horizon.tfs) | ({p["trend_tf"]} if p.get("trend_tf") in rolls else set())
+    need = set(horizon.tfs) | {p[k] for k in ("trend_tf", "room_tf") if p.get(k) in rolls}
     times = rolls[horizon.setup_tf].index
     t_first = max(rolls[tf].index[0] for tf in horizon.tfs if len(rolls[tf]))
     times = times[(times >= t_first) & (times >= track.index[0])]
@@ -217,6 +217,7 @@ def run_backtest(cfg: Config, raw: dict[str, pd.DataFrame], now: pd.Timestamp,
         "simulation": sims,
         "rules": {"min_score": cfg.setup.get("min_score", 30), "min_alignment": cfg.setup.get("min_alignment", 0.6),
                   "tp1_r": cfg.setup.get("tp1_r", 1.5), "tp2_r": cfg.setup.get("tp2_r", 3.0),
+                  "min_room_atr": cfg.setup.get("min_room_atr") or 0,
                   "cooldown_mode": "block" if cooldown_blocks(cfg) else "warn",
                   "by_horizon": cfg.setup.get("by_horizon") or {}},
     }
