@@ -1960,7 +1960,7 @@
       .filter((e) => e.ms >= now - NEWS_AFTER_MIN * 60000 && e.ms <= now + NEWS_AHEAD_H * 3600000)
       .sort((a, b) => a.ms - b.ms)[0] || null;
   }
-  function checklist(s, st) {
+  function checklist(s, st, p) {
     const items = [];
     items.push({ ok: st.key === "in", text: st.key === "in" ? "Qiymət giriş zonasındadır" : "Qiymət giriş zonasında deyil" });
     items.push(typeof s.tf_confirms === "boolean"
@@ -2014,7 +2014,7 @@
       h("button", { type: "button", class: "linkbtn", onclick: () => openTradeForm(s) }, "\"Əməliyyat əlavə et\""), " düyməsi ilə səviyyələrini yazın.");
     const head = h("p", { class: "idea__entry " + st.cls }, h("strong", {}, st.head), st.text ? " " + st.text : null);
     if (st.key === "stop" || st.key === "tp1") return [head, keep];
-    const items = checklist(s, st);
+    const items = checklist(s, st, p);
     const known = items.filter((i) => i.ok !== null);
     const pass = known.filter((i) => i.ok).length;
     return [

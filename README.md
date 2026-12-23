@@ -28,6 +28,7 @@ Analiz yalnız qızıl (XAU/USD) üzərindədir. Ayarlar `config.yaml`-dadır, s
 - Taymfreymlər çəkili birləşdirilir: böyük TF-lərin çəkisi daha çoxdur.
 - Ayrıca 4 ticarət üslubu üzrə bal: **Scalping** (M1–M15), **Intraday** (M15–H4), **Swing** (H4–W1), **Mövqe** (D1–MN).
 - Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R) və etibarlılıq dərəcəsi.
+- **Dəstəyin üstündə satış, müqavimətin altında alış ideyası verilmir.** Qarşı səviyyə yaxındırsa ideya əvəzinə "Gözləyin" kartı çıxır: qiymət hansı zonaya qayıtmalı və ya hansı səviyyə şamın bağlanışı ilə qırılmalıdır (aşağıda: "Qarşı səviyyə filtri").
 - **Həftə sonu barları atılır.** Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır, amma Twelve Data bu saatlarda da düz barlar verir. Onlar EMA, ATR, ADX və strukturu təhrif edirdi: bazar ertəsi M15-də son 300 barın 196-sı belə idi. İndi analiz, keçmiş data yoxlaması və qrafik yalnız ticarət saatlarına görədir. Bazar ertəsi səhər də kifayət qədər bar qalsın deyə M1 5000, M5 2000 bar çəkilir; kredit sorğu başınadır, bar sayından asılı deyil.
 
 **Fundamental analiz** (açarsız, açıq mənbələr)
@@ -92,7 +93,7 @@ Vaxtlar brauzerin yerli saatı ilə göstərilir.
 Bot əməliyyat açmır; ideyanı brokerdə özünüz açırsınız. "İdeyalar" bölməsində "Əməliyyat açmazdan əvvəl" təlimatı var, hər ideya kartı isə 30 saniyədə bir canlı yenilənən köməkçi göstərir:
 
 - **Giriş vəziyyəti:** qiymət giriş zonasındadır; zonadan ideya istiqamətində uzaqlaşıb (indi girsəniz risk/mənfəət nə olur və zonaya hansı limit order qoymaq olar); stopa tərəf çıxıb; və ya stop/TP1 artıq keçilib, yəni ideya köhnəlib.
-- **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
+- **Yoxlama siyahısı:** qiymət zonadadır; giriş taymfreymi təsdiqləyir; fundamental fon əks deyil; yaxın 4 saatda (və ya son 30 dəqiqədə) yüksək təsirli ABŞ xəbəri yoxdur; qarşı səviyyə (satışda dəstək, alışda müqavimət) canlı qiymətdən kifayət qədər uzaqdır; üslubun keçmiş data yoxlamasında orta nəticəsi müsbətdir. Bilinməyən şərt "–" ilə göstərilir və hesaba qatılmır.
 - **Lot seçici:** kartda "Lot" xanası və − / + düymələri var. Lotu azaldıb-artırdıqca və ya yazdıqca stop, TP1, TP2, marja (1:300) və 1$ tərpənişin dollarla dəyəri dərhal dəyişir. Seçici 0.01-dən (qızılda standart lot) başlayır; lotu dəyişəndə "0.01-ə qaytar" çıxır.
   - Seçim yalnız baxmaq üçündür: yeni analizdə kart yenilənəndə qalır, səhifə yenilənəndə 0.01-ə qayıdır. Kartın altındakı "Əməliyyat əlavə et" basılanda forma həmin kartın üslubu və seçdiyiniz lotla açılır.
 Əməliyyatdan əvvəl analizi düymə ilə yeniləyin. Kart hər yeni analizlə dəyişir, ona görə açdığınız əməliyyatı Qrafik bölməsindəki **"Mənim əməliyyatlarım"** hissəsinə yazın (kartdakı keçid formanı açır):
@@ -156,7 +157,7 @@ Tokenin müddəti bitəndə düymənin yanında "GitHub tokeni işləmir" yazıl
 
 ### Üslubların öz qaydaları və araşdırma
 
-Ümumi qayda: ideya üçün üslub qrupunun balı ən azı ±30, uyğunluğu 60% olmalıdır. Intraday və Swing üçün əlavə filtrlər var (`config.yaml` → `setup.by_horizon`). Onlar keçmiş data araşdırması ilə seçilib:
+Ümumi qayda: ideya üçün üslub qrupunun balı ən azı ±30, uyğunluğu 60% olmalıdır. Üslubların əlavə filtrləri var (`config.yaml` → `setup.by_horizon`). Onlar keçmiş data araşdırması ilə seçilib:
 
 ```bash
 python -m goldbt research --cache raw.pkl --out research.md   # və ya Actions → "Qaydaların araşdırması"
@@ -169,6 +170,30 @@ Araşdırma Twelve Data-dan uzun tarixçə götürür: M15 ~7 ay, H1 ~2 il, D1 ~
 - **volatillik:** giriş TF-in ADX-i (≥20, ≥25) və ATR dərəcəsi (30%-dən yuxarı; 80%-dən aşağı). ATR dərəcəsi: giriş TF-in ATR-i (qiymətə görə %) son 500 şamın neçə faizindən yüksəkdir. Hər analizdə hesablanır (`metrics.atr_rank`).
 
 Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üzərində yoxlanılır. Filtr yalnız öz bazasından həm 1-ci, həm 2-ci yarıda yaxşıdırsa faydalı sayılır. Hesabatda bir də sessiyalar üzrə bölgü var: hansı saatda açılan ideya necə nəticə verib. Araşdırma özü canlı botu dəyişmir.
+
+#### Qarşı səviyyə filtri (23 dek 2026-dan, `min_room_atr`)
+
+Əvvəl giriş həmişə analiz anındakı qiymətdən götürülürdü, yaxındakı qarşı səviyyə isə yalnız qeyd kimi yazılırdı. Ona görə dəstəyin bir neçə dollar üstündə satış ideyası çıxa bilirdi. İndi:
+
+- **Hədd:** satışda ən yaxın dəstək, alışda ən yaxın müqavimət qiymətdən ən azı `min_room_atr` × ATR (giriş TF-in) uzaqda olmalıdır. Swing və Mövqe 1 ATR (Mövqedə həftəlik səviyyələr də sayılır, `room_tf: W1`), Scalping və Intraday 0.5 ATR.
+- **Qırılma:** səviyyə yalnız giriş TF-in şamı onun o biri tərəfində **bağlananda** qırılmış sayılır. Şamın içindəki deşilmə sayılmır.
+- **"Gözləyin" kartı** iki yol göstərir. *Geri çəkilmə*: qiymət qayıtsa, giriş üçün yer olan zona (satışda müqavimətə qədər, alışda dəstəyə qədər). *Qırılma*: hansı səviyyədən sonra yol açılır. Bu, ideya deyil: jurnala düşmür, bildiriş göndərmir. Şərt yerinə yetəndən sonra yeni analiz etmək lazımdır.
+
+Hədd üçüncü araşdırma ilə seçilib: `--study entries` (Actions-da "study: entries"). Eyni ideyaların 17 giriş qaydası müqayisə olunur; giriş və stop M1/M15/H1 şamları ilə izlənir, hər ideyadan 0.40$ spred çıxılır. Xalis R, ideya başına (1-ci / 2-ci yarı):
+
+| Üslub | Filtrsiz | Filtrlə | Maks. geriləmə |
+|---|---|---|---|
+| Swing (21 ay) | 99 ideya, +0.36 (+0.54 / +0.01) | 62 ideya, +0.64 (+0.78 / +0.38) | 11.0R → 6.4R |
+| Mövqe (12.8 il) | 274 ideya, +0.20 (+0.08 / +0.34) | 80 ideya, +0.43 (+0.41 / +0.45) | 14.8R → 5.1R |
+| Intraday (6.6 ay) | 133 ideya, +0.20 (+0.25 / +0.14) | 111 ideya, +0.18 (+0.30 / +0.05) | 11.0R → 12.0R |
+| Scalping (4 ay) | 934 ideya, −0.00 (−0.05 / +0.05) | 705 ideya, −0.03 (−0.08 / +0.03) | 61.5R → 57.0R |
+
+- **Swing və Mövqe:** filtr hər iki yarıda yaxşılaşdırıb, geriləmə azalıb. Mövqedə ideya azaldığı üçün cəmi nəticə də azalır (+55R → +35R).
+- **Intraday və Scalping:** orta nəticə dəyişmir (fərq xəta həddindədir). Burada filtr üstünlük vermir, yalnız səviyyənin lap yanında açılan ideyaları aradan götürür.
+- **Zonaya limit order və qırılan zonanın geri testi yoxlanılıb, tətbiq olunmayıb:** Swing-də +0.03 və −0.17, Mövqedə +0.03 və +0.02, Intraday-də +0.08 və +0.05, Scalping-də +0.01 və −0.11. Limit orderlərin 40–66%-i açılmır: qiymət zonaya qayıtmadan gedir.
+- **Ehtiyatla baxın:** çox qayda müqayisə olunub və ən yaxşısı seçilib, ona görə real nəticə cədvəldəkindən zəif ola bilər. Mövqedə yalnız D1 səviyyələri ilə fərq yox idi (+0.20), fərqi W1 səviyyələri yaradıb. Swing-in 2-ci yarısında filtrdən sonra cəmi 21 ideya var.
+
+#### Sessiya və volatillik filtrləri
 
 17 dekabr 2026 nəticəsi (xalis R, ideya başına; 1-ci / 2-ci yarı):
 
@@ -194,7 +219,7 @@ Hər filtr həm botun hazırkı qaydalarının, həm də ümumi qaydaların üz�
 
 - **Swing:** sərt hədd və fasilə 2-ci yarıda da işləyib: sərt həddli 80 variantdan 69-u hər iki yarıda müsbətdir. Yenə də 2-ci yarıda cəmi 40 ideya var: bu, üstünlüyün sübutu deyil, yalnız ən dayanıqlı seçimdir.
 - **Intraday:** heç bir variant 2-ci yarıda etibarlı müsbət olmayıb. Filtr itkini azaldır, amma üstünlük yaratmır. Qısa müddətli əməliyyat üçün Swing və Mövqe ideyalarına üstünlük verin.
-- Mövqe (D1) qaydaları dəyişməyib: həftəlik yoxlamada 12 ildə ideya başına +0.22R.
+- Mövqe (D1) qaydaları bu araşdırmada dəyişməyib (23 dek-dən qarşı səviyyə filtri var): həftəlik yoxlamada 12 ildə ideya başına +0.22R.
 - **Intraday-də sakit bazar filtri (17 dek 2026-dan, `min_atr_rank: 0.3`):** H1-in ATR-i son 500 şamın ən aşağı 30%-indədirsə Intraday ideyası verilmir. Saytda İdeyalar bölməsində "Intraday: bazar sakitdir …, yeni ideya verilmir" yazılır. Intraday kartının yoxlama siyahısında "Bazar sakit deyil" maddəsi olur. Səbəb yuxarıdakı filtr araşdırmasıdır: bu ideyalar keçmiş datada ümumilikdə zərər verib.
 - **Stopdan sonrakı fasilə xəbərdarlıqdır, ideyanı gizlətmir (17 dek 2026-dan, `setup.cooldown_mode: warn`):** ideya stopla bağlananda həmin üslub və istiqamət üçün 6 şamlıq fasilə başlayır (Intraday 6 saat, Swing 24 saat). Bu vaxt yeni ideya yenə göstərilir, amma kartda **"Xəbərdarlıq: stopdan sonrakı fasilə"** yazılır, fasilənin bitmə vaxtı ilə; yoxlama siyahısında "Stopdan sonrakı fasilədədir" ödənməyən şərt kimi çıxır, qrafikin altındakı siyahıda isə "stopdan sonra" işarəsi olur. Səbəb: araşdırmada fasilə Swing-də ən faydalı filtr idi (bloklayanda fasiləli variantların 61/80-i hər iki yarıda müsbət olub, fasiləsizlərin 32/80-i; orta xalis R +0.39 / +0.06 əvəzinə +0.26 / −0.01), Intraday-də təsiri kiçik idi. Keçmiş data yoxlaması fasilədə verilən ideyaların nəticəsini ayrıca göstərir və kartdakı xəbərdarlıq bu rəqəmləri yazır. Əvvəlki kimi gizlətmək üçün `config.yaml`-da `cooldown_mode: block` yazın; onda saytda "… ideyası fasilədədir" yazılır.
 
@@ -264,7 +289,7 @@ Telegram secret-ləri yoxdursa, bot Telegram-ı atlayır, sayt yenə yenilənir.
 - `timeframes`: taymfreymlər və onların ümumi baldakı çəkisi.
 - `horizons`: ticarət üslubları və ideyanın hansı TF-də qurulacağı.
 - `blend`: texniki və fundamental balın payı.
-- `setup`: ideya üçün minimum bal/uyğunluq, SL üçün ATR hədləri, TP üçün R nisbətləri.
+- `setup`: ideya üçün minimum bal/uyğunluq, qarşı səviyyəyə məsafə (`min_room_atr`, 0: filtr yoxdur), SL üçün ATR hədləri, TP üçün R nisbətləri.
 - `alerts`: bildiriş qaydaları (bias dəyişikliyi, yeni ideya, ideyanın nəticəsi).
 - `telegram.mode`: `alerts`, `full` və ya `off`.
 - `site`: saytın ünvanı (bildirişdəki link) və tarixçənin uzunluğu.
