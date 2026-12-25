@@ -14,7 +14,8 @@ import pandas as pd
 
 from goldbt import instrument
 from goldbt.config import FETCH_TO_TF, RESAMPLED
-from goldbt.data.candles import TF_PERIOD, merge_weekend_daily, resample_ohlc
+from goldbt.data.candles import TF_PERIOD, merge_short_daily, resample_ohlc
+from goldbt.data.market_hours import holidays
 from goldbt.instrument import px
 from goldbt.journal import MAX_HOURS, stats
 from goldbt.technical import indicators as ind
@@ -23,6 +24,7 @@ from goldbt.technical.setup import cooldown_blocks
 
 STATIC = Path(__file__).parent / "static"
 CANDLE_BARS = 300
+HOLIDAY_DAYS = (450, 400)  # saytın bayram siyahısı: D1 qrafikinin əhatəsi (300 bar) və gələcək il
 HISTORY_POINTS = 336  # 2 həftə, saatlıq
 
 
@@ -70,7 +72,7 @@ def forming_bars(raw: dict[str, pd.DataFrame], tfs: list[str], now: pd.Timestamp
     """Analiz anında hələ bağlanmamış bar (hər TF üçün). Sayt onu canlı qiymətlə davam etdirir."""
     base = {FETCH_TO_TF[i]: df for i, df in raw.items() if i in FETCH_TO_TF and not df.empty}
     if "D1" in base:
-        base["D1"] = merge_weekend_daily(base["D1"])
+        base["D1"] = merge_short_daily(base["D1"])
     out = {}
     for tf in tfs:
         if tf in base:
@@ -167,6 +169,10 @@ def latest_payload(ctx, cfg, commentary: dict | None, site_url: str | None) -> d
         "instrument": cfg.instrument.public(),
         "price": px(ctx.price),
         "market_open": ctx.market_open,
+        # Bayram bağlanışları: sayt canlı şamları süzür və "Bazar bağlıdır" yazır (HOLIDAY_DAYS).
+        "holidays": [{"from": int(a.timestamp()), "to": int(b.timestamp()), "name": name}
+                     for a, b, name in holidays(ctx.now - pd.Timedelta(days=HOLIDAY_DAYS[0]),
+                                                ctx.now + pd.Timedelta(days=HOLIDAY_DAYS[1]))],
         "site_url": site_url,
         "chart_tf": cfg.chart_tf,
         "bias": {"score": ctx.bias_score, "label": ctx.bias_label},

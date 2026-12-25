@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from goldbt.config import Config
-from goldbt.data.candles import TF_PERIOD, drop_closed, drop_incomplete, merge_weekend_daily, resample_ohlc
+from goldbt.data.candles import TF_PERIOD, drop_closed, drop_incomplete, merge_short_daily, resample_ohlc
 from goldbt.data.twelvedata import TwelveDataClient
 from goldbt.journal import MAX_HOURS, advance, iso, new_entry, summarize
 from goldbt.technical.mtf import HorizonView, MTFResult, _weighted
@@ -47,8 +47,8 @@ SIMULATE = {"intraday": "M15", "swing": "H1", "position": "D1"}
 
 
 def load_frames(raw: dict[str, pd.DataFrame], now: pd.Timestamp) -> dict[str, pd.DataFrame]:
-    raw = drop_closed(raw)  # həftə sonu barları canlı analizdəki kimi atılır (keşdəki köhnə data da)
-    base = {"M15": raw["15min"], "H1": raw["1h"], "D1": merge_weekend_daily(raw["1day"])}
+    raw = drop_closed(raw)  # həftə sonu və bayram barları canlı analizdəki kimi atılır (keşdəki köhnə data da)
+    base = {"M15": raw["15min"], "H1": raw["1h"], "D1": merge_short_daily(raw["1day"])}
     frames = {
         "M15": base["M15"], "M30": resample_ohlc(base["M15"], "M30"),
         "H1": base["H1"], "H4": resample_ohlc(base["H1"], "H4"),

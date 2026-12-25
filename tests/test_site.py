@@ -240,7 +240,7 @@ def test_online_offline_watch_modes():
     assert "const WATCH_MS = 15 * 60 * 1000;" in app
     assert 'const ONLINE_KEY = "goldbt.online";' in app
     assert 'return openOf(key).length ? "watch" : "offline";' in app
-    assert 'if (m === "offline" || (m === "online" && !S.latest.market_open)) return;' in app
+    assert 'if (m === "offline" || (m === "online" && !marketOpen() && !lastPriceDue())) return;' in app
     assert "const showIdeas = () => MODE() === \"online\";" in app
     # Qrafikdəki ideya qutuları (tarixçədən bağlanmış əməliyyat göstərilərkən gizlənir).
     assert "(showIdeas() && !viewing ? S.latest.setups : [])" in app

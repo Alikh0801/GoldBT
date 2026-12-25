@@ -16,6 +16,7 @@
   const LIVE_MS = 30 * 1000; // canlı qiymət 30 saniyədə bir (sayt ekranda açıq olanda saatda ~120 kredit)
   // İzləmədəki alət (offline, amma açıq əməliyyatı var): qiymət 15 dəqiqədən bir, saatda 4 kredit.
   const WATCH_MS = 15 * 60 * 1000;
+  const SHUT_MS = 30 * 60 * 1000; // bazar bağlı olanda son qiymət ən çox yarım saatdan bir soruşulur
   const INTRADAY = new Set(["M1", "M5", "M15", "M30", "H1", "H4"]);
   const PERIOD_S = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400 };
 
@@ -263,8 +264,15 @@
   }
   const MODE = () => modeOf(PAIR);
   const showIdeas = () => MODE() === "online";
-  // Bazar bağlıdır (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00): izləmə sorğusu getmir.
-  const weekendNow = () => Boolean(NY) && shutAt(nyWeekMinute(Date.now() / 1000));
+  // Bazar bağlıdır (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00 və bayramlar): izləmə sorğusu getmir.
+  const closedNow = () => closedAt(Date.now() / 1000);
+  // Təqvimə görə açıqdırsa və analiz də canlı data görübsə. Analiz bazar bağlı olanda edilibsə, onun
+  // "bağlıdır" qeydi açılışdan sonra keçmir; bağlı olmayan saatda edilibsə (data kəsilməsi), qeyd qalır.
+  const marketOpen = () => !closedNow() && (S.latest.market_open || closedAt(Date.parse(S.latest.generated_utc) / 1000));
+  function closedText() {
+    const x = holidayAt(Date.now() / 1000);
+    return x ? `Bazar bağlıdır (${x.name}), açılış ${when(x.to * 1000)}.` : "Bazar bağlıdır.";
+  }
   // Başqa alətin rəqəmləri onun öz dəqiqliyi və lotu ilə yazılır (izləmə zolağı).
   function fmtFor(inst) {
     const d = inst.digits;
@@ -337,7 +345,7 @@
   }
   // İzləmədəki digər alətlərin qiyməti: hər biri 15 dəqiqədən bir, yalnız səhifə görünəndə və bazar açıq olanda.
   async function pollWatch() {
-    if (S.watchBusy || document.hidden || weekendNow()) return;
+    if (S.watchBusy || document.hidden || closedNow()) return;
     S.watchBusy = true;
     try {
       for (const inst of PAIRS.filter((x) => x.key !== PAIR && modeOf(x.key) === "watch")) {
@@ -430,8 +438,8 @@
       // Offline alətin analizi təbii olaraq köhnəlir: xəbərdarlıq yox, sadəcə vaxtı.
       if (m === "watch") dot = "dot dot--late";
       text = [m === "watch" ? "İzləmədə. " : "Offline. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
-    } else if (!L.market_open) {
-      text = ["Bazar bağlıdır. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
+    } else if (!marketOpen()) {
+      text = [`${closedText()} `, "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
     } else if (ageMin > 60) {
       dot = "dot dot--late";
       text = ["Analiz köhnədir. ", "Son analiz ", h("b", {}, ago(L.generated_utc)), ` (${when(L.generated_utc)})`];
@@ -473,16 +481,17 @@
   // Son bar bu qədər köhnədirsə canlı sayılmır (izləmədə sorğular seyrəkdir, ona görə hədd böyükdür).
   function liveFresh() {
     const b = S.liveBars;
-    const max = MODE() === "watch" ? WATCH_MS / 1000 + 5 * 60 : 15 * 60;
+    const max = MODE() === "watch" ? WATCH_MS / 1000 + 5 * 60 : closedNow() ? SHUT_MS / 1000 + 5 * 60 : 15 * 60;
     return Boolean(b && b.t.length && Date.now() / 1000 - b.t[b.t.length - 1] < max);
   }
   const livePrice = () => (liveFresh() ? S.liveBars.c[S.liveBars.c.length - 1] : null);
   const curPrice = () => livePrice() ?? S.latest.price;
+  const priceLabel = () => (livePrice() === null ? "Analiz anında qiymət" : closedNow() ? "Son məlum qiymət" : "Qiymət indi");
   function liveNote() {
     const L = S.latest;
     const m = MODE();
     if (m === "offline") return "Alət offline-dır: canlı qiymət gəlmir.";
-    if (m === "watch" ? weekendNow() : !L.market_open) return "Bazar bağlıdır.";
+    if (m === "watch" ? closedNow() : !marketOpen()) return "Bazar bağlıdır."; // adı və açılış vaxtı status sətrindədir
     const r = S.live && !S.live.ok ? S.live.reason : null;
     if (r === "budget") return "Canlı yenilənmə bu gün üçün dayandırılıb: günlük sorğu limitinin qalanı analizlərə saxlanılır.";
     if (r === "no_key") return "Canlı qiymət qoşulmayıb.";
@@ -498,17 +507,25 @@
     if (live !== null) {
       const t = S.liveBars.t[S.liveBars.t.length - 1] + 60;
       const every = MODE() === "watch" ? " (izləmə rejimi: 15 dəqiqədən bir yenilənir)" : "";
-      $("price-text").textContent = `Canlı qiymət, ${fmtDate(new Date(t * 1000)).split(", ")[1]} yerli vaxtla${every}. Analiz anında: ${at}.`;
+      $("price-text").textContent = closedNow() ? `Bazar bağlıdır, göstərilən son məlum qiymətdir. Analiz anında: ${at}, yerli vaxtla.`
+        : `Canlı qiymət, ${fmtDate(new Date(t * 1000)).split(", ")[1]} yerli vaxtla${every}. Analiz anında: ${at}.`;
     } else {
       $("price-text").textContent = `Analiz anındakı qiymət: ${at}, yerli vaxtla. ${liveNote()}`.trim();
     }
   }
+  // Bazar bağlıdır, amma analiz bağlanışdan əvvəl edilib: əməliyyatların nəticəsi köhnə qiymətlə
+  // hesablanmasın deyə son qiymət yarım saatdan bir soruşulur. Analiz bu bağlanışda edilibsə, lazım deyil.
+  function lastPriceDue() {
+    const L = S.latest;
+    const same = !L.market_open && Date.now() - Date.parse(L.generated_utc) < 80 * 3.6e6;
+    return closedNow() && !same && Date.now() - S.liveAt >= SHUT_MS;
+  }
   async function pollLive() {
     if (document.hidden || !S.latest) return;
     const m = MODE();
-    if (m === "offline" || (m === "online" && !S.latest.market_open)) return;
-    // İzləmədə: həftə sonu sorğu yoxdur; vərəqə qayıdanda da 15 dəqiqədən tez soruşulmur.
-    if (m === "watch" && (weekendNow() || Date.now() - S.liveAt < WATCH_MS - 30 * 1000)) return;
+    if (m === "offline" || (m === "online" && !marketOpen() && !lastPriceDue())) return;
+    // İzləmədə: həftə sonu və bayramda sorğu yoxdur; vərəqə qayıdanda da 15 dəqiqədən tez soruşulmur.
+    if (m === "watch" && (closedNow() || Date.now() - S.liveAt < WATCH_MS - 30 * 1000)) return;
     S.liveAt = Date.now();
     try {
       const r = await fetch(`api/live?pair=${PAIR}`);
@@ -1240,8 +1257,8 @@
     S.lastVals.rsi = last && isNum(last.value) ? last.value : null;
   }
 
-  // Twelve Data həftə sonu da qiymət verir, amma bazar bağlıdır: barlar düz xətt kimi qrafikin yarısını tuturdu.
-  // Gündaxili qrafikdə bazar bağlı olan barları göstərmirik: Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər.
+  // Twelve Data həftə sonu və bayramda da qiymət verir, amma bazar bağlıdır: barlar düz xətt kimi qrafikin yarısını tuturdu.
+  // Gündaxili qrafikdə bazar bağlı olan barları göstərmirik: Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər və bayramlar.
   const NY = (() => {
     try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }); } catch { return null; }
   })();
@@ -1253,23 +1270,30 @@
     return WEEKDAY[p.weekday] * 1440 + (Number(p.hour) % 24) * 60 + Number(p.minute);
   }
   const shutAt = (m) => m >= 5 * 1440 + 17 * 60 || m < 18 * 60;
+  // Bayram bağlanışları analizlə gəlir (latest.json: holidays, data/market_hours.py): [{ from, to, name }], UTC saniyə.
+  let holidays = [];
+  function setHolidays(list) {
+    holidays = Array.isArray(list) ? list : [];
+    shutCache.clear();
+  }
+  const holidayAt = (t) => holidays.find((x) => t >= x.from && t < x.to) || null;
+  const closedAt = (t) => Boolean(NY) && (shutAt(nyWeekMinute(t)) || holidayAt(t) !== null);
   function marketShut(tf, t) {
     const p = PERIOD_S[tf];
     if (!NY || !p) return false;
     const key = `${p}:${t}`;
     if (!shutCache.has(key)) {
       if (shutCache.size > 5000) shutCache.clear();
-      shutCache.set(key, shutAt(nyWeekMinute(t)) && shutAt(nyWeekMinute(t + p - 60)));
+      shutCache.set(key, closedAt(t) && closedAt(t + p - 60));
     }
     return shutCache.get(key);
   }
 
-  // Bazar günü və şənbə dəqiqələri bazar ertəsinin D1 şamına aiddir (serverdəki kimi).
+  // Bazar günü və şənbə dəqiqələri bazar ertəsinin, bayram axşamı isə növbəti iş gününün D1 şamına aiddir
+  // (serverdəki merge_short_daily kimi: günorta 12:00 UTC-də bazar bağlıdırsa, gün növbətiyə birləşir).
   function dayBucket(t) {
     let d = Math.floor(t / 86400) * 86400;
-    const wd = new Date(d * 1000).getUTCDay();
-    if (wd === 6) d += 2 * 86400;
-    else if (wd === 0) d += 86400;
+    for (let i = 0; i < 5 && closedAt(d + 43200); i++) d += 86400;
     return d;
   }
   // Bağlanmış əməliyyatı qrafikdə göstərmək üçün: t anının düşdüyü şamın sırası (şamlar vaxta görə düzülüb).
@@ -1356,6 +1380,7 @@
       const p = PERIOD_S[tf];
       for (let i = 0; i < L.t.length; i++) {
         const mt = L.t[i];
+        if (marketShut("M1", mt)) continue; // bağlı saatın düz qiyməti heç bir şama düşməsin
         const last = bars[bars.length - 1];
         const bt = p ? Math.floor(mt / p) * p : tf === "D1" ? dayBucket(mt) : (mt >= last.time ? last.time : -1);
         if (bt < last.time) continue;
@@ -1400,7 +1425,7 @@
     S.chart.applyOptions({ layout: { fontSize: w < 480 ? 11 : 12 }, timeScale: { timeVisible: intraday, secondsVisible: false } });
     S.series.candles.setData(bars.map((b) => shown(b, intraday)));
     S.lastShown = bars.length ? bars[bars.length - 1].time : null;
-    // Göstəricilər şamlarla eyni barlardadır (həftə sonu barları atılır).
+    // Göstəricilər şamlarla eyni barlardadır (həftə sonu və bayram barları atılır).
     const keep = d.t.map((t) => !marketShut(S.tf, t));
     const T = d.t.map((t) => (intraday ? tzShift(t) : t));
     S.lastVals = {};
@@ -1475,7 +1500,7 @@
   }
   function legendPrice() {
     const el = $("chart-legend") && $("chart-legend").querySelector("[data-price]");
-    if (el) el.textContent = `${px(curPrice())} ${livePrice() !== null ? "canlı" : "analiz anı"}`;
+    if (el) el.textContent = `${px(curPrice())} ${livePrice() === null ? "analiz anı" : closedNow() ? "son qiymət" : "canlı"}`;
   }
   function renderLegend() {
     const box = $("chart-legend");
@@ -1902,14 +1927,13 @@
   function renderIdeasLive() {
     if (!S.latest) return;
     const p = curPrice();
-    const live = livePrice() !== null;
     for (const el of document.querySelectorAll(".idea__live")) {
       const s = S.latest.setups.find((x) => `${x.horizon_key}:${x.direction}` === el.dataset.key);
       if (!s) continue;
       const long = s.direction === "ALIŞ";
       const toSL = long ? p - s.stop_loss : s.stop_loss - p;
       const toTP = long ? s.tp1 - p : p - s.tp1;
-      const parts = [`${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(p)}: `];
+      const parts = [`${priceLabel()} ${px(p)}: `];
       if (toSL <= 0) parts.push("stop səviyyəsi keçilib.");
       else if (toTP <= 0) parts.push("TP1 səviyyəsi keçilib.");
       else parts.push(`stopa ${dist(toSL)}, TP1-ə ${dist(toTP)} qalır.`);
@@ -2459,7 +2483,7 @@
     }
     if (L.fundamental && L.fundamental.event_risk) warn.push(L.fundamental.event_risk);
     const ageH = (Date.now() - Date.parse(L.generated_utc)) / 3.6e6;
-    const stale = L.market_open && TF_HOURS[tf] && ageH > TF_HOURS[tf];
+    const stale = marketOpen() && TF_HOURS[tf] && ageH > TF_HOURS[tf];
     const first = TF_ORDER.indexOf(hz.tfs && hz.tfs.length ? hz.tfs[0] : tf);
     const noise = (L.timeframes || []).filter((x) => x.ok && TF_ORDER.indexOf(x.tf) < first && s * x.score <= -15).map((x) => `${x.tf} (${signed(x.score)})`);
     const level = bad.length ? "bad" : warn.length ? "warn" : "ok";
@@ -2740,14 +2764,13 @@
     let body;
     if (c.error) body = [h("p", { class: "mytrade__error" }, c.error)];
     else {
-      const live = livePrice() !== null;
       const state = c.toSL <= 0 ? "stop səviyyəsi keçilib."
         : c.toTP <= 0 ? "TP səviyyəsi keçilib."
           : `stopa ${dist(c.toSL)}, TP-yə ${dist(c.toTP)} qalır.`;
       body = [
         tradeNums(c),
         tradeBar(c, t),
-        h("p", { class: "mytrade__live" }, `${live ? "Qiymət indi" : "Analiz anında qiymət"} ${px(c.p)}: ${state}`),
+        h("p", { class: "mytrade__live" }, `${priceLabel()} ${px(c.p)}: ${state}`),
         (c.toSL <= 0 || c.toTP <= 0) && !closing
           ? h("p", { class: "mytrade__warn" }, "Brokerdə bağlanıbsa, \"Bağlandı\" düyməsi ilə tarixçəyə köçürün.") : null,
         w ? watchBlock(w) : null,
@@ -3373,6 +3396,7 @@
       if (bad) throw Object.assign(new Error(bad), { wrongData: true });
       S.noData = false;
       S.latest = latest; S.candles = candles; S.history = hist || []; S.backtest = backtest;
+      setHolidays(latest.holidays);
       $("load-error").hidden = true;
       renderAll();
       startLive();
@@ -3398,7 +3422,7 @@
     applyMode(); // əməliyyatlar oxunandan sonra: hansı alət izləmədədir
     bindSync();
     setInterval(() => load(false), REFRESH_MS);
-    setInterval(() => { renderStatus(); renderRun(); pollWatch(); }, 60 * 1000);
+    setInterval(() => { renderStatus(); if (S.latest) renderPrice(); renderRun(); pollWatch(); }, 60 * 1000);
     document.addEventListener("visibilitychange", () => {
       // Telefon arxa fondan qayıdanda şəbəkə bir anlıq hazır olmur: eyniləşdirmə qısa gecikmə ilə gedir.
       if (!document.hidden) { load(false); pollLive(); pollWatch(); syncSoon(); }

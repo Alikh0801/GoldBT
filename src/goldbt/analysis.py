@@ -9,6 +9,7 @@ import pandas as pd
 
 from goldbt.config import Config
 from goldbt.data.candles import build_timeframes, drop_closed, last_price, synthetic_raw
+from goldbt.data.market_hours import shut_at
 from goldbt.data.twelvedata import TwelveDataClient
 from goldbt.fundamental.macro import FundamentalResult, analyze_fundamentals
 from goldbt.instrument import px
@@ -67,7 +68,7 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
                  fundamentals: bool = True, calendar_cache: dict | None = None,
                  macro_cache: dict | None = None) -> Context:
     now = now or pd.Timestamp.now(tz="UTC")
-    # Həftə sonu barları atılır: göstəricilər, son qiymət və "bazar açıqdır" yalnız ticarət saatlarına görədir.
+    # Həftə sonu və bayram barları atılır: göstəricilər, son qiymət və "bazar açıqdır" yalnız ticarət saatlarına görədir.
     raw = drop_closed(fetch_prices(cfg, offline, now))
     price = last_price(raw)
     lo, hi = cfg.instrument.price_range
@@ -92,7 +93,7 @@ def run_analysis(cfg: Config, now: pd.Timestamp | None = None, offline: bool = F
     setups = build_setups(results, tech, price, cfg, fund.score, fund_weight=fund_weight, waiting=waiting)
     first_interval = next(iter(raw))
     latest_bar = raw[first_interval].index[-1]
-    market_open = bool(now - latest_bar <= pd.Timedelta(minutes=30))
+    market_open = bool(now - latest_bar <= pd.Timedelta(minutes=30)) and not shut_at(now)
     return Context(now, price, raw, frames, results, tech, fund, bias, label_for(bias), setups, market_open,
                    name=cfg.instrument.name, waiting=waiting, blend=(round(wt / (wt + wf), 2), round(wf / (wt + wf), 2)))
 

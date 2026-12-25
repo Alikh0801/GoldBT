@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../../src/goldbt/site/static/app.js", import.meta.url), "utf8");
-const a = src.indexOf("  // Bazar günü və şənbə dəqiqələri");
+const a = src.indexOf("  const NY = (() => {"); // dayBucket bazarın bağlı saatlarına baxır
 const b = src.indexOf("  // Bağlanmış şamlar + analiz anında");
 assert.ok(a > 0 && b > a, "barAt/pickTradeTF/levelsAt kodu app.js-də tapılmadı");
 const { barAt, pickTradeTF, tradeDur, levelsAt } = new Function(src.slice(a, b) + "\nreturn { barAt, pickTradeTF, tradeDur, levelsAt };")();

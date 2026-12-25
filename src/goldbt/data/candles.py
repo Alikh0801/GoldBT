@@ -7,8 +7,8 @@ import logging
 import numpy as np
 import pandas as pd
 
-from goldbt import instrument
 from goldbt.config import FETCH_TO_TF, RESAMPLED, Config
+from goldbt.data.market_hours import shut
 
 log = logging.getLogger(__name__)
 
@@ -36,20 +36,6 @@ def resample_ohlc(df: pd.DataFrame, tf: str) -> pd.DataFrame:
     return out.dropna(subset=["open", "high", "low", "close"])
 
 
-# Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır (forex: bazar 17:00-a qədər,
-# instrument.week_open_ny). Twelve Data bu saatlarda da düz (hərəkətsiz) barlar verir: onlar EMA, ATR, ADX
-# və strukturu təhrif edir.
-MARKET_TZ = "America/New_York"
-
-
-def _shut(index: pd.DatetimeIndex) -> np.ndarray:
-    ny = index.tz_convert(MARKET_TZ)
-    wd = ny.dayofweek  # bazar ertəsi = 0
-    minute = ny.hour * 60 + ny.minute
-    opens = instrument.WEEK_OPEN_NY * 60
-    return np.asarray(((wd == 4) & (minute >= 17 * 60)) | (wd == 5) | ((wd == 6) & (minute < opens)))
-
-
 def market_closed(index: pd.DatetimeIndex, period: pd.Timedelta) -> np.ndarray:
     """Barın bütün müddəti bazarın bağlı olduğu vaxta düşürsə True.
     Açılış saatını tutan bar (məs. bazar 20:00–24:00 UTC H4 şamı) qalır."""
@@ -57,12 +43,12 @@ def market_closed(index: pd.DatetimeIndex, period: pd.Timedelta) -> np.ndarray:
         return np.zeros(0, dtype=bool)
     if index.tz is None:
         index = index.tz_localize("UTC")
-    return _shut(index) & _shut(index + period - pd.Timedelta(minutes=1))
+    return shut(index) & shut(index + period - pd.Timedelta(minutes=1))
 
 
 def drop_closed(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
-    """Bazar bağlı olan barları (həftə sonu) bütün intervallardan atır. D1-də şənbə barı atılır,
-    bazar axşamkı sessiya isə merge_weekend_daily ilə bazar ertəsinə birləşir."""
+    """Bazar bağlı olan barları (həftə sonu və bayram, market_hours) bütün intervallardan atır. D1-də bütöv
+    bağlı gün atılır, bazar və ya bayram axşamkı sessiya isə merge_short_daily ilə növbəti günə birləşir."""
     out = {}
     for interval, df in raw.items():
         tf = FETCH_TO_TF.get(interval)
@@ -76,14 +62,18 @@ def drop_closed(raw: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     return out
 
 
-def merge_weekend_daily(df: pd.DataFrame) -> pd.DataFrame:
-    """UTC gündəlik datada bazar günü axşamkı qısa sessiya ayrıca bar olur.
-    Onu bazar ertəsinə birləşdiririk (brokerlərin D1 şamı kimi), yoxsa pivot və ATR təhrif olunur."""
+def merge_short_daily(df: pd.DataFrame) -> pd.DataFrame:
+    """UTC gündəlik datada bazar və bayram günü axşamkı qısa sessiya ayrıca bar olur.
+    Onu növbəti iş gününə birləşdiririk (brokerlərin D1 şamı kimi), yoxsa pivot və ATR təhrif olunur.
+    Qısa gün: günorta (12:00 UTC) bazar bağlıdır."""
     if df.empty:
         return df
-    day = df.index.normalize()
-    shift = pd.to_timedelta(((7 - day.dayofweek) % 7).where(day.dayofweek >= 5, 0), unit="D")
-    trade_day = day + shift
+    trade_day = df.index.normalize()
+    for _ in range(5):  # ən uzun ardıcıl bağlanış: Milad + həftə sonu
+        closed = shut(trade_day + pd.Timedelta(hours=12))
+        if not closed.any():
+            break
+        trade_day = trade_day + pd.to_timedelta(closed.astype(int), unit="D")
     agg = {"open": "first", "high": "max", "low": "min", "close": "last"}
     if "volume" in df.columns:
         agg["volume"] = "sum"
@@ -106,7 +96,7 @@ def build_timeframes(raw: dict[str, pd.DataFrame], cfg: Config, now: pd.Timestam
     """raw: Twelve Data intervalı -> DataFrame. Nəticə: TF -> yalnız bağlanmış barlar."""
     base = {FETCH_TO_TF[interval]: df for interval, df in raw.items()}
     if "D1" in base:
-        base["D1"] = merge_weekend_daily(base["D1"])
+        base["D1"] = merge_short_daily(base["D1"])
     frames: dict[str, pd.DataFrame] = {}
     for tf in cfg.timeframes:
         if tf in base:

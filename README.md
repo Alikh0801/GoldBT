@@ -30,6 +30,18 @@ Analiz yalnız qızıl (XAU/USD) üzərindədir. Ayarlar `config.yaml`-dadır, s
 - Üslubun balı güclü olanda və TF-lər eyni istiqamətdə olanda **ticarət ideyası** verilir: giriş zonası, SL (struktur + ATR), TP1/TP2 (1.5R / 3R) və etibarlılıq dərəcəsi.
 - **Dəstəyin üstündə satış, müqavimətin altında alış ideyası verilmir.** Qarşı səviyyə yaxındırsa ideya əvəzinə "Gözləyin" kartı çıxır: qiymət hansı zonaya qayıtmalı və ya hansı səviyyə şamın bağlanışı ilə qırılmalıdır (aşağıda: "Qarşı səviyyə filtri").
 - **Həftə sonu barları atılır.** Qızıl bazarı Nyu-York vaxtı ilə cümə 17:00-dan bazar 18:00-a qədər bağlıdır, amma Twelve Data bu saatlarda da düz barlar verir. Onlar EMA, ATR, ADX və strukturu təhrif edirdi: bazar ertəsi M15-də son 300 barın 196-sı belə idi. İndi analiz, keçmiş data yoxlaması və qrafik yalnız ticarət saatlarına görədir. Bazar ertəsi səhər də kifayət qədər bar qalsın deyə M1 5000, M5 2000 bar çəkilir; kredit sorğu başınadır, bar sayından asılı deyil.
+- **Bayram barları da atılır.** ABŞ metal bazarı bayramlarda bağlanır, Twelve Data isə düz barlar verməyə davam edir (25 dekabr 2026-da M15 ATR 5.5$ əvəzinə 0.8$ çıxmışdı). `data/market_hours.py` bağlı saatları hər il üçün özü hesablayır (Nyu-York vaxtı ilə):
+
+  | Bayram | Bağlanış | Açılış |
+  |---|---|---|
+  | Milad | 24 dekabr 13:45 | 25 dekabr 18:00 |
+  | Yeni il | 31 dekabr 17:00 | 1 yanvar 18:00 |
+  | Müqəddəs Cümə | cümə axşamı 17:00 | bazar 18:00 |
+  | Martin Lüter Kinq, Prezidentlər, Xatirə, Juneteenth, Əmək və Şükranlıq günləri | həmin gün 14:30 | həmin gün 18:00 |
+  | Müstəqillik günü | 14:30, cümə gününə düşəndə 13:00 | həmin gün 18:00 |
+  | Şükranlıq gününün ertəsi (cümə) | 15:00 | bazar 18:00 |
+
+  Bayram cümə gününə düşəndə bazar yalnız bazar günü 18:00-da açılır; şənbəyə düşən bayram cümə, bazara düşən isə bazar ertəsi qeyd olunur (1 yanvar şənbəyə düşəndə cümə adi iş günüdür). Cədvəl 2021–2026-cı illərin real 30 dəqiqəlik datası ilə tutuşdurulub. Bayram axşamının qısa sessiyası D1-də növbəti günə birləşir. Qeyri-adi bağlanışlar (məs. milli matəm günü) cədvəldə yoxdur; brokerin saatı bir az fərqli ola bilər.
 
 **Fundamental analiz** (açarsız, açıq mənbələr)
 
@@ -75,7 +87,7 @@ Bölməyə birbaşa keçid ünvanın sonuna yazılır (məs. `goldbt.vercel.app/
     - **Səviyyələr** nazik zona kimi çəkilir, adı və qiyməti solda yazılır. Hər tərəfdən ən yaxın ikisi göstərilir.
     - **İdeya** analiz anından başlayan qutudur: boz zolaq giriş aralığı, qırmızı sahə risk (SL-ə qədər), yaşıl sahə hədəf (TP1 qırıq, TP2 bərk xətt). SL/TP yazıları qutunun sağındadır. Ekrandan kənarda qalan səviyyə ox ilə (↑/↓) göstərilir.
     - **Sağdakı qiymət şkalasında** yalnız cari qiymət (qızılı) və sizin əməliyyatınızın giriş/SL/TP rəqəmləri var. Etiketlər artıq bir-birinin üstünə yığılmır.
-    - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) gündaxili qrafikdə göstərilmir (analizdə də atılır, yuxarıya baxın).
+    - **Həftə sonu:** bazar bağlı olan saatlar (Nyu-York vaxtı ilə cümə 17:00 – bazar 18:00) və bayramlar gündaxili qrafikdə göstərilmir (analizdə də atılır, yuxarıya baxın).
   - **TradingView:** OANDA:XAUUSD qrafiki, öz alətlərinizlə sərbəst baxmaq üçün.
 - Ticarət ideyası kartında canlı məsafə: "stopa X$, TP1-ə Y$ qalır". Kartda həmçinin giriş vəziyyəti və yoxlama siyahısı var (aşağıda: "Əməliyyat açarkən").
 - **Mənim əməliyyatlarım:** Qrafik bölməsində, qrafikin altında "Əməliyyat əlavə et" düyməsi ilə brokerdə açdığınız hər əməliyyatın giriş, SL, TP-sini və üslubunu yazırsınız; bir neçə açıq əməliyyat ola bilər. Seçdiyiniz əməliyyatın xətləri qrafikdə görünür, zərər/mənfəət nisbəti, hazırkı nəticə və marja (hesab 1:300) hesablanır, izləyici son analizin planı pozub-pozmadığını göstərir. Bağlanan əməliyyatlar tarixçəyə keçir.
@@ -247,7 +259,7 @@ Bot verdiyi hər ideyanı daxildə qeyd edir və sonrakı şamlarla nəticəsini
 
 Analiz yalnız düymə ilə və ya GitHub-da **Actions → XAUUSD analiz → Run workflow** ilə başlayır, ona görə bildiriş də yalnız onda gəlir.
 
-Bazar bağlı olanda (həftəsonu) sayt son analizi "Bazar bağlıdır" qeydi ilə göstərir.
+Bazar bağlı olanda (həftə sonu və bayram) sayt "Bazar bağlıdır" yazır; bayramda adı və açılış vaxtı da görünür. Canlı qiymət dayanır, açılışda özü yenidən başlayır. Analiz bağlanışdan əvvəl edilibsə, son qiymət yarım saatdan bir soruşulur.
 
 ## Quraşdırma (təxminən 10 dəqiqə, hamısı brauzerdə)
 
